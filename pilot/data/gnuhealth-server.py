@@ -7,12 +7,24 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
+port_file, audit = map(Path, sys.argv[2:4])
+stage_file = port_file.with_name("startup.txt")
+
+
+def startup(stage):
+    stage_file.write_text(stage + "\n")
+
+
+startup("tryton-config")
 from trytond.config import config
 
 config.update_etc(sys.argv[1])
 
+startup("tryton-models")
 from trytond.pool import Pool
 from trytond.res.user import User
+
+startup("native-wsgi")
 from trytond.wsgi import app
 from psycopg2 import connect
 from werkzeug.serving import WSGIRequestHandler, make_server
@@ -24,7 +36,6 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
-port_file, audit = map(Path, sys.argv[2:4])
 target, patient = map(int, sys.argv[4:6])
 model = "model.gnuhealth.appointment."
 watched = {model + name for name in ("read", "search_read", "check_in", "miss_out")}
@@ -90,8 +101,11 @@ def native_with_receipts(environ, start_response):
     return response(environ, start_response)
 
 
+startup("station-passwords")
 install_station_credentials()
+startup("native-pool")
 Pool.start()
+startup("loopback-listener")
 server = make_server("127.0.0.1", 0, native_with_receipts, request_handler=QuietHandler)
 port_file.write_text(str(server.server_port))
 server.serve_forever()

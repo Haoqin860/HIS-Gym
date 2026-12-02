@@ -79,6 +79,9 @@ class RunnerTests(unittest.TestCase):
                 rows.append((name, result))
             self.assertEqual([r["score"] for _, r in rows], [1, 0, 1])
             self.assertEqual(export_rollouts(base, rows), 3)
+            (base / "sample-0" / "frame-0000.png").write_bytes(b"altered image")
+            with self.assertRaisesRegex(EpisodeError, "digest differs"):
+                export_rollouts(base, rows)
 
     def test_parallel_worker_can_restore_and_score(self):
         with tempfile.TemporaryDirectory() as temp, ProcessPoolExecutor(

@@ -233,6 +233,19 @@ def export_rollouts(evidence, rows):
             trace = evidence / directory / "steps.jsonl"
             if episode["status"] != "scored" or not episode["cleanup_complete"] or not trace.stat().st_size:
                 continue
+            directory_path = evidence / directory
+            steps = [json.loads(line) for line in trace.read_text().splitlines()]
+            for i, step in enumerate(steps):
+                frame = f"frame-{i:04d}.png"
+                if step["step"] != i or step["screenshot"] != frame:
+                    raise EpisodeError("trajectory frame order differs")
+                if hashlib.sha256((directory_path / frame).read_bytes()).hexdigest() != step["sha256"]:
+                    raise EpisodeError("trajectory frame digest differs")
+            if len(steps) != episode["steps"]:
+                raise EpisodeError("trajectory step count differs")
+            receipt = directory_path / "verifier.json"
+            if validate_score(json.loads(receipt.read_text()))["score"] != episode["score"]:
+                raise EpisodeError("trajectory label differs from independent evaluator")
             output.write(json.dumps({
                 "case_id": episode["case_id"],
                 "episode": directory,
@@ -241,6 +254,7 @@ def export_rollouts(evidence, rows):
                 "evidence": f"{directory}/episode.json",
                 "trace": f"{directory}/steps.jsonl",
                 "trace_sha256": hashlib.sha256(trace.read_bytes()).hexdigest(),
+                "verifier_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(),
                 "source": episode["mode"],
                 "split": "calibration",
             }, ensure_ascii=False) + "\n")

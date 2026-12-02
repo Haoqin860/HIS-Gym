@@ -207,11 +207,17 @@ class Adapter:
             )
         self.services.append((name, process))
 
-    def _service_diagnostic(self, name):
-        log = self.session / (name + ".log")
-        with log.open("rb") as handle:
-            handle.seek(max(0, log.stat().st_size - 65536))
-            data = handle.read(65536).lower()
+    def _service_diagnostic(self, name, *, alive=False):
+        logs = [self.session / (name + ".log")]
+        if name == "swing":
+            logs.append(self.session / "log/openhospital.log")
+        tails = []
+        for log in logs:
+            if log.is_file():
+                with log.open("rb") as handle:
+                    handle.seek(max(0, log.stat().st_size - 65536))
+                    tails.append(handle.read(65536).lower())
+        data = b"\n".join(tails)
         for marker, reason in (
             (b"run mysqld as root", "database service user required"),
             (b"bind on unix socket", "database Unix socket bind failed"),
@@ -219,14 +225,27 @@ class Adapter:
             (b"error while loading shared libraries", "private service library missing"),
             (b"access denied for user", "native database authentication rejected"),
             (b"cannot connect to x11 window server", "native display connection rejected"),
-            (b"classnotfoundexception", "native application class missing"),
+            (b"headlessexception", "native application started without a graphical display"),
+            (b"unsatisfiedlinkerror", "native application library load failed"),
+            (b"noclassdeffounderror", "native application class missing"),
+            (b"fontconfig head is null", "Java could not initialize native fonts"),
             (b"unknown variable", "private service configuration rejected"),
+            (b"failed to obtain jdbc connection", "native JDBC connection failed"),
+            (b"application run failed", "Java application context failed"),
         ):
             if marker in data:
                 return reason
+        if alive:
+            if b"starting open hospital" in data:
+                return "Java reached Swing initialization"
+            if b"hikaripool-1 - start completed" in data:
+                return "Java opened the database pool"
+            if b"starting menu" in data:
+                return "Java application context is starting"
+            return "Java startup marker unavailable"
         return "private service startup failed"
 
-    def _wait(self, probe, description, *, seconds=30):
+    def _wait(self, probe, description, *, seconds=30, on_timeout=None):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             for name, process in self.services:
@@ -236,7 +255,8 @@ class Adapter:
             if value:
                 return value
             time.sleep(0.12)
-        raise EpisodeError(f"OpenHospital did not reach {description}")
+        detail = f" ({on_timeout()})" if on_timeout else ""
+        raise EpisodeError(f"OpenHospital did not reach {description}{detail}")
 
     def _sql(self, query, *, schema=True, readonly=False):
         credentials = f"--defaults-file={self.observer_config}" if readonly else "--no-defaults"
@@ -432,6 +452,8 @@ class Adapter:
     def _start_gui(self):
         oh = self.site / "oh"
         resources = self.session / "rsc"
+        for directory in ("photos", "log"):
+            (self.session / directory).mkdir(mode=0o700)
         shutil.copytree(oh / "rsc", resources)
         settings = {
             "MODE": "CLIENT", "LANGUAGE": "en", "SINGLEUSER": "no", "USERSLISTLOGIN": "no",
@@ -449,6 +471,8 @@ class Adapter:
                     f"jdbc.url=jdbc:mariadb://localhost/{SCHEMA}?localSocket={self.db_socket}",
                     "jdbc.username=pilot_gui", f"jdbc.password={self.db_password}",
                 ]
+            if source.name == "log4j2-spring.properties.dist":
+                lines = [line.replace("LOG_DEST", str(self.session / "log/openhospital.log")) for line in lines]
             destination = source.with_suffix("")
             destination.write_text("\n".join(lines) + "\n")
             destination.chmod(0o600)
@@ -457,14 +481,13 @@ class Adapter:
             oh / "bin/OH-gui.jar", resources, resources / "images", oh / "bundle",
             oh / "rpt_base", oh / "rpt_extra", oh / "rpt_stat", oh / "lib/*",
         ))
-        for directory in ("photos", "log"):
-            (self.session / directory).mkdir(mode=0o700)
+        self.last_view = None
         self._service(
             [self.java, "-XX:ActiveProcessorCount=2", "-Xmx512m", "-Dsun.java2d.uiScale=1",
              "--add-opens=java.desktop/javax.imageio.stream=ALL-UNNAMED",
              "--add-opens=java.base/java.io=ALL-UNNAMED",
              f"-Duser.home={self.session}", f"-Djava.io.tmpdir={self.session}",
-             f"-Djava.library.path={oh / 'lib/native/Linux'}", f"-javaagent:{jar}={self.session}",
+             f"-Djava.library.path={oh / 'lib/native/Linux/amd64'}", f"-javaagent:{jar}={self.session}",
              "-cp", classpath, "org.isf.Application", "--spring.main.web-application-type=none"], "swing",
         )
 
@@ -482,13 +505,29 @@ class Adapter:
             window, kind, label, *rectangle = line.split("\t")
             label = base64.b64decode(label).decode().strip()
             controls.append(Component(window, kind, label, *map(int, rectangle)))
+        self.last_view = controls
         return controls
 
-    def _one(self, predicate, description, *, seconds=6):
+    def _one(self, predicate, description, *, seconds=6, on_timeout=None):
         def matching():
             matches = [c for c in self._view() if predicate(c)]
             return matches[0] if len(matches) == 1 else None
-        return self._wait(matching, description, seconds=seconds)
+        return self._wait(matching, description, seconds=seconds, on_timeout=on_timeout)
+
+    def _login_diagnostic(self):
+        if self.last_view is None:
+            probe = "Swing probe response absent"
+        elif not self.last_view:
+            probe = "Swing probe responded without visible windows"
+        else:
+            login = [control for control in self.last_view if control.window == "Login"]
+            if not login:
+                probe = "Swing probe found other visible windows"
+            else:
+                fields = sum(control.kind == "field" for control in login)
+                passwords = sum(control.kind == "password" for control in login)
+                probe = f"Swing Login controls: {fields} editable fields and {passwords} password fields"
+        return f"{probe}; {self._service_diagnostic('swing', alive=True)}"
 
     def _button(self, text, window=None, *, seconds=6):
         return self._one(
@@ -515,7 +554,7 @@ class Adapter:
         self._start_display()
         self._start_gui()
         user = self._one(lambda c: c.window == "Login" and c.kind == "field",
-                         "the native staff login", seconds=55)
+                         "the native staff login", seconds=110, on_timeout=self._login_diagnostic)
         password = self._one(lambda c: c.window == "Login" and c.kind == "password", "the password field")
         self.act(user.click())
         self.act({"type": "type", "text": ACTOR})

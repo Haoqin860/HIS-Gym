@@ -48,11 +48,14 @@ def main():
         from .display import prepare_xvfb
 
         os.environ["HIS_GYM_XVFB"] = str(prepare_xvfb(PROJECT))
-    adapters = {name: importlib.import_module(f"pilot.{name}").Adapter for name in names}
-    provenance = {
-        name: hashlib.sha256(Path(importlib.import_module(f"pilot.{name}").__file__).read_bytes()).hexdigest()
-        for name in names
-    }
+    modules = {name: importlib.import_module(f"pilot.{name}") for name in names}
+    adapters = {name: module.Adapter for name, module in modules.items()}
+    provenance = {}
+    for name, module in modules.items():
+        code = Path(module.__file__)
+        resources = sorted(code.with_name("data").glob(f"{name}-*"))
+        source = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in [code, *resources]}
+        provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
     write_json(evidence / "config.json", {
         **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance
     })
@@ -69,7 +72,7 @@ def main():
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", baseline_id):
             raise SystemExit("Invalid calibration identity")
         result = json.loads((output / baseline_id / "summary.json").read_text())
-        if result["release"] != config["release"] or not result["all_cases_ready"]:
+        if result["release"] != config["release"] or result["mode"] != "reference":
             raise SystemExit("A calibration receipt for this release is required")
         for name, digest in provenance.items():
             parent = result["cases"].get(name, {})

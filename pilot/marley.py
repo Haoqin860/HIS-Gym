@@ -194,7 +194,7 @@ class Adapter:
         browser = self.root / "runtime/browser-jail"
         bwrap = sibling / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"
         mounts = {
-            **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},
+            **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64")},
             engine_runtime["engine"]: "/engine",
             cold: "/cold/input.gz",
             legacy: "/native_mysql_worker.py",
@@ -221,7 +221,7 @@ class Adapter:
         for source, dest in mounts.items():
             command.extend(("--ro-bind", source, dest))
         command.extend(("--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
-                        "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
+                        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
                         "--bind", sandbox, "/work", "--chdir", "/work", "--",
                         "/usr/bin/python3", "-Bu", "/pilot_marley.py"))
         try:
@@ -344,6 +344,12 @@ class _Firefox:
         "delete": "\ue017",
     }
     ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+    ERROR_CODES = {
+        "element not interactable", "invalid argument", "invalid session id", "javascript error",
+        "move target out of bounds", "no such element", "no such window", "script timeout",
+        "session not created", "stale element reference", "timeout", "unknown error",
+        "unsupported operation",
+    }
 
     def __init__(self, base, env):
         self.url = "http://127.0.0.1:4444"
@@ -385,11 +391,29 @@ class _Firefox:
             with self.http.open(request, timeout=35) as reply:
                 return json.load(reply)["value"]
         except urllib.error.HTTPError as error:
+            raise RuntimeError(self._safe_failure(path, error)) from None
+
+    @classmethod
+    def _safe_failure(cls, path, error):
+        try:
             payload = json.load(error)["value"]
-            code = payload.get("error", "")
-            if code == "invalid session id":
-                raise RuntimeError("Marley browser session ended") from None
-            raise RuntimeError(f"Marley browser command failed ({error.code})") from None
+            code, message = payload.get("error"), str(payload.get("message", "")).lower()
+        except (ValueError, KeyError, AttributeError, TypeError):
+            code, message = None, ""
+        code = code if isinstance(code, str) and code in cls.ERROR_CODES else "unclassified"
+        operation = "session creation" if path == "/session" else "command"
+        if path == "/session":
+            for needle, label in (
+                ("process unexpectedly closed", "browser process exited"),
+                ("failed to decode response from marionette", "Marionette transport closed"),
+                ("connection refused", "Marionette connection refused"),
+                ("permission denied", "access denied by runtime"),
+                ("timed out", "startup timed out"),
+            ):
+                if needle in message:
+                    code = f"{code}, {label}"
+                    break
+        return f"Marley browser {operation} failed (HTTP {error.code}, {code})"
 
     def evaluate(self, script, *args):
         return self.command("/execute/sync", {"script": script, "args": list(args)})

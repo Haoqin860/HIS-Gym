@@ -27,6 +27,34 @@ TABLE = "gnuhealth_appointment"
 TARGET, PATIENT, PRIOR = 21, 15, 20
 ACCOUNTS = {"front": "dxqa_front", "doctor": "dxqa_doctor"}
 SERVER = Path(__file__).resolve().parent / "data" / "gnuhealth-server.py"
+PYTHON_VERSION = "3.12"
+PACKAGE_HASHES = {
+    "trytond-7.0.58.dist-info/RECORD": "392b47f31432c72404c83fde44d398e19578dfa4f0d23f135b094aa4697fde4e",
+    "gnuhealth-5.0.6.dist-info/RECORD": "a9b3d9856d219c9e1817e52bad82f2b2615226b555f676ba7c58b5b0dd2aee1e",
+    "trytond/res/user.py": "b9b22e74700538888223cdb23e77946ac055d58a7493b2d9e5bbc95decabb83e",
+    "trytond/wsgi.py": "f08fea4c9abeb7094f0e108873c2a2332ffa05a4b4cd1e7352a25e896433a3df",
+    "trytond/modules/health/health.py": "bd2ecadf7859b36ba763743407e588658c433bff517c7a0c6cee41d2de99e6cc",
+}
+SAO_HASHES = {
+    "index.html": "ff3404a78c709d6d966e26a6b6690ad32f5ded7d962fab2a6ee1aa5cd7e90c77",
+    "package.json": "12db21054f527ae2158f2f7a933792ba8e874ab837623a63f26ef84d9a3a23f9",
+    "dist/tryton-sao.min.js": "c38109181df61861fb0540626ba6d43bc1ca284fa94e5132d4f90bccb5d025d4",
+    "dist/tryton-sao.min.css": "66d5f9e88d0ce05d0464b02113e884978579841dfbffc143bd0cf7f8f0af8163",
+}
+SAO_VENDOR = tuple("bower_components/" + path for path in (
+    "jquery/dist/jquery.min.js", "bootstrap/dist/js/bootstrap.min.js",
+    "moment/min/moment.min.js", "moment/min/locales.min.js",
+    "gettext.js/dist/gettext.min.js", "d3/d3.min.js", "c3/c3.min.js",
+    "c3/c3.min.css", "papaparse/papaparse.min.js",
+    "fullcalendar/dist/fullcalendar.min.js", "fullcalendar/dist/locale-all.js",
+    "fullcalendar/dist/fullcalendar.min.css", "mousetrap/mousetrap.min.js",
+    "Sortable/Sortable.min.js",
+))
+LIBPQ_HASH = "785b178baf20e9a9882b09cb29d65adf199a6068a536667b8edeb9c29cf36fec"
+STARTUP_STAGES = {
+    "tryton-config", "tryton-models", "native-wsgi",
+    "station-passwords", "native-pool", "loopback-listener",
+}
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 KEYS = {
     "Backspace": "\ue003", "Tab": "\ue004", "Enter": "\ue007",
@@ -65,6 +93,21 @@ def _stop(process):
     except ProcessLookupError:
         pass
     process.wait(timeout=10)
+
+
+def _check_runtime(root, expected):
+    for name, digest in expected.items():
+        path = root / name
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise GNUHealthError(f"GNU Health staged runtime digest differs: {name}")
+
+
+def _check_local_links(root):
+    for directory, dirs, files in os.walk(root):
+        for name in dirs + files:
+            path = Path(directory) / name
+            if path.is_symlink() and not path.resolve().is_relative_to(root):
+                raise GNUHealthError("GNU Health staged runtime contains a link outside its scratch")
 
 
 class _Firefox:
@@ -236,8 +279,12 @@ class Adapter:
         self.service = self.work / "gnu"
         dx = self.root.parent / "DX" / "24-hospitals" / "systems" / "gnuhealth"
         self.pg_bin = dx / "postgresql" / "bin"
-        self.python = dx / "his-50" / "venv" / "bin" / "python"
-        self.sao = dx / "sao" / "package"
+        self.python = Path("/usr/bin/python3")
+        self.package_source = dx / "his-50" / "venv" / "lib" / f"python{PYTHON_VERSION}" / "site-packages"
+        self.sao_source = dx / "sao" / "package"
+        self.packages = self.service / "site-packages"
+        self.sao = self.service / "sao"
+        self.lib = self.service / "lib"
         jail = self.root / "runtime" / "browser-jail"
         self.driver = jail / "usr" / "bin" / "geckodriver"
         self.browser = Path(os.environ.get("HIS_GYM_BROWSER", jail / "opt" / "firefox" / "firefox"))
@@ -268,10 +315,10 @@ class Adapter:
         path.mkdir(mode=0o700)
         self._assign(path)
 
-    def _command(self, args, data=None, timeout=60):
+    def _command(self, args, data=None, timeout=60, cwd=None):
         try:
             result = subprocess.run(
-                args, input=data, cwd=self.service, env=self.env,
+                args, input=data, cwd=self.service if cwd is None else cwd, env=self.env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **self.child,
             )
         except subprocess.TimeoutExpired:
@@ -286,10 +333,10 @@ class Adapter:
             raise GNUHealthError(f"GNU Health {Path(args[0]).name} exited {result.returncode}")
         return result.stdout.decode().strip()
 
-    def _start(self, args, data=None):
+    def _start(self, args, data=None, env=None):
         try:
             process = subprocess.Popen(
-                args, cwd=self.service, env=self.env,
+                args, cwd=self.service, env=self.env if env is None else env,
                 stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
                 stdout=self.log, stderr=self.log, start_new_session=True, **self.child,
             )
@@ -310,10 +357,48 @@ class Adapter:
         return self._command([self.pg_bin / "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db],
                              data=statement.encode())
 
+    def _stage_runtime(self):
+        python_version = self._command([
+            self.python, "-BS", "-c",
+            "import sys; print('.'.join(map(str, sys.version_info[:2])))",
+        ])
+        if python_version != PYTHON_VERSION:
+            raise GNUHealthError("GNU Health host Python version differs from the packaged ABI")
+        copy = Path("/usr/bin/cp")
+        # Copy the distribution packages only, including its module entry-point metadata.
+        self._command([copy, "-RP", self.package_source, self.packages], timeout=180)
+        _check_local_links(self.packages)
+        _check_runtime(self.packages, PACKAGE_HASHES)
+
+        self._directory(self.sao)
+        self._command([copy, "-RP", "index.html", "package.json", "LICENSE", "COPYRIGHT",
+                       "dist", "images", "locale", "sounds", self.sao],
+                      timeout=35, cwd=self.sao_source)
+        # The staged index links these assets into the sibling npm-runtime tree.
+        vendor_root = (self.sao_source.parent / "npm-runtime" / "node_modules").resolve()
+        for name in SAO_VENDOR:
+            source = (self.sao_source / name).resolve(strict=True)
+            if not (source.is_relative_to(vendor_root) or source.is_relative_to(self.sao_source)):
+                raise GNUHealthError("GNU Health Sao vendor asset escaped its distribution")
+        self._command([copy, "-L", "--parents", *SAO_VENDOR, self.sao],
+                      timeout=35, cwd=self.sao_source)
+        fonts = (self.sao_source / "bower_components/bootstrap/dist/fonts").resolve(strict=True)
+        if not fonts.is_relative_to(vendor_root):
+            raise GNUHealthError("GNU Health Sao fonts escaped its distribution")
+        # The compiled Sao stylesheet uses the Bootstrap bower font path.
+        self._command([copy, "-RP", fonts, self.sao / "bower_components/bootstrap/fonts"],
+                      timeout=25)
+        _check_local_links(self.sao)
+        _check_runtime(self.sao, SAO_HASHES)
+
+        self._directory(self.lib)
+        self._command([copy, "-L", self.pg_bin.parent / "lib" / "libpq.so.5", self.lib], timeout=15)
+        _check_runtime(self.lib, {"libpq.so.5": LIBPQ_HASH})
+
     def reset(self):
         self.close()
         self.work.chmod(0o711)
-        for path in (self.dump, self.pg_bin / "initdb", self.python, self.sao / "index.html",
+        for path in (self.dump, self.pg_bin / "initdb", self.python, self.sao_source / "index.html",
                      self.driver, self.browser):
             if not path.is_file():
                 raise GNUHealthError(f"GNU Health runtime asset unavailable: {path.name}")
@@ -325,6 +410,7 @@ class Adapter:
             self._assign(self.service)
             self.log = os.fdopen(os.open(self.service / "services.log",
                                          os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb")
+            self._stage_runtime()
             backup = self.service / "source.dump"
             shutil.copyfile(self.dump, backup)
             if hashlib.sha256(backup.read_bytes()).hexdigest() != DUMP:
@@ -357,10 +443,21 @@ class Adapter:
             self._assign(launcher)
             port = self.service / "port.txt"
             credentials = json.dumps({ACCOUNTS[role]: value for role, value in self.secrets.items()})
-            self.app = self._start([self.python, launcher, conf, port, self.audit,
-                                    str(TARGET), str(PATIENT)], data=credentials.encode())
-            self.port = _wait(lambda: self._web_port(port),
-                              "GNU Health native Sao Web service startup timed out", 180)
+            server_env = self.env | {
+                "LD_LIBRARY_PATH": str(self.lib), "PYTHONPATH": str(self.packages),
+                "PYTHONPYCACHEPREFIX": str(self.service / "bytecode"),
+            }
+            self.app = self._start([
+                self.python, "-BS", launcher, conf, port, self.audit, str(TARGET), str(PATIENT),
+            ], data=credentials.encode(), env=server_env)
+            try:
+                self.port = _wait(lambda: self._web_port(port),
+                                  "GNU Health native Sao Web service startup timed out", 100)
+            except GNUHealthError as exc:
+                stage_path = self.service / "startup.txt"
+                stage = stage_path.read_text().strip() if stage_path.is_file() else ""
+                stage = stage if stage in STARTUP_STAGES else "before-native-imports"
+                raise GNUHealthError(f"{exc} ({stage})") from None
         except BaseException:
             self.close()
             raise
