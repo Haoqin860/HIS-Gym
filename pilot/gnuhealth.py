@@ -721,8 +721,15 @@ class Adapter:
         perform({"type": "type", "text": f"ID: {TARGET}"})
         perform({"type": "press", "key": "Enter"})
         if role == "front":
+            # Sao tree buttons act only on the current record. Wait for the ID
+            # filter to return one row, then select it without editing cells.
+            row = "#tabs tbody tr:only-child"
+            selection = f"{row} > td.selection-state input[type='checkbox']"
+            click = self.gui.click_on(selection)
+            if not self.gui.visible(f"{selection}:checked"):
+                perform(click)
             button = "miss_out" if negative else "check_in"
-            perform(self.gui.click_on(f"#tabs tbody button[name='{button}']"))
+            perform(self.gui.click_on(f"{row} button[name='{button}']:enabled"))
         state = "No show" if negative else "Checked in"
         self.gui.click_on("#tabs tbody td", state)
         if role == "doctor":
