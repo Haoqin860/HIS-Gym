@@ -27,6 +27,8 @@ CARD_SHA = "31db5a10b899059df5d25e659fa9035c6f9943bbbc9c31893af50e042b229434"
 COLD_SHA = "c0790dbfe66056e352199a11f68dd7a118c2957822915eb7b27acbe7ed3f30a3"
 BASELINE_SHA = "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb"
 WORKER_SHA = "578b9d77936a4eb5ebfd0e9bf13795c1446b6ab7306ed071080492956d96c0a7"
+APP_CACHE_SHA = "c902a22c88a8faf6568ebf3f2b2ed1d12b888541ba928f63ac2ecc0d1abab843"
+ENGINE_CACHE_SHA = "880af890ea7229474b2bd3b1fd8c3a5b0e850e94dbb4ac6664175e617d353951"
 ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
 ACTOR_ROLE = "HISGym identity"
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
@@ -37,6 +39,10 @@ PROTECTED_TABLES = (
     "tabPatient Appointment", "tabPatient Encounter", "tabInpatient Record",
     "tabSales Invoice", "tabStock Entry", "tabStock Ledger Entry", "tabClinical Note",
     "tabHas Role", "tabCustom DocPerm", "tabEmail Queue", "tabSMS Log",
+)
+NATIVE_PHASES = (
+    "restore", "site setup", "redis startup", "station role bootstrap", "desk startup",
+    "firefox session startup", "scoped GUI login", "patient form load", "baseline SQL readback",
 )
 
 
@@ -94,6 +100,40 @@ def _check_work_directory(root, work):
     )
 
 
+def _cached_runtime(marker, expected, sources):
+    """Reuse the legacy private cache only with its known provenance."""
+    if not marker.is_file():
+        return sources
+    receipt = json.loads(marker.read_bytes())
+    cache = Path(receipt["path"])
+    _require(
+        cache.parent == Path("/tmp") and re.fullmatch(r"qh-marley-runtime-[A-Za-z0-9_-]+", cache.name),
+        "Marley runtime cache location is invalid",
+    )
+    try:
+        info = cache.lstat()
+    except FileNotFoundError:
+        return sources
+    _require(
+        stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+        and stat.S_IMODE(info.st_mode) == 0o700
+        and receipt["sources"] == {key: str(value) for key, value in sources.items()}
+        and receipt["manifest_sha256"] == expected
+        and json.loads((cache / "READY.json").read_bytes()) == receipt
+        and _file_sha(cache / "file-digests.json") == expected,
+        "Marley runtime cache provenance mismatch",
+    )
+    return {key: cache / key for key in sources}
+
+
+def _native_phase(work):
+    try:
+        phase = (work / "native-phase").read_text().strip()
+    except OSError:
+        phase = ""
+    return phase if phase in NATIVE_PHASES else "restore"
+
+
 class Adapter:
     case_id = f"h30/{SOURCE}"
     roles = ("identity",)
@@ -136,23 +176,33 @@ class Adapter:
             "Marley public order does not match the source operation",
         )
         site = release / "hospitals" / HOSPITAL / "bench/sites/jiangwan-p01.localhost/site_config.json"
-        legacy = (self.root / "benchmarks/his-gym-preflight-20261201/h30/native_mysql_worker.py")
+        preflight = self.root / "benchmarks/his-gym-preflight-20261201/h30"
+        legacy = preflight / "native_mysql_worker.py"
         _require(_file_sha(legacy) == WORKER_SHA, "Marley native worker pin mismatch")
         template = sibling / "marley-hospitals/h01"
         apps = sibling / "five-his-marley-task-rebind-20261120/executors/marley-task-v1/bench/apps"
+        runtime = preflight / "marley"
+        app_runtime = _cached_runtime(runtime / "cache-location-private.json", APP_CACHE_SHA, {
+            "apps": apps,
+            "deps": template / "bench/env/lib/python3.12/site-packages",
+        })
+        engine_runtime = _cached_runtime(runtime / "engine-location-private.json", ENGINE_CACHE_SHA, {
+            "engine": self.root / "runtime/cpu-jail/usr",
+            "redis": template / "runtime/redis-server",
+        })
         assets = template / "bench/sites/assets"
         browser = self.root / "runtime/browser-jail"
         bwrap = sibling / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"
         mounts = {
             **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},
-            self.root / "runtime/cpu-jail/usr": "/engine",
+            engine_runtime["engine"]: "/engine",
             cold: "/cold/input.gz",
             legacy: "/native_mysql_worker.py",
             Path(__file__).resolve(): "/pilot_marley.py",
-            apps: "/apps",
+            app_runtime["apps"]: "/apps",
             assets: "/assets",
-            template / "bench/env/lib/python3.12/site-packages": "/deps",
-            template / "runtime/redis-server": "/runtime/redis-server",
+            app_runtime["deps"]: "/deps",
+            engine_runtime["redis"]: "/runtime/redis-server",
             browser / "opt/firefox": "/opt/firefox",
             browser / "usr/bin/geckodriver": "/driver/geckodriver",
         }
@@ -189,16 +239,19 @@ class Adapter:
             raise
 
     def _call(self, operation, timeout=50, **data):
+        from .runner import EpisodeError
+
         process = self.process
         _require(process is not None and process.poll() is None, "Marley sandbox is unavailable")
         _send(process.stdin, {"operation": operation, **data})
         if not select.select([process.stdout], [], [], timeout)[0]:
-            raise TimeoutError(f"Marley sandbox timed out during {operation}")
+            stage = _native_phase(Path(self.scratch.name))
+            raise EpisodeError(f"Marley sandbox timed out during {operation} ({stage})")
         line = process.stdout.readline()
         _require(line, f"Marley sandbox exited during {operation}")
         reply = json.loads(line)
         if "error" in reply:
-            raise RuntimeError(reply["error"])
+            raise EpisodeError(reply["error"])
         return reply["value"]
 
     def fingerprint(self):
@@ -553,6 +606,8 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
     _require(baseline == BASELINE_SHA, "Marley cold database content mismatch")
     _send(output, {"value": baseline})
 
+    phase_file = Path("/work/native-phase")
+    phase_file.write_text("site setup")
     bench = Path("/work/bench")
     sites = bench / "sites"
     site = sites / base.SITE
@@ -607,10 +662,13 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
     sys.path[:0] = app_paths
 
     def enter():
+        phase_file.write_text("redis startup")
         _wait(lambda: listening(redis, 6379), "Marley Redis did not start", timeout=15)
         role_password = secrets.token_urlsafe(28)
         os.chdir(sites)
+        phase_file.write_text("station role bootstrap")
         _install_identity(base.SITE, role_password)
+        phase_file.write_text("desk startup")
         app = base.start(
             ["/usr/bin/python3", "-B", "-m", "gunicorn", "--chdir", str(sites),
              "--bind", "127.0.0.1:8000", "--workers", "1", "--threads", "4",
@@ -618,8 +676,11 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
             appenv,
         )
         _wait(lambda: listening(app, 8000), "Marley Desk did not start", timeout=20)
+        phase_file.write_text("firefox session startup")
         browser = _Firefox(base, {**env, "TMPDIR": "/tmp"})
+        phase_file.write_text("scoped GUI login")
         browser.login(role_password)
+        phase_file.write_text("patient form load")
         browser.open("/app/patient/" + urllib.parse.quote(request["target"], safe=""))
         _wait(
             lambda: browser.evaluate(
@@ -631,6 +692,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
             "Marley native Patient form did not load",
             timeout=45,
         )
+        phase_file.write_text("baseline SQL readback")
         oracle = _Oracle(sql, base.DB, request["target"], request["expected"])
         return browser, oracle
 
@@ -691,7 +753,7 @@ def _worker():
         # Emit only fixed local errors, never raw SQL, native responses, or tracebacks.
         message = str(exc) if isinstance(exc, (RuntimeError, TimeoutError)) and str(exc).startswith(
             "Marley "
-        ) else "Marley native process could not complete the operation"
+        ) else f"Marley {_native_phase(Path('/work'))} failed ({type(exc).__name__})"
         _send(output, {"error": message})
     finally:
         for process in reversed(base.children):

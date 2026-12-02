@@ -274,17 +274,37 @@ class Adapter:
                 args, input=data, cwd=self.service, env=self.env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **self.child,
             )
-        except (OSError, subprocess.TimeoutExpired):
-            raise GNUHealthError(f"GNU Health {Path(args[0]).name} failed to execute") from None
+        except subprocess.TimeoutExpired:
+            raise GNUHealthError(
+                f"GNU Health {Path(args[0]).name} exceeded its {timeout}s timeout"
+            ) from None
+        except OSError as exc:
+            raise GNUHealthError(
+                f"GNU Health {Path(args[0]).name} execution failed (errno {exc.errno})"
+            ) from None
         if result.returncode:
             raise GNUHealthError(f"GNU Health {Path(args[0]).name} exited {result.returncode}")
         return result.stdout.decode().strip()
 
-    def _start(self, args):
-        return subprocess.Popen(
-            args, cwd=self.service, env=self.env, stdin=subprocess.DEVNULL,
-            stdout=self.log, stderr=self.log, start_new_session=True, **self.child,
-        )
+    def _start(self, args, data=None):
+        try:
+            process = subprocess.Popen(
+                args, cwd=self.service, env=self.env,
+                stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
+                stdout=self.log, stderr=self.log, start_new_session=True, **self.child,
+            )
+        except OSError as exc:
+            raise GNUHealthError(
+                f"GNU Health {Path(args[0]).name} startup failed (errno {exc.errno})"
+            ) from None
+        if data is not None:
+            try:
+                with process.stdin as stream:
+                    stream.write(data)
+            except BaseException:
+                _stop(process)
+                raise
+        return process
 
     def _sql(self, statement, db=DB):
         return self._command([self.pg_bin / "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db],
@@ -336,10 +356,11 @@ class Adapter:
             launcher.chmod(0o400)
             self._assign(launcher)
             port = self.service / "port.txt"
+            credentials = json.dumps({ACCOUNTS[role]: value for role, value in self.secrets.items()})
             self.app = self._start([self.python, launcher, conf, port, self.audit,
-                                    str(TARGET), str(PATIENT)])
+                                    str(TARGET), str(PATIENT)], data=credentials.encode())
             self.port = _wait(lambda: self._web_port(port),
-                              "GNU Health native Sao Web service startup timed out", 45)
+                              "GNU Health native Sao Web service startup timed out", 180)
         except BaseException:
             self.close()
             raise
@@ -370,22 +391,14 @@ class Adapter:
             raise GNUHealthError("GNU Health original patient or appointment is missing")
         self._sql(f"UPDATE {TABLE} SET state='no_show' WHERE id={PRIOR}; "
                   f"UPDATE {TABLE} SET state='confirmed', checked_in_date=NULL WHERE id={TARGET};")
-        self._sql("DELETE FROM ir_session; UPDATE res_user SET password_hash=NULL "
-                  "WHERE login NOT IN ('dxqa_front','dxqa_doctor')")
+        self._sql("DELETE FROM ir_session; UPDATE res_user "
+                  "SET password_hash=NULL, password_reset=NULL, password_reset_expire=NULL")
         for role, login in ACCOUNTS.items():
-            password = secrets.token_urlsafe(30)
-            hashed = self._command([
-                self.python, "-c",
-                "import sys; from trytond.res.user import User; print(User.hash_password(sys.stdin.read()))",
-            ], data=password.encode())
-            if not re.fullmatch(r"[A-Za-z0-9$./=,+_-]+", hashed):
-                raise GNUHealthError("GNU Health invalid temporary password hash")
-            uid = self._sql(f"UPDATE res_user SET password_hash='{hashed}' "
-                            f"WHERE login='{login}' AND active RETURNING id")
+            uid = self._sql(f"SELECT id FROM res_user WHERE login='{login}' AND active")
             if not uid.isdecimal():
                 raise GNUHealthError("GNU Health original role unavailable")
             self.users[role] = int(uid)
-            self.secrets[role] = password
+            self.secrets[role] = secrets.token_urlsafe(30)
         if len(set(self.users.values())) != len(ACCOUNTS):
             raise GNUHealthError("GNU Health source roles must be distinct")
 

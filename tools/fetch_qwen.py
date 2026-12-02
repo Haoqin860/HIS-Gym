@@ -55,7 +55,7 @@ def main(manifest):
                 temp.replace(target)
             print("verified", name, file["size"], flush=True)
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(fetch, files.items()))
         shards = json.loads((dest / "model.safetensors.index.json").read_text())["weight_map"]
         if set(shards.values()) != {f for f in files if f.endswith(".safetensors")}:

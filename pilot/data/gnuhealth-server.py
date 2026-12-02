@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from trytond.config import config
@@ -11,7 +12,9 @@ from trytond.config import config
 config.update_etc(sys.argv[1])
 
 from trytond.pool import Pool
+from trytond.res.user import User
 from trytond.wsgi import app
+from psycopg2 import connect
 from werkzeug.serving import WSGIRequestHandler, make_server
 from werkzeug.wrappers import Response
 
@@ -25,6 +28,21 @@ port_file, audit = map(Path, sys.argv[2:4])
 target, patient = map(int, sys.argv[4:6])
 model = "model.gnuhealth.appointment."
 watched = {model + name for name in ("read", "search_read", "check_in", "miss_out")}
+
+
+def install_station_credentials():
+    credentials = json.load(sys.stdin)
+    if set(credentials) != {"dxqa_front", "dxqa_doctor"}:
+        raise ValueError("GNU Health station credentials are incomplete")
+    # PGHOST is the disposable socket, and PGDATABASE is the restored clone.
+    with closing(connect("")) as database, database, database.cursor() as cursor:
+        for login, password in credentials.items():
+            cursor.execute(
+                "UPDATE res_user SET password_hash=%s WHERE login=%s AND active",
+                (User.hash_password(password), login),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("GNU Health original station account unavailable")
 
 
 def native_with_receipts(environ, start_response):
@@ -72,6 +90,7 @@ def native_with_receipts(environ, start_response):
     return response(environ, start_response)
 
 
+install_station_credentials()
 Pool.start()
 server = make_server("127.0.0.1", 0, native_with_receipts, request_handler=QuietHandler)
 port_file.write_text(str(server.server_port))

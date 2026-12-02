@@ -182,7 +182,6 @@ class Adapter:
         self.java = self.site / "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64/bin/java"
         self.services = []
         self.xinput = None
-        self.directory_fd = None
         self.session = None
         self.baseline = None
 
@@ -191,7 +190,6 @@ class Adapter:
             command = subprocess.run(
                 args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 env=self.env, cwd=cwd or self.session, timeout=seconds, check=False,
-                pass_fds=(self.directory_fd,),
             )
         except (OSError, subprocess.TimeoutExpired):
             raise EpisodeError(f"OpenHospital {Path(args[0]).name} failed to execute") from None
@@ -205,16 +203,35 @@ class Adapter:
             process = subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 cwd=cwd or self.session, env=self.env, start_new_session=True,
-                pass_fds=(self.directory_fd, *extra_fds),
+                pass_fds=extra_fds,
             )
-        self.services.append(process)
-        return process
+        self.services.append((name, process))
+
+    def _service_diagnostic(self, name):
+        log = self.session / (name + ".log")
+        with log.open("rb") as handle:
+            handle.seek(max(0, log.stat().st_size - 65536))
+            data = handle.read(65536).lower()
+        for marker, reason in (
+            (b"run mysqld as root", "database service user required"),
+            (b"bind on unix socket", "database Unix socket bind failed"),
+            (b"permission denied", "private service permission denied"),
+            (b"error while loading shared libraries", "private service library missing"),
+            (b"access denied for user", "native database authentication rejected"),
+            (b"cannot connect to x11 window server", "native display connection rejected"),
+            (b"classnotfoundexception", "native application class missing"),
+            (b"unknown variable", "private service configuration rejected"),
+        ):
+            if marker in data:
+                return reason
+        return "private service startup failed"
 
     def _wait(self, probe, description, *, seconds=30):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            if any(process.poll() is not None for process in self.services):
-                raise EpisodeError(f"OpenHospital private process exited while waiting for {description}")
+            for name, process in self.services:
+                if process.poll() is not None:
+                    raise EpisodeError(f"OpenHospital {name}: {self._service_diagnostic(name)}")
             value = probe()
             if value:
                 return value
@@ -241,12 +258,13 @@ class Adapter:
              "--auth-root-authentication-method=normal", "--skip-test-db", "--lower-case-table-names=1"],
             seconds=100,
         )
+        explicit_user = ["--user=root"] if os.geteuid() == 0 else []
         self._service(
             [self.database / "bin/mariadbd", "--no-defaults", f"--basedir={self.database}",
              f"--datadir={data_dir}", f"--socket={self.db_socket}", "--skip-networking",
              "--lower-case-table-names=1", f"--pid-file={self.session / 'maria.pid'}",
              "--skip-log-bin", "--local-infile=0", "--innodb-buffer-pool-size=64M",
-             "--performance-schema=OFF", "--default-time-zone=+08:00"], "maria",
+             "--performance-schema=OFF", "--default-time-zone=+08:00", *explicit_user], "maria",
         )
 
         def connected():
@@ -359,8 +377,9 @@ class Adapter:
             raise EpisodeError("OpenHospital requires private Xvfb, ffmpeg and the installed portable JRE")
         self.session = self.work / ("openhospital-" + secrets.token_hex(5))
         self.session.mkdir(mode=0o700)
-        self.directory_fd = os.open(self.session, os.O_RDONLY | os.O_DIRECTORY)
-        self.db_socket = f"/proc/self/fd/{self.directory_fd}/maria.sock"
+        self.db_socket = self.session / "maria.sock"
+        if len(os.fsencode(self.db_socket)) > 103:
+            raise EpisodeError("OpenHospital requires a short private episode scratch path")
         self.env = {
             "PATH": os.environ.get("PATH", os.defpath),
             "HOME": str(self.session), "TMPDIR": str(self.session),
@@ -637,7 +656,7 @@ class Adapter:
         if self.xinput is not None:
             self.xinput.close()
             self.xinput = None
-        for process in reversed(self.services):
+        for _, process in reversed(self.services):
             if process.poll() is None:
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
@@ -648,9 +667,6 @@ class Adapter:
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait(timeout=4)
         self.services.clear()
-        if self.directory_fd is not None:
-            os.close(self.directory_fd)
-            self.directory_fd = None
         if self.session is not None:
             shutil.rmtree(self.session)
             self.session = None
