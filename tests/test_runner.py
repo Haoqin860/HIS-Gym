@@ -1,10 +1,13 @@
+from concurrent.futures import ProcessPoolExecutor
 import hashlib
+import multiprocessing
 from pathlib import Path
 import struct
 import tempfile
 import unittest
 
-from pilot.runner import EpisodeError, InvalidAction, checked_action, export_rollouts, run_episode, validate_score
+from pilot.runner import (EpisodeError, InvalidAction, bounded_episode, checked_action,
+                          export_rollouts, run_episode, validate_score)
 from pilot.model import to_pixels
 
 
@@ -76,6 +79,18 @@ class RunnerTests(unittest.TestCase):
                 rows.append((name, result))
             self.assertEqual([r["score"] for _, r in rows], [1, 0, 1])
             self.assertEqual(export_rollouts(base, rows), 3)
+
+    def test_parallel_worker_can_restore_and_score(self):
+        with tempfile.TemporaryDirectory() as temp, ProcessPoolExecutor(
+            max_workers=2, mp_context=multiprocessing.get_context("spawn")
+        ) as pool:
+            root = Path(temp)
+            work = [
+                pool.submit(bounded_episode, ToyAdapter, root, root / f"work-{i}", root / f"trace-{i}",
+                            reference=True, negative=wrong, max_steps=4, time_limit=3)
+                for i, wrong in enumerate((False, True))
+            ]
+            self.assertEqual([f.result(timeout=10)["score"] for f in work], [1, 0])
 
     def test_reset_mismatch_stops_before_action(self):
         with tempfile.TemporaryDirectory() as temp:

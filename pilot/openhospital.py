@@ -279,8 +279,12 @@ class Adapter:
             raise EpisodeError("OpenHospital fixture schema differs from the approved case")
         self.initial = self._snapshot()
         target = self._target(self.initial)
-        if target[self.fields["oh_patient"].index("PAT_TELE")] == self.phone.encode().hex().upper():
+        old_phone = target[self.fields["oh_patient"].index("PAT_TELE")]
+        if old_phone == self.phone.encode().hex().upper():
             raise EpisodeError("OpenHospital telephone correction is already present in the fixture")
+        self.wrong_phone = self.phone[:-1] + str((int(self.phone[-1]) + 1) % 10)
+        if old_phone == self.wrong_phone.encode().hex().upper():
+            self.wrong_phone = self.phone[:-1] + str((int(self.phone[-1]) + 2) % 10)
         self.db_password = secrets.token_hex(24)
         self._sql(
             f"CREATE USER 'pilot_gui'@'localhost' IDENTIFIED BY '{self.db_password}'; "
@@ -340,6 +344,7 @@ class Adapter:
     def reset(self):
         self.close()
         self.baseline = None
+        self.negative_control = False
         self.patient_code, self.phone = self._card()
         if not re.fullmatch(r"[0-9]{7,15}", self.phone):
             raise EpisodeError("OpenHospital contact fixture has an invalid telephone")
@@ -567,10 +572,18 @@ class Adapter:
                               "the native telephone field")
         perform(telephone.click())
         perform({"type": "press", "key": "Ctrl+a"})
-        phone = self.phone[:-1] + str((int(self.phone[-1]) + 1) % 10) if negative else self.phone
+        phone = self.wrong_phone if negative else self.phone
         perform({"type": "type", "text": phone})
         perform(self._button("OK", editor).click())
-        self._wait(lambda: no_editor(self._view(), editor), "the native save dialog closing", seconds=10)
+
+        def saved_view():
+            controls = self._view()
+            return any(c.window == browser and c.kind == "window" for c in controls) and not any(
+                c.window == editor and c.kind == "window" for c in controls
+            )
+
+        self._wait(saved_view, "the native save dialog closing", seconds=10)
+        self.negative_control = negative
 
     def score(self, answers):
         if self.baseline is None:
@@ -596,16 +609,25 @@ class Adapter:
             row for row in after["oh_patient"] if row != target
         ]
         role_verified = self._verified_role()
-        passed = bool(phone_matches and "PAT_TELE" in differences and not collateral_fields
-                      and not collateral_tables and other_rows_unchanged and role_verified and editor_matches)
+        changed_as_staff = ("PAT_TELE" in differences and not collateral_fields and not collateral_tables
+                            and other_rows_unchanged and role_verified and editor_matches)
+        passed = bool(phone_matches and changed_as_staff)
+        score = int(passed)
+        reason = "telephone saved with protected state intact" if passed else "native readback differs"
+        if self.negative_control and not (
+            changed_as_staff and target[phone_index] == self.wrong_phone.encode().hex().upper()
+        ):
+            score = None
+            reason = "negative control did not persist the intended off-target telephone value"
         return {
-            "score": int(passed),
-            "reason": "telephone saved with protected state intact" if passed else "native readback differs",
+            "score": score,
+            "reason": reason,
             "integrity": {
                 "fixture_sha256": FIXTURE_SHA, "readback": "independent MariaDB read-only snapshot",
                 "staff_role_verified": role_verified, "target_is_unique": target is not None,
                 "patient_audit_actor_matches": editor_matches,
-                "telephone_matches": phone_matches, "other_patient_rows_unchanged": other_rows_unchanged,
+                "telephone_matches": phone_matches, "telephone_changed": "PAT_TELE" in differences,
+                "other_patient_rows_unchanged": other_rows_unchanged,
                 "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
                 "native_tables_checked": len(self.fields),
             },
@@ -632,7 +654,3 @@ class Adapter:
         if self.session is not None:
             shutil.rmtree(self.session)
             self.session = None
-
-
-def no_editor(controls, editor):
-    return not any(c.window == editor and c.kind == "window" for c in controls)

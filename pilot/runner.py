@@ -1,6 +1,7 @@
 """Execute an isolated GUI episode and preserve the evidence for replay."""
 import hashlib
 import json
+import signal
 import struct
 import time
 import traceback
@@ -71,6 +72,24 @@ def validate_score(result):
     return result
 
 
+def stop(_signal, _frame):
+    raise KeyboardInterrupt
+
+
+def timeout(_signal, _frame):
+    raise TimeoutError("episode deadline exceeded")
+
+
+def bounded_episode(factory, root, scratch, evidence, **options):
+    signal.signal(signal.SIGALRM, timeout)
+    signal.signal(signal.SIGTERM, stop)
+    signal.alarm(int(options["time_limit"]) + 15)
+    try:
+        return run_episode(factory, root, scratch, evidence, **options)
+    finally:
+        signal.alarm(0)
+
+
 def run_episode(factory, root, scratch, evidence, *, reference, negative, max_steps, time_limit,
                 policy=None, expected_initial=None):
     evidence.mkdir(mode=0o700)
@@ -83,6 +102,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
         "score": None,
         "initial_sha256": None,
         "steps": 0,
+        "gui_actions": 0,
         "cleanup_complete": False,
     }
     started = time.monotonic()
@@ -144,6 +164,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                     checked_action(action, width, height)
                     record(png, action)
                     adapter.act(action)
+                    report["gui_actions"] += 1
 
                 phase = "rollout"
                 if reference:
@@ -151,6 +172,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                     if answer is not None and not isinstance(answer, str):
                         raise EpisodeError("invalid reference answer")
                     answers[role] = answer or ""
+                    record(observe()[0], {"type": "finish"}, answers[role])
                 else:
                     answers[role] = ""
                     while report["steps"] < max_steps:

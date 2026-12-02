@@ -10,6 +10,7 @@ import secrets
 import select
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -68,13 +69,38 @@ def _send(stream, value):
     stream.flush()
 
 
+def _check_work_directory(root, work):
+    info = work.lstat()
+    uid = os.geteuid()
+    _require(
+        stat.S_ISDIR(info.st_mode) and info.st_uid == uid and stat.S_IMODE(info.st_mode) == 0o700,
+        "Marley episode scratch must be an owned 0700 directory",
+    )
+    if work.resolve().is_relative_to(root):
+        return
+    batch = work.parent
+    _require(
+        batch.parent.resolve() == Path("/tmp").resolve()
+        and re.fullmatch(r"hisg\.[A-Za-z0-9_-]+", batch.name),
+        "Marley temporary episode scratch must be under a /tmp/hisg.* directory",
+    )
+    parent = batch.lstat()
+    # The shared launcher gives other sandbox users traversal through this parent.
+    # The actor's episode and database directories are private to the launch uid.
+    _require(
+        stat.S_ISDIR(parent.st_mode) and parent.st_uid == uid
+        and stat.S_IMODE(parent.st_mode) in {0o700, 0o711},
+        "Marley temporary scratch parent is not controlled by the launch uid",
+    )
+
+
 class Adapter:
     case_id = f"h30/{SOURCE}"
     roles = ("identity",)
 
     def __init__(self, root: Path, work: Path):
         self.root = root.resolve()
-        self.work = work.resolve()
+        self.work = work.absolute()
         self.process = self.scratch = None
         self.initial = None
         self.target = self.expected = None
@@ -82,7 +108,7 @@ class Adapter:
 
     def reset(self):
         self.close()
-        _require(self.work.is_relative_to(self.root), "Marley scratch must be inside the project root")
+        _check_work_directory(self.root, self.work)
         sibling = self.root.parent / "yangwang"
         release = sibling / "five-his-six-profiles-expansion-20261125"
         cold = (release / "runtime/marley-w2/operator-private/fixtures" / HOSPITAL

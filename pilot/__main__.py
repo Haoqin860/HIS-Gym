@@ -1,17 +1,19 @@
 """Fixed entry point for reference calibration and model sampling."""
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import ExitStack
 import hashlib
 import importlib
 import json
 import os
 from pathlib import Path
+import multiprocessing
 import random
 import re
 import shutil
 import signal
 import tempfile
 
-from .runner import export_rollouts, run_episode, write_json
+from .runner import bounded_episode, export_rollouts, stop, write_json
 
 
 PROJECT = Path("/data/L202500121/qinhao/Hospital_Sandboxes/qinhao")
@@ -19,14 +21,6 @@ PROJECT = Path("/data/L202500121/qinhao/Hospital_Sandboxes/qinhao")
 
 def emit(**fields):
     print("::orx:: " + json.dumps(fields, ensure_ascii=False), flush=True)
-
-
-def timeout(_signal, _frame):
-    raise TimeoutError("episode deadline exceeded")
-
-
-def stop(_signal, _frame):
-    raise KeyboardInterrupt
 
 
 def main():
@@ -86,57 +80,80 @@ def main():
         policy = QwenPolicy(PROJECT, config["model"], config["seed"])
 
     summary = {"release": config["release"], "mode": config["mode"], "cases": {}, "planned": len(names) * len(controls)}
-    rows = []
     accepted = []
-    signal.signal(signal.SIGALRM, timeout)
+    attempts = {name: [] for name in names}
+    first = dict(parents)
+    done = scored = 0
     signal.signal(signal.SIGTERM, stop)
     emit(phase="rollout", step=0, of=summary["planned"], unit="episodes")
+
+    def collect(name, index, directory, report):
+        nonlocal done, scored
+        if index == 1:
+            first[name] = report["initial_sha256"]
+        attempts[name].append((directory, report))
+        safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase",
+                                      "error_type", "location", "diagnostic") if k in report}
+        print("episode " + json.dumps({"adapter": name, "trial": index, **safe}, ensure_ascii=False), flush=True)
+        done += 1
+        scored += report["score"] is not None
+        emit(step=done, m={"scored": scored})
+
     with ExitStack() as resources:
-        tmp_root = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp")))
-        tmp_root.chmod(0o711)
-        for name, factory in adapters.items():
-            scratch = tmp_root
-            if name == "marley":
-                scratch = Path(resources.enter_context(tempfile.TemporaryDirectory(
-                    prefix="marley.", dir=PROJECT / "his-gym-experiments"
-                )))
-            first = parents.get(name)
-            attempts = []
-            for index, negative in enumerate(controls, 1):
+        scratch = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp")))
+        scratch.chmod(0o711)
+        pool = None
+        if reference:
+            pool = resources.enter_context(ProcessPoolExecutor(
+                max_workers=min(3, len(names)), mp_context=multiprocessing.get_context("spawn")
+            ))
+        for index, negative in enumerate(controls, 1):
+            pending = {}
+            for name, factory in adapters.items():
                 directory = f"{name}-{index:02d}"
-                signal.alarm(int(config["episode_seconds"]) + 15)
-                try:
-                    report = run_episode(
-                        factory, PROJECT, scratch / directory, evidence / directory,
-                        reference=reference, negative=negative, max_steps=config["max_steps"],
-                        time_limit=config["episode_seconds"], policy=policy, expected_initial=first,
-                    )
-                finally:
-                    signal.alarm(0)
-                if index == 1:
-                    first = report["initial_sha256"]
-                attempts.append((directory, report))
-                rows.append((directory, report))
-                safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase", "error_type", "location", "diagnostic") if k in report}
-                print("episode " + json.dumps({"adapter": name, "trial": index, **safe}, ensure_ascii=False), flush=True)
-                emit(step=len(rows), m={"scored": sum(row["status"] == "scored" for _, row in rows)})
-            scores = [a["score"] for _, a in attempts]
-            eligible = all(a["cleanup_complete"] and a["initial_sha256"] == first for _, a in attempts)
-            if reference:
-                ready = bool(first and eligible and scores == [1, 0, 1] and
-                             all(a["status"] == "scored" and a["steps"] > 0 for _, a in attempts))
-            else:
-                ready = bool(first and eligible and all(a["score"] is not None for _, a in attempts))
-            summary["cases"][name] = {
-                "case_id": factory.case_id, "scores": scores, "initial_sha256": first,
-                "adapter_sha256": provenance[name], "ready": ready,
-            }
-            if ready:
-                accepted.extend(attempts)
+                if reference and index > 1 and attempts[name][-1][1]["status"] != "scored":
+                    receipt = {
+                        "case_id": factory.case_id, "mode": "reference", "negative_control": negative,
+                        "status": "skipped_after_unscorable", "score": None, "steps": 0,
+                        "initial_sha256": None, "cleanup_complete": False, "seconds": 0,
+                    }
+                    episode = evidence / directory
+                    episode.mkdir(mode=0o700)
+                    write_json(episode / "episode.json", receipt)
+                    collect(name, index, directory, receipt)
+                    continue
+                args = (factory, PROJECT, scratch / directory, evidence / directory)
+                opts = dict(reference=reference, negative=negative, max_steps=config["max_steps"],
+                            time_limit=config["episode_seconds"], policy=policy,
+                            expected_initial=first.get(name))
+                if pool is None:
+                    collect(name, index, directory, bounded_episode(*args, **opts))
+                else:
+                    pending[pool.submit(bounded_episode, *args, **opts)] = (name, directory)
+            for future in as_completed(pending):
+                name, directory = pending[future]
+                collect(name, index, directory, future.result())
+
+    for name, factory in adapters.items():
+        cases = attempts[name]
+        baseline = first.get(name)
+        scores = [report["score"] for _, report in cases]
+        eligible = all(r["cleanup_complete"] and r["initial_sha256"] == baseline for _, r in cases)
+        if reference:
+            ready = bool(baseline and eligible and scores == [1, 0, 1] and
+                         all(r["status"] == "scored" and r["gui_actions"] > 0 for _, r in cases))
+        else:
+            ready = bool(baseline and eligible and all(a is not None for a in scores))
+        summary["cases"][name] = {
+            "case_id": factory.case_id, "scores": scores, "initial_sha256": baseline,
+            "adapter_sha256": provenance[name], "ready": ready,
+        }
+        if ready:
+            accepted.extend(cases)
     emit(phase="export")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
-    summary["scored"] = sum(a["score"] is not None for _, a in rows)
+    summary["scored"] = scored
     write_json(evidence / "summary.json", summary)
     emit(m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
             "exported_rollouts": summary["exported"]})
