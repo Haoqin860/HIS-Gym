@@ -681,7 +681,7 @@ class Adapter:
         self._directory(profile)
         self.gui = _Firefox(self.driver, self.browser, profile, self.env, self.log,
                             self.child, self.port)
-        self.gui.act(self.gui.click_on("#login-dialog #login"))
+        self.gui.act(self.gui.click_on(".login-dialog #login"))
         self.gui.act({"type": "type", "text": ACCOUNTS[role]})
         self.gui.act({"type": "press", "key": "Enter"})
         self.gui.act(self.gui.click_on("input[type='password']"))

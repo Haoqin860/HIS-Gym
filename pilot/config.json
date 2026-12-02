@@ -4,7 +4,6 @@
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "adapters": [
     "marley",
-    "openhospital",
     "gnuhealth"
   ],
   "max_steps": 100,

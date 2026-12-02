@@ -425,6 +425,8 @@ class _Firefox:
         session = self.command("/session", {"capabilities": {"alwaysMatch": {
             "browserName": "firefox", "moz:firefoxOptions": {
                 "binary": "/opt/firefox/firefox", "args": ["-headless"],
+                # This browser runs inside the episode's outer bwrap namespace.
+                "env": {"MOZ_DISABLE_CONTENT_SANDBOX": "1"},
                 "prefs": {"layout.css.devPixelsPerPx": "1.0", "signon.rememberSignons": False},
             },
         }}})
