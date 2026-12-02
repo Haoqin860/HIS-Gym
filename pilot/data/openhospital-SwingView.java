@@ -10,6 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Base64;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -24,6 +27,8 @@ import javax.swing.border.TitledBorder;
 // This agent accepts no GUI commands and never serializes a password or a model object.
 public class SwingView {
     public static void premain(String directory) {
+        Path root = Path.of(directory);
+        watchStartup(root, Thread.currentThread());
         Path request = Path.of(directory, "swing.request");
         Path response = Path.of(directory, "swing.view");
         Path temporary = Path.of(directory, "swing.tmp");
@@ -41,6 +46,58 @@ public class SwingView {
                 // The episode can close while handling the request.
             }
         }).start());
+    }
+
+    // Record categories only, independently of whether the Swing event thread can render.
+    private static void watchStartup(Path root, Thread launcher) {
+        var worker = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "OpenHospital startup probe");
+            thread.setDaemon(true);
+            return thread;
+        });
+        worker.scheduleWithFixedDelay(() -> {
+            try {
+                if (!Files.deleteIfExists(root.resolve("swing.diagnose"))) return;
+                String main = category(launcher, launcher.getStackTrace());
+                String event = "absent";
+                for (Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
+                    if (entry.getKey().getName().startsWith("AWT-EventQueue-")) {
+                        event = category(entry.getKey(), entry.getValue());
+                        break;
+                    }
+                }
+                Path temporary = root.resolve("swing.startup.tmp");
+                Files.writeString(temporary, main + "\n" + event + "\n", StandardCharsets.US_ASCII);
+                Files.move(temporary, root.resolve("swing.startup"), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.io.IOException failure) {
+                // The episode can close while handling the request.
+            }
+        }, 0, 100, TimeUnit.MILLISECONDS);
+    }
+
+    private static String category(Thread thread, StackTraceElement[] frames) {
+        if (!thread.isAlive()) return "finished";
+        for (StackTraceElement frame : frames) {
+            String type = frame.getClassName();
+            if (type.startsWith("java.util.zip.ZipFile") || type.startsWith("java.util.jar.JarFile")) {
+                return "archive classpath I/O";
+            }
+            if (type.startsWith("org.mariadb.jdbc.") || type.startsWith("com.zaxxer.hikari.")) {
+                return "database startup";
+            }
+            if (type.startsWith("org.apache.logging.log4j.")) return "logging startup";
+            if (type.startsWith("jdk.internal.loader.")) return "class loading";
+            if (type.startsWith("org.springframework.")) return "Spring initialization";
+            if (type.equals("org.isf.menu.gui.Menu") || type.startsWith("org.isf.menu.gui.MainMenu")) {
+                return "native startup callback";
+            }
+        }
+        return switch (thread.getState()) {
+            case BLOCKED -> "blocked";
+            case WAITING, TIMED_WAITING -> "waiting";
+            default -> "running";
+        };
     }
 
     private static void visit(Component component, String group, StringBuilder frame) {

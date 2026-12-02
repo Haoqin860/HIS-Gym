@@ -32,6 +32,8 @@ PERMISSIONS = ("patients.access", "patients.read", "patients.update")
 SIZE = (1280, 900)
 PATIENT_AUDIT = {"PAT_LOCK", "PAT_TIMESTAMP", "PAT_LAST_MODIFIED_BY", "PAT_LAST_MODIFIED_DATE"}
 STATION_TABLES = {"oh_user", "oh_usergroup", "oh_groupmenu", "oh_grouppermission", "oh_session_audit"}
+STARTUP_STATES = {"absent", "finished", "archive classpath I/O", "database startup", "logging startup",
+                  "class loading", "Spring initialization", "native startup callback", "blocked", "waiting", "running"}
 
 
 def digest(value):
@@ -460,6 +462,12 @@ class Adapter:
             "PATIENTEXTENDED": "no", "TELEMETRYENABLED": "no", "SESSIONTIMEOUT": "30",
             "DOC_DIR": str(self.site / "doc"), "PATIENTPHOTOSTORAGE": str(self.session / "photos"),
         }
+        jdbc_url = f"jdbc:mariadb://localhost/{SCHEMA}?localSocket={self.db_socket}"
+        log_jdbc = {
+            "appender.jdbc.connectionSource.connectionString": jdbc_url,
+            "appender.jdbc.connectionSource.userName": "pilot_gui",
+            "appender.jdbc.connectionSource.password": self.db_password,
+        }
         for source in resources.glob("*.properties.dist"):
             lines = source.read_text().splitlines()
             if source.name == "settings.properties.dist":
@@ -468,11 +476,18 @@ class Adapter:
                     lines.append(key + "=" + value)
             if source.name == "database.properties.dist":
                 lines = [
-                    f"jdbc.url=jdbc:mariadb://localhost/{SCHEMA}?localSocket={self.db_socket}",
+                    f"jdbc.url={jdbc_url}",
                     "jdbc.username=pilot_gui", f"jdbc.password={self.db_password}",
                 ]
             if source.name == "log4j2-spring.properties.dist":
-                lines = [line.replace("LOG_DEST", str(self.session / "log/openhospital.log")) for line in lines]
+                formatted = []
+                for line in lines:
+                    key = line.partition("=")[0].strip()
+                    if key in log_jdbc:
+                        formatted.append(f"{key}={log_jdbc[key]}")
+                    else:
+                        formatted.append(line.replace("LOG_DEST", str(self.session / "log/openhospital.log")))
+                lines = formatted
             destination = source.with_suffix("")
             destination.write_text("\n".join(lines) + "\n")
             destination.chmod(0o600)
@@ -527,7 +542,22 @@ class Adapter:
                 fields = sum(control.kind == "field" for control in login)
                 passwords = sum(control.kind == "password" for control in login)
                 probe = f"Swing Login controls: {fields} editable fields and {passwords} password fields"
-        return f"{probe}; {self._service_diagnostic('swing', alive=True)}"
+        logs = self._service_diagnostic("swing", alive=True)
+        return f"{probe}; {self._startup_threads()}; {logs}"
+
+    def _startup_threads(self):
+        response = self.session / "swing.startup"
+        response.unlink(missing_ok=True)
+        self.session.joinpath("swing.diagnose").touch(mode=0o600)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if response.is_file():
+                values = response.read_text().splitlines()
+                if len(values) == 2 and all(value in STARTUP_STATES for value in values):
+                    return f"main {values[0]}, EDT {values[1]}"
+                break
+            time.sleep(0.05)
+        return "thread categories unavailable"
 
     def _button(self, text, window=None, *, seconds=6):
         return self._one(

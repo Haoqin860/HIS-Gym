@@ -194,7 +194,7 @@ class Adapter:
         browser = self.root / "runtime/browser-jail"
         bwrap = sibling / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"
         mounts = {
-            **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64")},
+            **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},
             engine_runtime["engine"]: "/engine",
             cold: "/cold/input.gz",
             legacy: "/native_mysql_worker.py",
@@ -221,7 +221,7 @@ class Adapter:
         for source, dest in mounts.items():
             command.extend(("--ro-bind", source, dest))
         command.extend(("--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
-                        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
+                        "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
                         "--bind", sandbox, "/work", "--chdir", "/work", "--",
                         "/usr/bin/python3", "-Bu", "/pilot_marley.py"))
         try:
@@ -355,14 +355,29 @@ class _Firefox:
         self.url = "http://127.0.0.1:4444"
         self.path = ""
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        self.process = base.start(
-            ["/driver/geckodriver", "--host", "127.0.0.1", "--port", "4444",
-             "--profile-root", "/tmp", "--log", "fatal"],
-            {**env, "LD_LIBRARY_PATH": "/opt/firefox", "MOZ_HEADLESS": "1",
-             "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
-             "XDG_CACHE_HOME": "/tmp/cache"},
-        )
+        startup_log = base.W / "gecko-startup.log"
+        with startup_log.open("wb") as output:
+            self.process = subprocess.Popen(
+                ["/driver/geckodriver", "--host", "127.0.0.1", "--port", "4444",
+                 "--profile-root", "/tmp", "--log", "info"],
+                env={**env, "LD_LIBRARY_PATH": "/opt/firefox", "MOZ_HEADLESS": "1",
+                     "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
+                     "XDG_CACHE_HOME": "/tmp/cache"},
+                cwd=base.W, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+            )
+        base.children.append(self.process)
+        try:
+            self._start_session()
+        except (RuntimeError, TimeoutError, urllib.error.URLError) as error:
+            reason = str(error) if isinstance(error, RuntimeError) and str(error).startswith(
+                "Marley browser "
+            ) else f"Marley browser startup failed ({type(error).__name__})"
+            category = self._startup_category(startup_log)
+            raise RuntimeError(f"{reason} (Gecko diagnostic {category})") from None
+        finally:
+            startup_log.unlink(missing_ok=True)
 
+    def _start_session(self):
         def ready():
             _require(self.process.poll() is None, "Marley browser driver exited")
             try:
@@ -380,6 +395,24 @@ class _Firefox:
         self.path = "/session/" + session["sessionId"]
         self.command("/timeouts", {"pageLoad": 20000, "script": 20000, "implicit": 0})
         self.command("/window/rect", {"width": 1280, "height": 900})
+
+    @staticmethod
+    def _startup_category(path):
+        with path.open("rb") as stream:
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, size - 8192))
+            text = stream.read().lower()
+        for markers, label in (
+            ((b"can't mount proc", b"pid namespace", b"cannot open /proc"), "procfs"),
+            ((b"libnss", b"couldn't load xpcom", b"could not load xpcom", b"shared libraries"), "runtime library"),
+            ((b"no space left", b"read-only file system", b"profile is missing"), "profile storage"),
+            ((b"segmentation fault", b"exceptionhandler", b"crash reporter"), "process crash"),
+            ((b"cancreateusernamespace", b"sandbox: ", b"seccomp"), "content sandbox"),
+            ((b"marionette enabled", b"marionette watching", b"listening on port"), "Marionette initialized"),
+        ):
+            if any(marker in text for marker in markers):
+                return label
+        return "unclassified"
 
     def command(self, path, data=None):
         request = urllib.request.Request(

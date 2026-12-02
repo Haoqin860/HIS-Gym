@@ -66,7 +66,7 @@ class QwenPolicy:
                 raise RuntimeError("Model file differs from the verified manifest")
         index, uuid = idle_card(config["minimum_free_mib"])
         existing = os.environ.get("CUDA_VISIBLE_DEVICES")
-        if existing and index not in existing.split(",") and uuid not in existing.split(","):
+        if existing is not None and index not in existing.split(",") and uuid not in existing.split(","):
             raise RuntimeError("Idle GPU is outside the inherited mask")
         os.environ["CUDA_VISIBLE_DEVICES"] = uuid
         os.environ["HF_HUB_OFFLINE"] = "1"
