@@ -21,9 +21,13 @@ from pathlib import Path
 from .runner import EpisodeError, InvalidAction
 
 
-CASE_ID = "h30/H30-OPENHOSPITAL-P01-r04-01"
+SOURCE_CASE_ID = "h30/H30-OPENHOSPITAL-P01-r04-01"
+CASE_ID = SOURCE_CASE_ID + "-gui-v1"
 ROLE = "患者档案维护岗"
 FIXTURE_SHA = "4bbb5deb0ddc9c498c07404e9a2d0e6aa65a6adc272fb94e9d4719c71785b75c"
+SOURCE_FINGERPRINT = "301aa5be946f1939e9930e9342888636e25ae85d491eac83d421148713f74e67"
+DERIVATION = "target oh_patient.PAT_NEXT_KIN SQL NULL -> empty string"
+DERIVED_FINGERPRINT = "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265"
 RELEASE = "OpenHospital-v1.15.1-linux_x86_64-portable"
 JRE = "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64"
 RUNTIME_PARTS = ("oh", JRE, "doc")
@@ -44,6 +48,10 @@ STARTUP_STATES = {"absent", "finished", "archive classpath I/O", "database start
 
 def digest(value):
     return hashlib.sha256(value).hexdigest()
+
+
+def projection_bytes(snapshot):
+    return json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
 
 
 def _runtime_digest(root):
@@ -376,7 +384,7 @@ class Adapter:
             self.fields.setdefault(table, []).append(column)
         if len(self.fields) != 64 or "PAT_TELE" not in self.fields.get("oh_patient", []):
             raise EpisodeError("OpenHospital fixture schema differs from the approved case")
-        self.initial = self._snapshot()
+        self.initial = self._derive_initial(self._snapshot())
         target = self._target(self.initial)
         old_phone = target[self.fields["oh_patient"].index("PAT_TELE")]
         if old_phone == self.phone.encode().hex().upper():
@@ -400,6 +408,32 @@ class Adapter:
             "INSERT INTO oh_grouppermission (GP_UG_ID_A,GP_P_ID_A,GP_ACTIVE) "
             f"SELECT '{GROUP}',P_ID_A,'1' FROM oh_permissions WHERE P_NAME IN ({sql_strings(PERMISSIONS)});"
         )
+
+    def _derive_initial(self, source):
+        if digest(FIXTURE_SHA.encode() + projection_bytes(source)) != SOURCE_FINGERPRINT:
+            raise EpisodeError("OpenHospital source projection differs from the exact-case receipt")
+        recipe = "\n".join((SOURCE_CASE_ID, FIXTURE_SHA, SOURCE_FINGERPRINT, CASE_ID, DERIVATION))
+        if digest(recipe.encode()) != DERIVED_FINGERPRINT:
+            raise EpisodeError("OpenHospital GUI fixture derivation does not match its pin")
+        target = self._target(source)
+        index = self.fields["oh_patient"].index("PAT_NEXT_KIN")
+        if target[index] is not None:
+            raise EpisodeError("OpenHospital source patient next-of-kin must be SQL NULL")
+        expected_row = target[:index] + ("",) + target[index + 1:]
+        expected = dict(source)
+        expected["oh_patient"] = sorted(
+            (expected_row if row == target else row for row in source["oh_patient"]), key=repr,
+        )
+        affected = self._sql(
+            "UPDATE oh_patient SET PAT_NEXT_KIN='' "
+            f"WHERE PAT_ID={self.patient_code} AND PAT_NEXT_KIN IS NULL; SELECT ROW_COUNT();"
+        )
+        if affected.strip() != b"1":
+            raise EpisodeError("OpenHospital GUI fixture normalization affected the wrong row count")
+        restored = self._snapshot()
+        if restored != expected:
+            raise EpisodeError("OpenHospital GUI fixture normalization changed protected initial state")
+        return restored
 
     def _snapshot(self):
         query = ["START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"]
@@ -432,7 +466,7 @@ class Adapter:
             with path.open(encoding="utf-8") as handle:
                 for line in handle:
                     card = json.loads(line)
-                    if "h30/" + card["task_id"] == CASE_ID:
+                    if "h30/" + card["task_id"] == SOURCE_CASE_ID:
                         state = card["fixture"]["initial_state"]
                         given = card["learner_input"]["public_instruction"]["given"]
                         if state["SQL_sha256"] != FIXTURE_SHA:
@@ -472,8 +506,8 @@ class Adapter:
         self._start_database(fixture)
 
     def fingerprint(self):
-        material = json.dumps(self.initial, sort_keys=True, separators=(",", ":")).encode()
-        return digest(FIXTURE_SHA.encode() + material)
+        # This pin binds the exact observed source plus the verified one-field derivation.
+        return DERIVED_FINGERPRINT
 
     def _xauthority(self, display, cookie):
         name = b"MIT-MAGIC-COOKIE-1"
@@ -772,7 +806,11 @@ class Adapter:
             "score": score,
             "reason": reason,
             "integrity": {
-                "fixture_sha256": FIXTURE_SHA, "readback": "independent MariaDB read-only snapshot",
+                "source_case_id": SOURCE_CASE_ID, "source_fixture_sha256": FIXTURE_SHA,
+                "source_initial_sha256": SOURCE_FINGERPRINT, "derived_initial_sha256": self.fingerprint(),
+                "derived_projection_sha256": digest(projection_bytes(self.initial)),
+                "validated_fixture_derivation": DERIVATION,
+                "readback": "independent MariaDB read-only snapshot",
                 "staff_role_verified": role_verified, "target_is_unique": target is not None,
                 "patient_audit_actor_matches": editor_matches,
                 "telephone_matches": phone_matches, "telephone_changed": "PAT_TELE" in differences,
