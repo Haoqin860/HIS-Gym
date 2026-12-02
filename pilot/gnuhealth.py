@@ -1,6 +1,7 @@
 """Run DX GNU-COM-02-05 through the supported GNU Health Sao client."""
 import base64
 from datetime import datetime
+import fcntl
 import hashlib
 import http.client
 import json
@@ -11,7 +12,9 @@ import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
+import tempfile
 import time
 from urllib.parse import quote
 
@@ -27,6 +30,9 @@ TABLE = "gnuhealth_appointment"
 TARGET, PATIENT, PRIOR = 21, 15, 20
 ACCOUNTS = {"front": "dxqa_front", "doctor": "dxqa_doctor"}
 SERVER = Path(__file__).resolve().parent / "data" / "gnuhealth-server.py"
+HOST_PYTHON = Path("/usr/bin/python3")
+HOST_CACHE = Path("/var/tmp")
+BROWSER_MANIFEST_SHA256 = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
 PYTHON_VERSION = "3.12"
 PACKAGE_HASHES = {
     "trytond-7.0.58.dist-info/RECORD": "392b47f31432c72404c83fde44d398e19578dfa4f0d23f135b094aa4697fde4e",
@@ -51,6 +57,11 @@ SAO_VENDOR = tuple("bower_components/" + path for path in (
     "Sortable/Sortable.min.js",
 ))
 LIBPQ_HASH = "785b178baf20e9a9882b09cb29d65adf199a6068a536667b8edeb9c29cf36fec"
+RUNTIME_LAYOUT = {
+    "schema": 1, "python": PYTHON_VERSION, "packages": PACKAGE_HASHES, "sao": SAO_HASHES,
+    "sao_vendor": SAO_VENDOR, "libpq": LIBPQ_HASH,
+}
+RUNTIME_KEY = hashlib.sha256(json.dumps(RUNTIME_LAYOUT, sort_keys=True).encode()).hexdigest()
 STARTUP_STAGES = {
     "tryton-config", "tryton-models", "native-wsgi",
     "station-passwords", "native-pool", "loopback-listener",
@@ -98,7 +109,11 @@ def _stop(process):
 def _check_runtime(root, expected):
     for name, digest in expected.items():
         path = root / name
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        if not path.is_file():
+            raise GNUHealthError(f"GNU Health staged runtime file is missing: {name}")
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != digest:
             raise GNUHealthError(f"GNU Health staged runtime digest differs: {name}")
 
 
@@ -106,8 +121,184 @@ def _check_local_links(root):
     for directory, dirs, files in os.walk(root):
         for name in dirs + files:
             path = Path(directory) / name
-            if path.is_symlink() and not path.resolve().is_relative_to(root):
+            if path.is_symlink() and (
+                Path(os.readlink(path)).is_absolute() or not path.resolve().is_relative_to(root)
+            ):
                 raise GNUHealthError("GNU Health staged runtime contains a link outside its scratch")
+
+
+def _native_distribution(root):
+    return root.parent / "DX" / "24-hospitals" / "systems" / "gnuhealth"
+
+
+def _browser_runtime(root):
+    source = root / "runtime" / "browser-jail"
+    cache = HOST_CACHE / "his-gym-firefox-runtime"
+    if cache.exists() or cache.is_symlink():
+        for relative in (".", "ready", "source.sha256", "opt/firefox", "usr/bin"):
+            path = cache / relative
+            if not path.exists() or path.is_symlink():
+                raise GNUHealthError("GNU Health host-local Firefox cache layout is invalid")
+            info = path.stat()
+            if info.st_uid != 0 or info.st_mode & 0o022:
+                raise GNUHealthError("GNU Health host-local Firefox cache ownership is invalid")
+        if (cache / "ready").read_text().strip() != f"source={source}":
+            raise GNUHealthError("GNU Health host-local Firefox cache source differs")
+        _check_runtime(cache, {"source.sha256": BROWSER_MANIFEST_SHA256})
+        files = {}
+        for line in (cache / "source.sha256").read_text().splitlines():
+            digest, name = line.split("  ", 1)
+            if not (cache / name).resolve().is_relative_to(cache):
+                raise GNUHealthError("GNU Health host-local Firefox manifest escaped its cache")
+            files[name] = digest
+        _check_runtime(cache, files)
+        source = cache
+    default_browser = source / "opt" / "firefox" / "firefox"
+    return source / "usr" / "bin" / "geckodriver", Path(os.environ.get("HIS_GYM_BROWSER", default_browser))
+
+
+def _cache_location(root):
+    project_key = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+    return HOST_CACHE / f"his-gym-gnuhealth-{os.geteuid()}-{project_key}-{RUNTIME_KEY[:20]}"
+
+
+def _cached_runtime(root):
+    cache = _cache_location(root)
+    try:
+        info = cache.lstat()
+    except FileNotFoundError:
+        raise GNUHealthError("GNU Health host-local runtime cache requires admin preflight") from None
+    mode = 0o550 if os.geteuid() == 0 else 0o500
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != mode or (os.geteuid() == 0 and info.st_gid != 65534)):
+        raise GNUHealthError("GNU Health runtime cache owner or permissions are invalid")
+    marker = cache / "ready"
+    if not marker.is_file() or marker.is_symlink() or marker.read_text().strip() != RUNTIME_KEY:
+        raise GNUHealthError("GNU Health runtime cache provenance differs")
+    _check_runtime(cache / "site-packages", PACKAGE_HASHES)
+    _check_runtime(cache / "sao", SAO_HASHES)
+    _check_runtime(cache / "lib", {"libpq.so.5": LIBPQ_HASH})
+    return cache
+
+
+def _preflight_command(stage, args, *, timeout, cwd):
+    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+           "PYTHONDONTWRITEBYTECODE": "1"}
+    try:
+        result = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=timeout, umask=0o077)
+    except subprocess.TimeoutExpired:
+        raise GNUHealthError(f"GNU Health runtime preflight {stage} exceeded {timeout}s") from None
+    except OSError as exc:
+        raise GNUHealthError(
+            f"GNU Health runtime preflight {stage} failed to execute (errno {exc.errno})"
+        ) from None
+    if result.returncode:
+        raise GNUHealthError(f"GNU Health runtime preflight {stage} exited {result.returncode}")
+    return result.stdout.decode().strip()
+
+
+def _build_runtime(root, staging):
+    dx = _native_distribution(root)
+    python_version = _preflight_command(
+        "host Python ABI", [HOST_PYTHON, "-BS", "-c",
+                            "import sys; print('.'.join(map(str, sys.version_info[:2])))"],
+        timeout=20, cwd=staging,
+    )
+    if python_version != PYTHON_VERSION:
+        raise GNUHealthError("GNU Health host Python version differs from the packaged ABI")
+    copy = Path("/usr/bin/cp")
+    package_source = dx / "his-50" / "venv" / "lib" / f"python{PYTHON_VERSION}" / "site-packages"
+    packages = staging / "site-packages"
+    _preflight_command("Tryton site-packages", [copy, "-RP", package_source, packages],
+                       timeout=900, cwd=staging)
+    _check_local_links(packages)
+    _check_runtime(packages, PACKAGE_HASHES)
+
+    sao_source = dx / "sao" / "package"
+    sao = staging / "sao"
+    sao.mkdir(mode=0o700)
+    _preflight_command(
+        "Sao distribution", [copy, "-RP", "index.html", "package.json", "LICENSE", "COPYRIGHT",
+                             "dist", "images", "locale", "sounds", sao],
+        timeout=180, cwd=sao_source,
+    )
+    # The staged index links these assets from the sibling npm-runtime tree.
+    vendor_root = (sao_source.parent / "npm-runtime" / "node_modules").resolve()
+    for name in SAO_VENDOR:
+        source = (sao_source / name).resolve(strict=True)
+        if not (source.is_relative_to(vendor_root) or source.is_relative_to(sao_source.resolve())):
+            raise GNUHealthError("GNU Health Sao vendor asset escaped its distribution")
+    _preflight_command("Sao vendor files", [copy, "-L", "--parents", *SAO_VENDOR, sao],
+                       timeout=90, cwd=sao_source)
+    fonts = (sao_source / "bower_components/bootstrap/dist/fonts").resolve(strict=True)
+    if not fonts.is_relative_to(vendor_root):
+        raise GNUHealthError("GNU Health Sao fonts escaped its distribution")
+    # The compiled stylesheet uses the bower font path.
+    _preflight_command("Sao fonts", [copy, "-RP", fonts, sao / "bower_components/bootstrap/fonts"],
+                       timeout=30, cwd=staging)
+    _check_local_links(sao)
+    _check_runtime(sao, SAO_HASHES)
+
+    lib = staging / "lib"
+    lib.mkdir(mode=0o700)
+    _preflight_command("libpq", [copy, "-L", dx / "postgresql/lib/libpq.so.5", lib],
+                       timeout=30, cwd=staging)
+    _check_runtime(lib, {"libpq.so.5": LIBPQ_HASH})
+
+
+def _make_cache_readonly(staging):
+    root = os.geteuid() == 0
+    directory_mode = 0o550 if root else 0o500
+    file_mode = 0o440 if root else 0o400
+    for directory, dirs, files in os.walk(staging, topdown=False):
+        directory = Path(directory)
+        for name in dirs + files:
+            path = directory / name
+            if root:
+                os.chown(path, 0, 65534, follow_symlinks=False)
+            if path.is_symlink():
+                continue
+            executable = path.stat().st_mode & stat.S_IXUSR
+            path.chmod(directory_mode if path.is_dir() or executable else file_mode)
+    if root:
+        os.chown(staging, 0, 65534)
+    staging.chmod(directory_mode)
+
+
+def prepare_runtime(root: Path) -> Path:
+    """Stage the pinned native runtime outside episode deadlines, then publish it atomically."""
+    root = root.resolve(strict=True)
+    cache = _cache_location(root)
+    lock = cache.with_suffix(".lock")
+    try:
+        descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        raise GNUHealthError(f"GNU Health runtime preflight lock unavailable (errno {exc.errno})") from None
+    with os.fdopen(descriptor, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise GNUHealthError("GNU Health runtime preflight lock ownership is invalid")
+
+        def acquire():
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+
+        _wait(acquire, "GNU Health runtime preflight waited 1,260s for its host cache lock", 1260)
+        if cache.exists() or cache.is_symlink():
+            return _cached_runtime(root)
+        with tempfile.TemporaryDirectory(prefix=f".{cache.name}-", dir=HOST_CACHE) as temporary:
+            staging = Path(temporary)
+            _build_runtime(root, staging)
+            (staging / "ready").write_text(RUNTIME_KEY + "\n")
+            _make_cache_readonly(staging)
+            staging.rename(cache)
+        return _cached_runtime(root)
 
 
 class _Firefox:
@@ -277,17 +468,7 @@ class Adapter:
         self.root = root.resolve()
         self.work = work.resolve()
         self.service = self.work / "gnu"
-        dx = self.root.parent / "DX" / "24-hospitals" / "systems" / "gnuhealth"
-        self.pg_bin = dx / "postgresql" / "bin"
-        self.python = Path("/usr/bin/python3")
-        self.package_source = dx / "his-50" / "venv" / "lib" / f"python{PYTHON_VERSION}" / "site-packages"
-        self.sao_source = dx / "sao" / "package"
-        self.packages = self.service / "site-packages"
-        self.sao = self.service / "sao"
-        self.lib = self.service / "lib"
-        jail = self.root / "runtime" / "browser-jail"
-        self.driver = jail / "usr" / "bin" / "geckodriver"
-        self.browser = Path(os.environ.get("HIS_GYM_BROWSER", jail / "opt" / "firefox" / "firefox"))
+        self.pg_bin = _native_distribution(self.root) / "postgresql" / "bin"
         self.dump = (self.root / "benchmarks" / "his-gym-preflight-assets-20261201" / "dx"
                      / "restore-inputs" / "gnuhealth" / "com.dump")
         self.audit = self.service / "receipts.jsonl"
@@ -315,10 +496,10 @@ class Adapter:
         path.mkdir(mode=0o700)
         self._assign(path)
 
-    def _command(self, args, data=None, timeout=60, cwd=None):
+    def _command(self, args, data=None, timeout=60):
         try:
             result = subprocess.run(
-                args, input=data, cwd=self.service if cwd is None else cwd, env=self.env,
+                args, input=data, cwd=self.service, env=self.env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, **self.child,
             )
         except subprocess.TimeoutExpired:
@@ -357,49 +538,12 @@ class Adapter:
         return self._command([self.pg_bin / "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-d", db],
                              data=statement.encode())
 
-    def _stage_runtime(self):
-        python_version = self._command([
-            self.python, "-BS", "-c",
-            "import sys; print('.'.join(map(str, sys.version_info[:2])))",
-        ])
-        if python_version != PYTHON_VERSION:
-            raise GNUHealthError("GNU Health host Python version differs from the packaged ABI")
-        copy = Path("/usr/bin/cp")
-        # Copy the distribution packages only, including its module entry-point metadata.
-        self._command([copy, "-RP", self.package_source, self.packages], timeout=180)
-        _check_local_links(self.packages)
-        _check_runtime(self.packages, PACKAGE_HASHES)
-
-        self._directory(self.sao)
-        self._command([copy, "-RP", "index.html", "package.json", "LICENSE", "COPYRIGHT",
-                       "dist", "images", "locale", "sounds", self.sao],
-                      timeout=35, cwd=self.sao_source)
-        # The staged index links these assets into the sibling npm-runtime tree.
-        vendor_root = (self.sao_source.parent / "npm-runtime" / "node_modules").resolve()
-        for name in SAO_VENDOR:
-            source = (self.sao_source / name).resolve(strict=True)
-            if not (source.is_relative_to(vendor_root) or source.is_relative_to(self.sao_source)):
-                raise GNUHealthError("GNU Health Sao vendor asset escaped its distribution")
-        self._command([copy, "-L", "--parents", *SAO_VENDOR, self.sao],
-                      timeout=35, cwd=self.sao_source)
-        fonts = (self.sao_source / "bower_components/bootstrap/dist/fonts").resolve(strict=True)
-        if not fonts.is_relative_to(vendor_root):
-            raise GNUHealthError("GNU Health Sao fonts escaped its distribution")
-        # The compiled Sao stylesheet uses the Bootstrap bower font path.
-        self._command([copy, "-RP", fonts, self.sao / "bower_components/bootstrap/fonts"],
-                      timeout=25)
-        _check_local_links(self.sao)
-        _check_runtime(self.sao, SAO_HASHES)
-
-        self._directory(self.lib)
-        self._command([copy, "-L", self.pg_bin.parent / "lib" / "libpq.so.5", self.lib], timeout=15)
-        _check_runtime(self.lib, {"libpq.so.5": LIBPQ_HASH})
-
     def reset(self):
         self.close()
         self.work.chmod(0o711)
-        for path in (self.dump, self.pg_bin / "initdb", self.python, self.sao_source / "index.html",
-                     self.driver, self.browser):
+        runtime = _cached_runtime(self.root)
+        self.driver, self.browser = _browser_runtime(self.root)
+        for path in (self.dump, self.pg_bin / "initdb", HOST_PYTHON, self.driver, self.browser):
             if not path.is_file():
                 raise GNUHealthError(f"GNU Health runtime asset unavailable: {path.name}")
         if len(os.fsencode(self.service / ".s.PGSQL.5432")) >= 108:
@@ -410,7 +554,6 @@ class Adapter:
             self._assign(self.service)
             self.log = os.fdopen(os.open(self.service / "services.log",
                                          os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb")
-            self._stage_runtime()
             backup = self.service / "source.dump"
             shutil.copyfile(self.dump, backup)
             if hashlib.sha256(backup.read_bytes()).hexdigest() != DUMP:
@@ -433,7 +576,7 @@ class Adapter:
 
             conf = self.service / "trytond.conf"
             conf.write_text(f"[database]\nuri=postgresql:///\npath={self.service}\nlist=False\n"
-                            f"[web]\nroot={self.sao}\n[bus]\nallow_subscribe=False\n")
+                            f"[web]\nroot={runtime / 'sao'}\n[bus]\nallow_subscribe=False\n")
             conf.chmod(0o600)
             self._assign(conf)
             # Code arrives in the run snapshot, which can be private to its root owner.
@@ -444,11 +587,11 @@ class Adapter:
             port = self.service / "port.txt"
             credentials = json.dumps({ACCOUNTS[role]: value for role, value in self.secrets.items()})
             server_env = self.env | {
-                "LD_LIBRARY_PATH": str(self.lib), "PYTHONPATH": str(self.packages),
+                "LD_LIBRARY_PATH": str(runtime / "lib"), "PYTHONPATH": str(runtime / "site-packages"),
                 "PYTHONPYCACHEPREFIX": str(self.service / "bytecode"),
             }
             self.app = self._start([
-                self.python, "-BS", launcher, conf, port, self.audit, str(TARGET), str(PATIENT),
+                HOST_PYTHON, "-BS", launcher, conf, port, self.audit, str(TARGET), str(PATIENT),
             ], data=credentials.encode(), env=server_env)
             try:
                 self.port = _wait(lambda: self._web_port(port),

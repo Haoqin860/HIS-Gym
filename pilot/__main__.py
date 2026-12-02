@@ -49,6 +49,13 @@ def main():
 
         os.environ["HIS_GYM_XVFB"] = str(prepare_xvfb(PROJECT))
     modules = {name: importlib.import_module(f"pilot.{name}") for name in names}
+    if "openhospital" in modules:
+        app = modules["openhospital"]
+        cache = Path("/var/tmp") / ("his-gym-openhospital-" + app.RUNTIME_SHA[:16])
+        cache.mkdir(mode=0o700, exist_ok=True)
+        if cache.resolve() != cache or cache.stat().st_uid != os.geteuid() or cache.stat().st_mode & 0o077:
+            raise SystemExit("Invalid OpenHospital host-local runtime directory")
+        os.environ[app.RUNTIME_ENV] = str(app.prepare_gui_runtime(PROJECT, cache))
     adapters = {name: module.Adapter for name, module in modules.items()}
     provenance = {}
     for name, module in modules.items():

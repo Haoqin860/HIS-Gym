@@ -29,6 +29,8 @@ BASELINE_SHA = "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb
 WORKER_SHA = "578b9d77936a4eb5ebfd0e9bf13795c1446b6ab7306ed071080492956d96c0a7"
 APP_CACHE_SHA = "c902a22c88a8faf6568ebf3f2b2ed1d12b888541ba928f63ac2ecc0d1abab843"
 ENGINE_CACHE_SHA = "880af890ea7229474b2bd3b1fd8c3a5b0e850e94dbb4ac6664175e617d353951"
+LOCAL_BROWSER = Path("/var/tmp/his-gym-firefox-runtime")
+BROWSER_MANIFEST_SHA = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
 ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
 ACTOR_ROLE = "HISGym identity"
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
@@ -134,6 +136,40 @@ def _native_phase(work):
     return phase if phase in NATIVE_PHASES else "restore"
 
 
+def _browser_runtime(root):
+    """Prefer an operator-staged, verified copy of the original browser package."""
+    from .runner import EpisodeError
+
+    local = LOCAL_BROWSER
+    try:
+        info = local.lstat()
+    except FileNotFoundError:
+        return root / "runtime/browser-jail"
+    if not (stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022):
+        raise EpisodeError("Marley local browser package is not root-controlled")
+    files = set()
+    for path in local.rglob("*"):
+        info = path.lstat()
+        if info.st_uid != 0 or info.st_mode & 0o022:
+            raise EpisodeError("Marley local browser package contains an untrusted path")
+        if stat.S_ISREG(info.st_mode):
+            files.add(path.relative_to(local).as_posix())
+        elif not stat.S_ISDIR(info.st_mode):
+            raise EpisodeError("Marley local browser package contains a nonregular path")
+    manifest = "source.sha256"
+    if manifest not in files:
+        raise EpisodeError("Marley local browser manifest is missing")
+    raw = (local / manifest).read_bytes()
+    if _sha(raw) != BROWSER_MANIFEST_SHA:
+        raise EpisodeError("Marley local browser manifest pin mismatch")
+    fields = [line.split("  ", 1) for line in raw.decode("utf-8").splitlines()]
+    if {name for _, name in fields} != files - {manifest, "ready"}:
+        raise EpisodeError("Marley local browser inventory differs from its manifest")
+    if any(_file_sha(local / name) != digest for digest, name in fields):
+        raise EpisodeError("Marley local browser files differ from their manifest")
+    return local
+
+
 class Adapter:
     case_id = f"h30/{SOURCE}"
     roles = ("identity",)
@@ -191,7 +227,7 @@ class Adapter:
             "redis": template / "runtime/redis-server",
         })
         assets = template / "bench/sites/assets"
-        browser = self.root / "runtime/browser-jail"
+        browser = _browser_runtime(self.root)
         bwrap = sibling / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"
         mounts = {
             **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},

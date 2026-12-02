@@ -13,6 +13,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,11 @@ CASE_ID = "h30/H30-OPENHOSPITAL-P01-r04-01"
 ROLE = "患者档案维护岗"
 FIXTURE_SHA = "4bbb5deb0ddc9c498c07404e9a2d0e6aa65a6adc272fb94e9d4719c71785b75c"
 RELEASE = "OpenHospital-v1.15.1-linux_x86_64-portable"
+JRE = "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64"
+RUNTIME_PARTS = ("oh", JRE, "doc")
+RUNTIME_SHA = "9d9242b3017796d34ed0bc938dcf667de793d22069590aabdbcb44ee84326836"
+RUNTIME_MARKER = ".openhospital-runtime-sha256"
+RUNTIME_ENV = "HIS_GYM_OPENHOSPITAL_RUNTIME"
 SCHEMA = "h30_openhospital_p01"
 ACTOR = "pilot_contact"
 GROUP = "pilot_contact"
@@ -38,6 +44,60 @@ STARTUP_STATES = {"absent", "finished", "archive classpath I/O", "database start
 
 def digest(value):
     return hashlib.sha256(value).hexdigest()
+
+
+def _runtime_digest(root):
+    root = root.resolve()
+    package = hashlib.sha256()
+    for part in RUNTIME_PARTS:
+        folder = root / part
+        if not folder.is_dir() or folder.is_symlink():
+            raise EpisodeError("OpenHospital native GUI release is incomplete")
+        for path in sorted(folder.rglob("*"), key=lambda entry: entry.relative_to(root).as_posix()):
+            name = path.relative_to(root).as_posix().encode()
+            if path.is_symlink():
+                target = os.readlink(path)
+                if os.path.isabs(target) or not path.resolve().is_relative_to(root):
+                    raise EpisodeError("OpenHospital native GUI release contains an external link")
+                package.update(b"L" + name + b"\0" + os.fsencode(target) + b"\0")
+            elif path.is_file():
+                with path.open("rb") as content:
+                    file_sha = hashlib.file_digest(content, "sha256").digest()
+                package.update(b"F" + name + b"\0" + file_sha)
+    return package.hexdigest()
+
+
+def prepare_gui_runtime(root: Path, work: Path) -> Path:
+    """Stage and verify the native GUI/JRE on caller-owned host-local storage."""
+    source = root.resolve() / "native_parallel/openhospital/distribution" / RELEASE
+    work = work.resolve()
+    local = work / "openhospital-runtime"
+    if local.is_symlink():
+        raise EpisodeError("OpenHospital cached GUI package cannot be a link")
+    if local.exists():
+        if _runtime_digest(local) != RUNTIME_SHA:
+            raise EpisodeError("OpenHospital cached GUI package failed its release pin")
+        return _staged_runtime(local)
+    with tempfile.TemporaryDirectory(prefix="openhospital-stage-", dir=work) as directory:
+        staged = Path(directory) / "runtime"
+        staged.mkdir(mode=0o700)
+        for part in RUNTIME_PARTS:
+            shutil.copytree(source / part, staged / part, symlinks=True)
+        if _runtime_digest(staged) != RUNTIME_SHA:
+            raise EpisodeError("OpenHospital staged GUI package failed its release pin")
+        (staged / RUNTIME_MARKER).write_text(RUNTIME_SHA + "\n")
+        _staged_runtime(staged)
+        staged.rename(local)
+    return local
+
+
+def _staged_runtime(path):
+    package = path.resolve()
+    marker = package / RUNTIME_MARKER
+    if (not marker.is_file() or marker.read_text().strip() != RUNTIME_SHA
+            or not os.access(package / JRE / "bin/java", os.X_OK)):
+        raise EpisodeError("OpenHospital GUI package is missing its verified preflight receipt")
+    return package
 
 
 def sql_strings(values):
@@ -181,7 +241,6 @@ class Adapter:
         self.work = work.resolve()
         self.site = self.root / "native_parallel/openhospital/distribution" / RELEASE
         self.database = self.site / "mariadb-10.6.28-linux-systemd-x86_64"
-        self.java = self.site / "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64/bin/java"
         self.services = []
         self.xinput = None
         self.session = None
@@ -395,8 +454,8 @@ class Adapter:
             raise EpisodeError("OpenHospital restore fixture failed integrity checks")
         self.xvfb = os.environ.get("HIS_GYM_XVFB") or shutil.which("Xvfb")
         self.ffmpeg = shutil.which("ffmpeg")
-        if not self.xvfb or not self.ffmpeg or not self.java.is_file():
-            raise EpisodeError("OpenHospital requires private Xvfb, ffmpeg and the installed portable JRE")
+        if not self.xvfb or not self.ffmpeg:
+            raise EpisodeError("OpenHospital requires private Xvfb and ffmpeg")
         self.session = self.work / ("openhospital-" + secrets.token_hex(5))
         self.session.mkdir(mode=0o700)
         self.db_socket = self.session / "maria.sock"
@@ -452,7 +511,9 @@ class Adapter:
         self.xinput = XInput(self.display, cookie)
 
     def _start_gui(self):
-        oh = self.site / "oh"
+        preset = os.environ.get(RUNTIME_ENV)
+        runtime = _staged_runtime(Path(preset)) if preset else prepare_gui_runtime(self.root, self.session)
+        oh = runtime / "oh"
         resources = self.session / "rsc"
         for directory in ("photos", "log"):
             (self.session / directory).mkdir(mode=0o700)
@@ -460,7 +521,7 @@ class Adapter:
         settings = {
             "MODE": "CLIENT", "LANGUAGE": "en", "SINGLEUSER": "no", "USERSLISTLOGIN": "no",
             "PATIENTEXTENDED": "no", "TELEMETRYENABLED": "no", "SESSIONTIMEOUT": "30",
-            "DOC_DIR": str(self.site / "doc"), "PATIENTPHOTOSTORAGE": str(self.session / "photos"),
+            "DOC_DIR": str(runtime / "doc"), "PATIENTPHOTOSTORAGE": str(self.session / "photos"),
         }
         jdbc_url = f"jdbc:mariadb://localhost/{SCHEMA}?localSocket={self.db_socket}"
         log_jdbc = {
@@ -498,7 +559,7 @@ class Adapter:
         ))
         self.last_view = None
         self._service(
-            [self.java, "-XX:ActiveProcessorCount=2", "-Xmx512m", "-Dsun.java2d.uiScale=1",
+            [runtime / JRE / "bin/java", "-XX:ActiveProcessorCount=2", "-Xmx512m", "-Dsun.java2d.uiScale=1",
              "--add-opens=java.desktop/javax.imageio.stream=ALL-UNNAMED",
              "--add-opens=java.base/java.io=ALL-UNNAMED",
              f"-Duser.home={self.session}", f"-Djava.io.tmpdir={self.session}",
