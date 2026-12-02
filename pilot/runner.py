@@ -211,6 +211,13 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                       location=f"{Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else None)
         if isinstance(exc, EpisodeError) or type(exc).__name__ == "GNUHealthError":
             report["diagnostic"] = str(exc)[:240]
+        if phase == "rollout" and report["gui_actions"] and time.monotonic() - started < time_limit:
+            try:
+                png = adapter.observe()
+                dimensions(png)
+                (evidence / "diagnostic.png").write_bytes(png)
+            except Exception:
+                pass
     finally:
         if adapter is not None:
             try:

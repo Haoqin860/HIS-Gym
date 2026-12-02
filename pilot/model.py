@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -58,7 +59,9 @@ class QwenPolicy:
     def __init__(self, project, config, seed):
         model_path = project / "models" / MODEL / REVISION
         info = json.loads((model_path / "verified.json").read_text())
-        if info["model"] != "Qwen/" + MODEL or info["hf_weight_revision"] != REVISION:
+        manifest = Path(__file__).resolve().parents[1] / "tools/qwen3.8-27b.json"
+        reference = json.loads(manifest.read_text())
+        if info != reference or info["model"] != "Qwen/" + MODEL or info["hf_weight_revision"] != REVISION:
             raise RuntimeError("Model download receipt differs from the pinned revision")
         for name, item in info["files"].items():
             file = model_path / name

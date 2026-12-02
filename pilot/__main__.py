@@ -31,6 +31,12 @@ def main():
     reference = config["mode"] == "reference"
     if not reference and config["mode"] != "model":
         raise SystemExit("Unknown policy mode")
+    budgets = [config["max_steps"], config["episode_seconds"]]
+    if not reference:
+        budgets.extend((config["attempts"], config["model"]["max_new_tokens"],
+                        config["model"]["minimum_free_mib"]))
+    if any(type(value) is not int or value <= 0 for value in budgets):
+        raise SystemExit("Run budgets must be positive integers")
     output = PROJECT / "his-gym-experiments" / "evidence"
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     if output.resolve() != output or output.stat().st_mode & 0o077:

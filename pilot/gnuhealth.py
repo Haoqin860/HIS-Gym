@@ -681,12 +681,15 @@ class Adapter:
         self._directory(profile)
         self.gui = _Firefox(self.driver, self.browser, profile, self.env, self.log,
                             self.child, self.port)
+        # Sao shows an empty database input when database listing is disabled.
+        self.gui.act(self.gui.click_on(".login-dialog input#database"))
+        self.gui.act({"type": "type", "text": DB})
         self.gui.act(self.gui.click_on(".login-dialog #login"))
         self.gui.act({"type": "type", "text": ACCOUNTS[role]})
-        self.gui.act({"type": "press", "key": "Enter"})
-        self.gui.act(self.gui.click_on("input[type='password']"))
+        self.gui.act(self.gui.click_on(".login-dialog button[type='submit']"))
+        self.gui.act(self.gui.click_on(".ask-dialog #ask-dialog-entry[type='password']"))
         self.gui.act({"type": "type", "text": self.secrets[role]})
-        self.gui.act({"type": "press", "key": "Enter"})
+        self.gui.act(self.gui.click_on(".ask-dialog .modal-footer button.btn-primary"))
         self.gui.click_on("#global-search-entry")
         self.role = role
 
