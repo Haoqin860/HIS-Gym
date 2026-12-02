@@ -1,0 +1,225 @@
+"""Execute an isolated GUI episode and preserve the evidence for replay."""
+import hashlib
+import json
+import struct
+import time
+import traceback
+from pathlib import Path
+
+
+class EpisodeError(Exception):
+    """An environment or evaluator error makes the episode unscorable."""
+
+
+class InvalidAction(Exception):
+    """The policy produced an action outside its declared GUI surface."""
+
+
+def write_json(path, value):
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+    temp.replace(path)
+
+
+def dimensions(png):
+    if (
+        not isinstance(png, bytes)
+        or not 24 <= len(png) <= 24 * 1024**2
+        or png[:8] != b"\x89PNG\r\n\x1a\n"
+        or png[12:16] != b"IHDR"
+    ):
+        raise EpisodeError("invalid screenshot")
+    width, height = struct.unpack(">II", png[16:24])
+    if not 1 <= width <= 8192 or not 1 <= height <= 8192:
+        raise EpisodeError("invalid viewport")
+    return width, height
+
+
+def checked_action(action, width, height):
+    if not isinstance(action, dict) or not isinstance(action.get("type"), str):
+        raise InvalidAction("expected a typed GUI action")
+    kind = action["type"]
+    if kind in {"click", "move"}:
+        fields = {"type", "x", "y"}
+        x, y = action.get("x"), action.get("y")
+        valid = type(x) is int and type(y) is int and 0 <= x < width and 0 <= y < height
+    elif kind == "type":
+        fields = {"type", "text"}
+        value = action.get("text")
+        valid = isinstance(value, str) and len(value) <= 1024 and "\0" not in value
+    elif kind == "press":
+        fields = {"type", "key"}
+        value = action.get("key")
+        valid = isinstance(value, str) and 0 < len(value) <= 40 and value.isascii() and value.isprintable()
+    elif kind == "scroll":
+        fields = {"type", "dx", "dy"}
+        valid = all(type(action.get(k)) is int and abs(action[k]) <= 4096 for k in ("dx", "dy"))
+    else:
+        raise InvalidAction("unsupported operation")
+    if set(action) != fields or not valid:
+        raise InvalidAction("invalid GUI arguments")
+    return action
+
+
+def validate_score(result):
+    if not isinstance(result, dict) or not isinstance(result.get("reason"), str):
+        raise EpisodeError("invalid evaluator receipt")
+    if "score" not in result or (
+        result["score"] is not None and (type(result["score"]) is not int or result["score"] not in (0, 1))
+    ):
+        raise EpisodeError("invalid evaluator score")
+    return result
+
+
+def run_episode(factory, root, scratch, evidence, *, reference, negative, max_steps, time_limit,
+                policy=None, expected_initial=None):
+    evidence.mkdir(mode=0o700)
+    scratch.mkdir(mode=0o700)
+    report = {
+        "case_id": factory.case_id,
+        "mode": "reference" if reference else "model",
+        "negative_control": negative,
+        "status": "unscorable",
+        "score": None,
+        "initial_sha256": None,
+        "steps": 0,
+        "cleanup_complete": False,
+    }
+    started = time.monotonic()
+    adapter = None
+    phase = "create"
+    try:
+        adapter = factory(root, scratch)
+        phase = "restore"
+        adapter.reset()
+        digest = adapter.fingerprint()
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise EpisodeError("invalid initial fingerprint")
+        report["initial_sha256"] = digest
+        if expected_initial is not None and digest != expected_initial:
+            raise EpisodeError("restored state differs")
+        report["restore_seconds"] = round(time.monotonic() - started, 3)
+
+        seen = set()
+        answers = {}
+        with (evidence / "steps.jsonl").open("x") as trace:
+            for i, role in enumerate(factory.roles):
+                phase = "enter"
+                adapter.enter(role)
+                instruction = adapter.instruction(role)
+                if not isinstance(instruction, str) or not instruction.strip():
+                    raise EpisodeError("missing task instruction")
+                if policy is not None and role not in seen:
+                    policy.start_role(role)
+                seen.add(role)
+                write_json(evidence / f"stage-{i:02d}.json", {"role": role, "instruction": instruction})
+
+                def observe():
+                    if time.monotonic() - started > time_limit:
+                        raise TimeoutError("episode deadline exceeded")
+                    png = adapter.observe()
+                    width, height = dimensions(png)
+                    return png, width, height
+
+                def record(png, action, answer=None):
+                    name = f"frame-{report['steps']:04d}.png"
+                    path = evidence / name
+                    with path.open("xb") as snapshot:
+                        snapshot.write(png)
+                    data = {
+                        "step": report["steps"], "stage": i, "role": role,
+                        "screenshot": name, "sha256": hashlib.sha256(png).hexdigest(),
+                        "action": action,
+                    }
+                    if answer is not None:
+                        data["answer"] = answer
+                    trace.write(json.dumps(data, ensure_ascii=False) + "\n")
+                    trace.flush()
+                    report["steps"] += 1
+
+                def perform(action, observation=None):
+                    if report["steps"] >= max_steps:
+                        raise InvalidAction("action budget exhausted")
+                    png, width, height = observation if observation is not None else observe()
+                    checked_action(action, width, height)
+                    record(png, action)
+                    adapter.act(action)
+
+                phase = "rollout"
+                if reference:
+                    answer = adapter.reference(role, perform, negative)
+                    if answer is not None and not isinstance(answer, str):
+                        raise EpisodeError("invalid reference answer")
+                    answers[role] = answer or ""
+                else:
+                    answers[role] = ""
+                    while report["steps"] < max_steps:
+                        observation = observe()
+                        command = policy.choose(role, instruction, observation[0], observation[1:])
+                        if time.monotonic() - started > time_limit:
+                            raise TimeoutError("model response exceeded episode deadline")
+                        if isinstance(command, dict) and command.get("type") == "finish":
+                            answer = command.get("answer", "")
+                            if set(command) - {"type", "answer"} or not isinstance(answer, str) or len(answer) > 4096:
+                                raise InvalidAction("invalid public answer")
+                            record(observation[0], {"type": "finish"}, answer)
+                            answers[role] = answer
+                            break
+                        perform(command, observation)
+                    else:
+                        raise InvalidAction("action budget exhausted")
+                if time.monotonic() - started > time_limit:
+                    raise TimeoutError("episode deadline exceeded")
+                (evidence / f"terminal-{i:02d}.png").write_bytes(observe()[0])
+
+        phase = "score"
+        result = validate_score(adapter.score(answers))
+        write_json(evidence / "verifier.json", result)
+        report["score"] = result["score"]
+        if result["score"] is not None:
+            report["status"] = "scored"
+    except InvalidAction:
+        report["status"] = "unscorable" if reference else "model_invalid_action"
+        if not reference:
+            report["score"] = 0
+        report["error_phase"] = phase
+    except Exception as exc:
+        frames = traceback.extract_tb(exc.__traceback__)
+        report.update(error_type=type(exc).__name__, error_phase=phase,
+                      location=f"{Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else None)
+    finally:
+        if adapter is not None:
+            try:
+                adapter.close()
+                report["cleanup_complete"] = True
+            except Exception as exc:
+                report.update(status="unscorable", score=None, error_type=type(exc).__name__, error_phase="cleanup")
+        report["seconds"] = round(time.monotonic() - started, 3)
+        write_json(evidence / "episode.json", report)
+    return report
+
+
+def export_rollouts(evidence, rows):
+    """Only scored episodes with complete cleanup can contribute a labeled rollout."""
+    export = evidence / "rollouts.jsonl"
+    tmp = export.with_suffix(".tmp")
+    included = 0
+    with tmp.open("x") as output:
+        for directory, episode in rows:
+            trace = evidence / directory / "steps.jsonl"
+            if episode["status"] != "scored" or not episode["cleanup_complete"] or not trace.stat().st_size:
+                continue
+            output.write(json.dumps({
+                "case_id": episode["case_id"],
+                "episode": directory,
+                "reward": episode["score"],
+                "initial_sha256": episode["initial_sha256"],
+                "evidence": f"{directory}/episode.json",
+                "trace": f"{directory}/steps.jsonl",
+                "trace_sha256": hashlib.sha256(trace.read_bytes()).hexdigest(),
+                "source": episode["mode"],
+                "split": "calibration",
+            }, ensure_ascii=False) + "\n")
+            included += 1
+    tmp.replace(export)
+    return included

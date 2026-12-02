@@ -1,0 +1,615 @@
+"""OpenHospital P01, native Swing and independently observed MariaDB state."""
+from __future__ import annotations
+
+import base64
+import ctypes
+import hashlib
+import json
+import os
+import re
+import secrets
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .runner import EpisodeError, InvalidAction
+
+
+CASE_ID = "h30/H30-OPENHOSPITAL-P01-r04-01"
+ROLE = "患者档案维护岗"
+FIXTURE_SHA = "4bbb5deb0ddc9c498c07404e9a2d0e6aa65a6adc272fb94e9d4719c71785b75c"
+RELEASE = "OpenHospital-v1.15.1-linux_x86_64-portable"
+SCHEMA = "h30_openhospital_p01"
+ACTOR = "pilot_contact"
+GROUP = "pilot_contact"
+MENUS = ("admission", "btnadmedit")
+PERMISSIONS = ("patients.access", "patients.read", "patients.update")
+SIZE = (1280, 900)
+PATIENT_AUDIT = {"PAT_LOCK", "PAT_TIMESTAMP", "PAT_LAST_MODIFIED_BY", "PAT_LAST_MODIFIED_DATE"}
+STATION_TABLES = {"oh_user", "oh_usergroup", "oh_groupmenu", "oh_grouppermission", "oh_session_audit"}
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def sql_strings(values):
+    return ",".join("'" + value + "'" for value in values)
+
+
+def identifier(value):
+    if not re.fullmatch(r"[A-Za-z0-9_]+", value):
+        raise EpisodeError("OpenHospital schema contains an unsupported identifier")
+    return "`" + value + "`"
+
+
+def bcrypt_password(password):
+    crypt = ctypes.CDLL("libcrypt.so.1")
+    crypt.crypt_gensalt.argtypes = (ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p, ctypes.c_int)
+    crypt.crypt_gensalt.restype = ctypes.c_char_p
+    crypt.crypt.argtypes = (ctypes.c_char_p, ctypes.c_char_p)
+    crypt.crypt.restype = ctypes.c_char_p
+    salt = crypt.crypt_gensalt(b"$2a$", 10, secrets.token_bytes(16), 16)
+    result = crypt.crypt(password.encode(), salt) if salt else None
+    if result is None or not re.fullmatch(rb"\$2a\$10\$[./\w]{53}", result):
+        raise EpisodeError("OpenHospital could not provision the native staff password")
+    return result.decode()
+
+
+@dataclass(frozen=True)
+class Component:
+    window: str
+    kind: str
+    label: str
+    x: int
+    y: int
+    width: int
+    height: int
+
+    def click(self):
+        return {"type": "click", "x": self.x + self.width // 2, "y": self.y + self.height // 2}
+
+
+class XInput:
+    """Send only ordinary X11 keyboard and pointer events to the episode display."""
+
+    def __init__(self, display, cookie):
+        self.library = ctypes.CDLL("libX11.so.6")
+        self.xtest = ctypes.CDLL("libXtst.so.6")
+        P, I, U, L, S = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_ulong, ctypes.c_char_p
+        for library, name, result, arguments in (
+            (self.library, "XSetAuthorization", None, (S, I, S, I)),
+            (self.library, "XOpenDisplay", P, (S,)),
+            (self.library, "XCloseDisplay", I, (P,)),
+            (self.library, "XDefaultRootWindow", L, (P,)),
+            (self.library, "XStringToKeysym", L, (S,)),
+            (self.library, "XKeysymToKeycode", ctypes.c_ubyte, (P, L)),
+            (self.library, "XkbKeycodeToKeysym", L, (P, ctypes.c_ubyte, I, I)),
+            (self.library, "XSync", I, (P, I)),
+            (self.library, "XQueryPointer", I,
+             (P, L, ctypes.POINTER(L), ctypes.POINTER(L),
+              ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(U))),
+            (self.library, "XSetInputFocus", I, (P, L, I, L)),
+            (self.xtest, "XTestFakeMotionEvent", I, (P, I, I, I, L)),
+            (self.xtest, "XTestFakeButtonEvent", I, (P, U, I, L)),
+            (self.xtest, "XTestFakeKeyEvent", I, (P, U, I, L)),
+        ):
+            function = getattr(library, name)
+            function.restype = result
+            function.argtypes = arguments
+        name = b"MIT-MAGIC-COOKIE-1"
+        self.library.XSetAuthorization(name, len(name), cookie, len(cookie))
+        try:
+            self.display = self.library.XOpenDisplay(display.encode())
+        finally:
+            self.library.XSetAuthorization(None, 0, None, 0)
+        if not self.display:
+            raise EpisodeError("OpenHospital could not open its private X display")
+
+    def close(self):
+        self.library.XCloseDisplay(self.display)
+
+    def sync(self):
+        self.library.XSync(self.display, False)
+
+    def move(self, x, y):
+        self.xtest.XTestFakeMotionEvent(self.display, 0, x, y, 0)
+        self.sync()
+
+    def click(self, button, *, focus=False):
+        if focus:
+            root = self.library.XDefaultRootWindow(self.display)
+            child, found = ctypes.c_ulong(), ctypes.c_ulong()
+            locations = [ctypes.c_int() for _ in range(4)]
+            mask = ctypes.c_uint()
+            if self.library.XQueryPointer(
+                self.display, root, found, child, *locations, mask
+            ) and child.value:
+                self.library.XSetInputFocus(self.display, child, 2, 0)
+        self.xtest.XTestFakeButtonEvent(self.display, button, True, 0)
+        self.xtest.XTestFakeButtonEvent(self.display, button, False, 0)
+        self.sync()
+
+    def _keycode(self, symbol):
+        code = self.library.XKeysymToKeycode(self.display, symbol)
+        if not code:
+            raise InvalidAction("key is unavailable on the OpenHospital display")
+        return code
+
+    def _send_key(self, code, modifiers):
+        for modifier in modifiers:
+            self.xtest.XTestFakeKeyEvent(self.display, modifier, True, 0)
+        self.xtest.XTestFakeKeyEvent(self.display, code, True, 0)
+        self.xtest.XTestFakeKeyEvent(self.display, code, False, 0)
+        for modifier in reversed(modifiers):
+            self.xtest.XTestFakeKeyEvent(self.display, modifier, False, 0)
+        self.sync()
+
+    def key(self, key):
+        aliases = {"ctrl": "Control_L", "control": "Control_L", "alt": "Alt_L", "shift": "Shift_L",
+                   "enter": "Return", "esc": "Escape", "space": "space", "backspace": "BackSpace",
+                   "pageup": "Prior", "pagedown": "Next"}
+        parts = [aliases.get(part.lower(), part) for part in key.split("+")]
+        keycodes = [self._keycode(self.library.XStringToKeysym(part.encode())) for part in parts]
+        self._send_key(keycodes[-1], keycodes[:-1])
+
+    def text(self, value):
+        if any(ord(char) < 32 or ord(char) > 126 for char in value):
+            raise InvalidAction("this OpenHospital case supports printable ASCII text")
+        shift = self._keycode(self.library.XStringToKeysym(b"Shift_L"))
+        for char in value:
+            symbol = ord(char)
+            code = self._keycode(symbol)
+            normal = self.library.XkbKeycodeToKeysym(self.display, code, 0, 0)
+            self._send_key(code, () if normal == symbol else (shift,))
+
+
+class Adapter:
+    case_id = CASE_ID
+    roles = (ROLE,)
+
+    def __init__(self, root: Path, work: Path):
+        self.root = root.resolve()
+        self.work = work.resolve()
+        self.site = self.root / "native_parallel/openhospital/distribution" / RELEASE
+        self.database = self.site / "mariadb-10.6.28-linux-systemd-x86_64"
+        self.java = self.site / "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64/bin/java"
+        self.services = []
+        self.xinput = None
+        self.directory_fd = None
+        self.session = None
+        self.baseline = None
+
+    def _command(self, args, *, data=None, cwd=None, seconds=30):
+        try:
+            command = subprocess.run(
+                args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env=self.env, cwd=cwd or self.session, timeout=seconds, check=False,
+                pass_fds=(self.directory_fd,),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise EpisodeError(f"OpenHospital {Path(args[0]).name} failed to execute") from None
+        if command.returncode:
+            raise EpisodeError(f"OpenHospital {Path(args[0]).name} exited with status {command.returncode}")
+        return command.stdout
+
+    def _service(self, args, name, *, cwd=None, extra_fds=()):
+        self.session.joinpath(name + ".log").touch(mode=0o600)
+        with self.session.joinpath(name + ".log").open("wb") as log:
+            process = subprocess.Popen(
+                args, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                cwd=cwd or self.session, env=self.env, start_new_session=True,
+                pass_fds=(self.directory_fd, *extra_fds),
+            )
+        self.services.append(process)
+        return process
+
+    def _wait(self, probe, description, *, seconds=30):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if any(process.poll() is not None for process in self.services):
+                raise EpisodeError(f"OpenHospital private process exited while waiting for {description}")
+            value = probe()
+            if value:
+                return value
+            time.sleep(0.12)
+        raise EpisodeError(f"OpenHospital did not reach {description}")
+
+    def _sql(self, query, *, schema=True):
+        args = [
+            self.database / "bin/mariadb", "--no-defaults", "--protocol=socket",
+            f"--socket={self.db_socket}", "-uroot", "--default-character-set=utf8mb4", "-NBr",
+        ]
+        if schema:
+            args.append(SCHEMA)
+        return self._command(args, data=query.encode() if isinstance(query, str) else query)
+
+    def _start_database(self, fixture):
+        data_dir = self.session / "maria"
+        self._command(
+            [self.database / "scripts/mariadb-install-db", "--no-defaults",
+             f"--basedir={self.database}", f"--datadir={data_dir}",
+             "--auth-root-authentication-method=normal", "--skip-test-db", "--lower-case-table-names=1"],
+            seconds=100,
+        )
+        self._service(
+            [self.database / "bin/mariadbd", "--no-defaults", f"--basedir={self.database}",
+             f"--datadir={data_dir}", f"--socket={self.db_socket}", "--skip-networking",
+             "--lower-case-table-names=1", f"--pid-file={self.session / 'maria.pid'}",
+             "--skip-log-bin", "--local-infile=0", "--innodb-buffer-pool-size=64M",
+             "--performance-schema=OFF", "--default-time-zone=+08:00"], "maria",
+        )
+
+        def connected():
+            try:
+                return self._sql("SELECT @@datadir", schema=False).decode().strip().rstrip("/") == str(data_dir)
+            except EpisodeError:
+                return False
+
+        self._wait(connected, "the owned database")
+        self._sql(f"CREATE DATABASE {SCHEMA} CHARACTER SET utf8mb4", schema=False)
+        self._sql(fixture)
+        self.fields = {}
+        for line in self._sql(
+            "SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION"
+        ).decode().splitlines():
+            table, column = line.split("\t")
+            self.fields.setdefault(table, []).append(column)
+        if len(self.fields) != 64 or "PAT_TELE" not in self.fields.get("oh_patient", []):
+            raise EpisodeError("OpenHospital fixture schema differs from the approved case")
+        self.initial = self._snapshot()
+        self._target(self.initial)
+        self.db_password = secrets.token_hex(24)
+        self._sql(
+            f"CREATE USER 'pilot_gui'@'localhost' IDENTIFIED BY '{self.db_password}'; "
+            f"GRANT ALL ON {SCHEMA}.* TO 'pilot_gui'@'localhost';",
+            schema=False,
+        )
+        self.staff_password = "rQ7" + secrets.token_hex(12)
+        self._sql(
+            f"INSERT INTO oh_usergroup (UG_ID_A,UG_DESC) VALUES ('{GROUP}','Patient records'); "
+            f"INSERT INTO oh_user (US_ID_A,US_UG_ID_A,US_PASSWD,US_DESC) "
+            f"VALUES ('{ACTOR}','{GROUP}','{bcrypt_password(self.staff_password)}','Patient records'); "
+            "INSERT INTO oh_groupmenu (GM_UG_ID_A,GM_MNI_ID_A,GM_ACTIVE) "
+            f"SELECT '{GROUP}',MNI_ID_A,1 FROM oh_menuitem WHERE MNI_ID_A IN ({sql_strings(MENUS)}); "
+            "INSERT INTO oh_grouppermission (GP_UG_ID_A,GP_P_ID_A,GP_ACTIVE) "
+            f"SELECT '{GROUP}',P_ID_A,'1' FROM oh_permissions WHERE P_NAME IN ({sql_strings(PERMISSIONS)});"
+        )
+
+    def _snapshot(self):
+        query = ["START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"]
+        for table, fields in self.fields.items():
+            columns = ",".join(f"HEX(CAST({identifier(field)} AS BINARY))" for field in fields)
+            query.extend((f"SELECT '{table}'", f"SELECT JSON_ARRAY({columns}) FROM {identifier(table)}"))
+        query.append("COMMIT")
+        snapshot = {}
+        for line in self._sql(";\n".join(query) + ";").decode().splitlines():
+            if line in self.fields:
+                table = line
+                snapshot[table] = []
+            else:
+                snapshot[table].append(tuple(json.loads(line)))
+        if snapshot.keys() != self.fields.keys():
+            raise EpisodeError("OpenHospital independent table readback was incomplete")
+        return {table: sorted(rows, key=repr) for table, rows in snapshot.items()}
+
+    def _target(self, snapshot):
+        fields = self.fields["oh_patient"]
+        code = str(self.patient_code).encode().hex().upper()
+        rows = [row for row in snapshot["oh_patient"] if row[fields.index("PAT_ID")] == code]
+        if len(rows) != 1:
+            raise EpisodeError("OpenHospital fixture requires one stable target patient")
+        return rows[0]
+
+    def _card(self):
+        sources = self.root / "benchmarks/his-task-library-20261201/sources/h30"
+        for path in sources.rglob("30院API操作训练卡-精简版.jsonl"):
+            with path.open(encoding="utf-8") as handle:
+                for line in handle:
+                    card = json.loads(line)
+                    if "h30/" + card["task_id"] == CASE_ID:
+                        state = card["fixture"]["initial_state"]
+                        given = card["learner_input"]["public_instruction"]["given"]
+                        if state["SQL_sha256"] != FIXTURE_SHA:
+                            raise EpisodeError("OpenHospital case material binding differs")
+                        return int(given["patient_code"]), str(given["new_telephone"])
+        raise EpisodeError("OpenHospital source card is missing")
+
+    def reset(self):
+        self.close()
+        self.baseline = None
+        self.patient_code, self.phone = self._card()
+        if not re.fullmatch(r"[0-9]{7,15}", self.phone):
+            raise EpisodeError("OpenHospital contact fixture has an invalid telephone")
+        fixture_path = (self.root / "benchmarks/his-gym-preflight-assets-20261201/source-material/objects"
+                        / FIXTURE_SHA[:2] / FIXTURE_SHA)
+        fixture = fixture_path.read_bytes()
+        if digest(fixture) != FIXTURE_SHA or re.search(rb"(?im)^\s*(?:use\s|(?:create|drop)\s+database)", fixture):
+            raise EpisodeError("OpenHospital restore fixture failed integrity checks")
+        self.xvfb = os.environ.get("HIS_GYM_XVFB") or shutil.which("Xvfb")
+        self.ffmpeg = shutil.which("ffmpeg")
+        if not self.xvfb or not self.ffmpeg or not self.java.is_file():
+            raise EpisodeError("OpenHospital requires private Xvfb, ffmpeg and the installed portable JRE")
+        self.session = self.work / ("openhospital-" + secrets.token_hex(5))
+        self.session.mkdir(mode=0o700)
+        self.directory_fd = os.open(self.session, os.O_RDONLY | os.O_DIRECTORY)
+        self.db_socket = f"/proc/self/fd/{self.directory_fd}/maria.sock"
+        self.env = {
+            **os.environ, "HOME": str(self.session), "TMPDIR": str(self.session),
+            "TZ": "Asia/Shanghai", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+            "LD_LIBRARY_PATH": ":".join(filter(None, (
+                str(self.database / "lib"), os.environ.get("LD_LIBRARY_PATH"),
+            ))),
+        }
+        self._start_database(fixture)
+
+    def fingerprint(self):
+        material = json.dumps(self.initial, sort_keys=True, separators=(",", ":")).encode()
+        return digest(FIXTURE_SHA.encode() + material)
+
+    def _xauthority(self, display, cookie):
+        name = b"MIT-MAGIC-COOKIE-1"
+        record = struct.pack(">H", 65535)
+        for value in (b"", display.encode(), name, cookie):
+            record += struct.pack(">H", len(value)) + value
+        path = self.session / "xauthority"
+        with path.open("wb") as auth:
+            os.fchmod(auth.fileno(), 0o600)
+            auth.write(record)
+        return path
+
+    def _start_display(self):
+        cookie = secrets.token_bytes(16)
+        auth = self._xauthority("", cookie)
+        reader, writer = os.pipe()
+        try:
+            try:
+                self._service(
+                    [self.xvfb, "-displayfd", str(writer), "-screen", "0", f"{SIZE[0]}x{SIZE[1]}x24",
+                     "-nolisten", "tcp", "-auth", auth], "xvfb", extra_fds=(writer,),
+                )
+            finally:
+                os.close(writer)
+            if not select.select([reader], [], [], 20)[0]:
+                raise EpisodeError("OpenHospital Xvfb did not allocate a display")
+            number = os.read(reader, 32).decode().strip()
+        finally:
+            os.close(reader)
+        if not number.isdigit():
+            raise EpisodeError("OpenHospital Xvfb could not start")
+        self._xauthority(number, cookie)
+        self.display = f":{number}"
+        self.env.update(DISPLAY=self.display, XAUTHORITY=str(auth))
+        self.xinput = XInput(self.display, cookie)
+
+    def _start_gui(self):
+        oh = self.site / "oh"
+        resources = self.session / "rsc"
+        shutil.copytree(oh / "rsc", resources)
+        settings = {
+            "MODE": "CLIENT", "LANGUAGE": "en", "SINGLEUSER": "no", "USERSLISTLOGIN": "no",
+            "PATIENTEXTENDED": "no", "TELEMETRYENABLED": "no", "SESSIONTIMEOUT": "30",
+            "DOC_DIR": str(self.site / "doc"), "PATIENTPHOTOSTORAGE": str(self.session / "photos"),
+        }
+        for source in resources.glob("*.properties.dist"):
+            lines = source.read_text().splitlines()
+            if source.name == "settings.properties.dist":
+                for key, value in settings.items():
+                    lines = [line for line in lines if not line.startswith(key + "=")]
+                    lines.append(key + "=" + value)
+            if source.name == "database.properties.dist":
+                lines = [
+                    f"jdbc.url=jdbc:mariadb://localhost/{SCHEMA}?localSocket={self.db_socket}",
+                    "jdbc.username=pilot_gui", f"jdbc.password={self.db_password}",
+                ]
+            destination = source.with_suffix("")
+            destination.write_text("\n".join(lines) + "\n")
+            destination.chmod(0o600)
+        jar = Path(__file__).with_name("data") / "openhospital-swing-view.jar"
+        classpath = ":".join(str(part) for part in (
+            oh / "bin/OH-gui.jar", resources, resources / "images", oh / "bundle",
+            oh / "rpt_base", oh / "rpt_extra", oh / "rpt_stat", oh / "lib/*",
+        ))
+        for directory in ("photos", "log"):
+            (self.session / directory).mkdir(mode=0o700)
+        self._service(
+            [self.java, "-XX:ActiveProcessorCount=2", "-Xmx512m", "-Dsun.java2d.uiScale=1",
+             "--add-opens=java.desktop/javax.imageio.stream=ALL-UNNAMED",
+             "--add-opens=java.base/java.io=ALL-UNNAMED",
+             f"-Duser.home={self.session}", f"-Djava.io.tmpdir={self.session}",
+             f"-Djava.library.path={oh / 'lib/native/Linux'}", f"-javaagent:{jar}={self.session}",
+             "-cp", classpath, "org.isf.Application"], "swing",
+        )
+
+    def _view(self):
+        response = self.session / "swing.view"
+        response.unlink(missing_ok=True)
+        self.session.joinpath("swing.request").touch(mode=0o600)
+        deadline = time.monotonic() + 2
+        while not response.is_file():
+            if time.monotonic() >= deadline:
+                return []
+            time.sleep(0.05)
+        controls = []
+        for line in response.read_text().splitlines():
+            window, kind, label, *rectangle = line.split("\t")
+            label = base64.b64decode(label).decode().strip()
+            controls.append(Component(window, kind, label, *map(int, rectangle)))
+        return controls
+
+    def _one(self, predicate, description, *, seconds=6):
+        def matching():
+            matches = [c for c in self._view() if predicate(c)]
+            return matches[0] if len(matches) == 1 else None
+        return self._wait(matching, description, seconds=seconds)
+
+    def _button(self, text, window=None, *, seconds=6):
+        return self._one(
+            lambda c: c.kind == "button" and c.label == text and (window is None or c.window == window),
+            f"the {text} button", seconds=seconds,
+        )
+
+    def _verified_role(self):
+        return self._sql(
+            f"SELECT COUNT(*) FROM oh_user WHERE US_ID_A='{ACTOR}' "
+            f"AND US_UG_ID_A='{GROUP}' AND US_LAST_LOGIN IS NOT NULL AND US_ACTIVE=1 AND US_DELETED=0"
+        ).strip() == b"1" and set(self._sql(
+            f"SELECT GM_MNI_ID_A FROM oh_groupmenu WHERE GM_UG_ID_A='{GROUP}' AND GM_ACTIVE=1"
+        ).decode().splitlines()) == set(MENUS) and set(self._sql(
+            "SELECT P_NAME FROM oh_permissions JOIN oh_grouppermission ON P_ID_A=GP_P_ID_A "
+            f"WHERE GP_UG_ID_A='{GROUP}' AND GP_ACTIVE='1'"
+        ).decode().splitlines()) == set(PERMISSIONS)
+
+    def enter(self, role):
+        if role != ROLE or self.baseline is not None:
+            raise EpisodeError("OpenHospital requires one dedicated patient records session")
+        self._start_display()
+        self._start_gui()
+        user = self._one(lambda c: c.window == "Login" and c.kind == "field",
+                         "the native staff login", seconds=55)
+        password = self._one(lambda c: c.window == "Login" and c.kind == "password", "the password field")
+        self.act(user.click())
+        self.act({"type": "type", "text": ACTOR})
+        self.act(password.click())
+        self.act({"type": "type", "text": self.staff_password})
+        self.act({"type": "press", "key": "Return"})
+        self._button("Admission/Patient", "MainMenu", seconds=20)
+        if not self._verified_role():
+            raise EpisodeError("OpenHospital staff identity or native grants differ")
+        self.baseline = self._snapshot()
+        if any(self.baseline[table] != self.initial[table] for table in self.fields.keys() - STATION_TABLES):
+            raise EpisodeError("OpenHospital login changed protected initial state")
+
+    def instruction(self, role):
+        if role != ROLE:
+            raise EpisodeError("OpenHospital role is out of scope")
+        return (f"在 OpenHospital 中找到患者编号 {self.patient_code}。"
+                f"将联系电话更正为 {self.phone} 并保存。保持患者身份、其他资料和同意设置不变。")
+
+    def observe(self):
+        return self._command(
+            [self.ffmpeg, "-nostdin", "-v", "error", "-f", "x11grab", "-framerate", "8",
+             "-draw_mouse", "0", "-video_size", f"{SIZE[0]}x{SIZE[1]}", "-i", self.display,
+             "-frames:v", "1", "-c:v", "png", "-threads", "1", "-f", "image2pipe", "-"],
+            seconds=8,
+        )
+
+    def act(self, action):
+        kind = action["type"]
+        if kind in ("click", "move"):
+            self.xinput.move(action["x"], action["y"])
+            if kind == "click":
+                self.xinput.click(1, focus=True)
+        elif kind == "type":
+            self.xinput.text(action["text"])
+        elif kind == "press":
+            self.xinput.key(action["key"])
+        elif kind == "scroll":
+            for axis, buttons in (("dy", (4, 5)), ("dx", (6, 7))):
+                delta = action[axis]
+                if delta:
+                    for _ in range(min(30, max(1, abs(delta) // 50))):
+                        self.xinput.click(buttons[delta > 0])
+        else:
+            raise InvalidAction("unsupported OpenHospital GUI action")
+        time.sleep(0.12)
+
+    def reference(self, role, perform, negative):
+        if role != ROLE:
+            raise EpisodeError("OpenHospital reference role is out of scope")
+        perform(self._button("Admission/Patient", "MainMenu").click())
+        browser = "AdmittedPatientBrowser"
+
+        def target(c):
+            return c.window == browser and c.kind == "code" and c.label == str(self.patient_code)
+
+        if not any(target(c) for c in self._view()):
+            border = self._one(lambda c: c.window == browser and c.kind == "border" and c.label == "Search Key",
+                               "the patient search field container")
+            field = self._one(lambda c: c.window == browser and c.kind == "field"
+                              and border.x <= c.x < border.x + border.width
+                              and border.y <= c.y < border.y + border.height, "the patient search field")
+            perform(field.click())
+            perform({"type": "type", "text": str(self.patient_code)})
+        perform(self._one(target, "the matching patient code").click())
+        perform(self._button("Edit", browser).click())
+        editor = "PatientInsert"
+        label = self._one(lambda c: c.window == editor and c.kind == "label" and c.label == "Telephone",
+                          "the native telephone label")
+        telephone = self._one(lambda c: c.window == editor and c.kind == "field"
+                              and c.x >= label.x + label.width - 4
+                              and abs((c.y + c.height / 2) - (label.y + label.height / 2)) <= 9,
+                              "the native telephone field")
+        perform(telephone.click())
+        perform({"type": "press", "key": "Ctrl+a"})
+        phone = self.phone[:-1] + str((int(self.phone[-1]) + 1) % 10) if negative else self.phone
+        perform({"type": "type", "text": phone})
+        perform(self._button("OK", editor).click())
+        self._wait(lambda: no_editor(self._view(), editor), "the native save dialog closing", seconds=10)
+
+    def score(self, answers):
+        if self.baseline is None:
+            return {"score": None, "reason": "no verified OpenHospital staff session"}
+        after = self._snapshot()
+        previous = self._target(self.baseline)
+        try:
+            target = self._target(after)
+        except EpisodeError:
+            target = None
+        fields = self.fields["oh_patient"]
+        phone_index = fields.index("PAT_TELE")
+        phone_matches = target is not None and target[phone_index] == self.phone.encode().hex().upper()
+        differences = [name for name, before, value in zip(fields, previous, target or ()) if before != value]
+        collateral_fields = sorted(set(differences) - PATIENT_AUDIT - {"PAT_TELE"})
+        collateral_tables = sorted(table for table in self.baseline
+                                   if table not in {"oh_patient", "oh_session_audit"}
+                                   and self.baseline[table] != after[table])
+        other_rows_unchanged = [row for row in self.baseline["oh_patient"] if row != previous] == [
+            row for row in after["oh_patient"] if row != target
+        ]
+        role_verified = self._verified_role()
+        passed = bool(phone_matches and "PAT_TELE" in differences and not collateral_fields
+                      and not collateral_tables and other_rows_unchanged and role_verified)
+        return {
+            "score": int(passed),
+            "reason": "telephone saved with protected state intact" if passed else "native readback differs",
+            "integrity": {
+                "fixture_sha256": FIXTURE_SHA, "readback": "independent MariaDB read-only snapshot",
+                "staff_role_verified": role_verified, "target_is_unique": target is not None,
+                "telephone_matches": phone_matches, "other_patient_rows_unchanged": other_rows_unchanged,
+                "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
+                "native_tables_checked": len(self.fields),
+            },
+        }
+
+    def close(self):
+        if self.xinput is not None:
+            self.xinput.close()
+            self.xinput = None
+        for process in reversed(self.services):
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                    process.wait(timeout=12)
+                except ProcessLookupError:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait(timeout=4)
+        self.services.clear()
+        if self.directory_fd is not None:
+            os.close(self.directory_fd)
+            self.directory_fd = None
+        if self.session is not None:
+            shutil.rmtree(self.session)
+            self.session = None
+
+
+def no_editor(controls, editor):
+    return not any(c.window == editor and c.kind == "window" for c in controls)

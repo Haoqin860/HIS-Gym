@@ -1,0 +1,677 @@
+"""Native Marley contact correction on the source card's disposable cold restore."""
+
+import base64
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import secrets
+import select
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+
+HOSPITAL = "H30-MARLEY-P01"
+SOURCE = f"{HOSPITAL}-g01-phone-r03"
+CARD_SHA = "31db5a10b899059df5d25e659fa9035c6f9943bbbc9c31893af50e042b229434"
+COLD_SHA = "c0790dbfe66056e352199a11f68dd7a118c2957822915eb7b27acbe7ed3f30a3"
+BASELINE_SHA = "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb"
+WORKER_SHA = "578b9d77936a4eb5ebfd0e9bf13795c1446b6ab7306ed071080492956d96c0a7"
+ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
+ACTOR_ROLE = "HISGym identity"
+WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
+ORIGIN = "http://127.0.0.1:8000"
+MOBILE = '[data-fieldname="mobile"] input'
+SAVE = ".page-actions .primary-action"
+PROTECTED_TABLES = (
+    "tabPatient Appointment", "tabPatient Encounter", "tabInpatient Record",
+    "tabSales Invoice", "tabStock Entry", "tabStock Ledger Entry", "tabClinical Note",
+    "tabHas Role", "tabCustom DocPerm", "tabEmail Queue", "tabSMS Log",
+)
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _file_sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _require(value, reason):
+    if not value:
+        raise RuntimeError(reason)
+
+
+def _wait(probe, reason, timeout=25):
+    expires = time.monotonic() + timeout
+    while time.monotonic() < expires:
+        value = probe()
+        if value:
+            return value
+        time.sleep(0.15)
+    raise TimeoutError(reason)
+
+
+def _send(stream, value):
+    stream.write(json.dumps(value, ensure_ascii=True) + "\n")
+    stream.flush()
+
+
+class Adapter:
+    case_id = f"h30/{SOURCE}"
+    roles = ("identity",)
+
+    def __init__(self, root: Path, work: Path):
+        self.root = root.resolve()
+        self.work = work.resolve()
+        self.process = self.scratch = None
+        self.initial = None
+        self.target = self.expected = None
+        self.entered = False
+
+    def reset(self):
+        self.close()
+        _require(self.work.is_relative_to(self.root), "Marley scratch must be inside the project root")
+        sibling = self.root.parent / "yangwang"
+        release = sibling / "five-his-six-profiles-expansion-20261125"
+        cold = (release / "runtime/marley-w2/operator-private/fixtures" / HOSPITAL
+                / "g01-existing-blank-uid-native-v2/native.sql.gz")
+        cards = (release / "exports/api-training-cards-compact-20261128T122944Z"
+                 / "30院API操作训练卡-精简版.jsonl")
+        with cards.open("rb") as stream:
+            for index, line in enumerate(stream, start=1):
+                if index == 249:
+                    line = line.rstrip(b"\r\n")
+                    break
+            else:
+                raise RuntimeError("Marley source card is missing")
+        _require(_sha(line) == CARD_SHA and _file_sha(cold) == COLD_SHA, "Marley source pin mismatch")
+        card = json.loads(line)
+        given = card["learner_input"]["public_instruction"]["given"]
+        step = card["api_workflow"]["steps"][0]
+        self.target, self.expected = given["patient_id"], given["new_mobile"]
+        _require(
+            card["task_id"] == SOURCE and re.fullmatch(r"[A-Za-z0-9_.-]+", self.target)
+            and isinstance(self.expected, str) and self.expected.isascii() and self.expected.isdecimal()
+            and step["method"] == "PUT"
+            and urllib.parse.unquote(step["path"]) == f"/api/resource/Patient/{self.target}"
+            and step["body"]["mobile"] == self.expected,
+            "Marley public order does not match the source operation",
+        )
+        site = release / "hospitals" / HOSPITAL / "bench/sites/jiangwan-p01.localhost/site_config.json"
+        legacy = (self.root / "benchmarks/his-gym-preflight-20261201/h30/native_mysql_worker.py")
+        _require(_file_sha(legacy) == WORKER_SHA, "Marley native worker pin mismatch")
+        template = sibling / "marley-hospitals/h01"
+        apps = sibling / "five-his-marley-task-rebind-20261120/executors/marley-task-v1/bench/apps"
+        assets = template / "bench/sites/assets"
+        browser = self.root / "runtime/browser-jail"
+        bwrap = sibling / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"
+        mounts = {
+            **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},
+            self.root / "runtime/cpu-jail/usr": "/engine",
+            cold: "/cold/input.gz",
+            legacy: "/native_mysql_worker.py",
+            Path(__file__).resolve(): "/pilot_marley.py",
+            apps: "/apps",
+            assets: "/assets",
+            template / "bench/env/lib/python3.12/site-packages": "/deps",
+            template / "runtime/redis-server": "/runtime/redis-server",
+            browser / "opt/firefox": "/opt/firefox",
+            browser / "usr/bin/geckodriver": "/driver/geckodriver",
+        }
+        for app in ("frappe", "erpnext", "healthcare"):
+            public = (assets / app).resolve(strict=True)
+            _require(public.is_relative_to(template.resolve()), "Marley asset path escaped its installation")
+            mounts[public] = str(public)
+
+        self.scratch = tempfile.TemporaryDirectory(prefix="marley-", dir=self.work)
+        sandbox = Path(self.scratch.name)
+        (sandbox / "private.json").write_text('{"family":"marley"}', encoding="utf-8")
+        command = [bwrap, "--unshare-user", "--unshare-net", "--unshare-pid", "--unshare-ipc",
+                   "--unshare-uts", "--new-session", "--die-with-parent", "--uid", "65534",
+                   "--gid", "65534", "--cap-drop", "ALL", "--clearenv",
+                   "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1"]
+        for source, dest in mounts.items():
+            command.extend(("--ro-bind", source, dest))
+        command.extend(("--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
+                        "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
+                        "--bind", sandbox, "/work", "--chdir", "/work", "--",
+                        "/usr/bin/python3", "-Bu", "/pilot_marley.py"))
+        try:
+            self.process = subprocess.Popen(
+                command, cwd=sandbox, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True,
+            )
+            self.initial = self._call(
+                "restore", timeout=180, target=self.target, expected=self.expected,
+                encryption_key=json.loads(site.read_bytes())["encryption_key"],
+            )
+            _require(self.initial == BASELINE_SHA, "Marley cold database fingerprint mismatch")
+        except Exception:
+            self.close()
+            raise
+
+    def _call(self, operation, timeout=50, **data):
+        process = self.process
+        _require(process is not None and process.poll() is None, "Marley sandbox is unavailable")
+        _send(process.stdin, {"operation": operation, **data})
+        if not select.select([process.stdout], [], [], timeout)[0]:
+            raise TimeoutError(f"Marley sandbox timed out during {operation}")
+        line = process.stdout.readline()
+        _require(line, f"Marley sandbox exited during {operation}")
+        reply = json.loads(line)
+        if "error" in reply:
+            raise RuntimeError(reply["error"])
+        return reply["value"]
+
+    def fingerprint(self):
+        _require(self.initial is not None, "Marley baseline has not been restored")
+        return self.initial
+
+    def enter(self, role):
+        self._check_role(role)
+        _require(not self.entered, "Marley identity stage already entered")
+        self._call("enter", timeout=110)
+        self.entered = True
+
+    def instruction(self, role):
+        self._check_role(role)
+        return (
+            f"请在当前打开的患者档案核对编号 {self.target}，只将 Mobile（手机号码）"
+            f"改为 {self.expected} 并保存。保留该患者的其余资料。"
+        )
+
+    def observe(self):
+        return base64.b64decode(self._call("observe"), validate=True)
+
+    def act(self, action):
+        self._call("act", action=action)
+
+    def reference(self, role, perform, negative):
+        self._check_role(role)
+        for _ in range(8):
+            x, y, dy = self._call("field")
+            if dy == 0:
+                break
+            perform({"type": "scroll", "dx": 0, "dy": dy})
+        else:
+            raise RuntimeError("Marley Mobile field did not enter the viewport")
+        perform({"type": "click", "x": x, "y": y})
+        perform({"type": "press", "key": "Control+a"})
+        written = WRONG_MOBILE if negative else self.expected
+        perform({"type": "type", "text": written})
+        perform({"type": "press", "key": "Tab"})
+        x, y, dy = self._call("save")
+        if dy:
+            perform({"type": "scroll", "dx": 0, "dy": dy})
+            x, y, dy = self._call("save")
+        _require(dy == 0, "Marley Save button did not enter the viewport")
+        perform({"type": "click", "x": x, "y": y})
+        self._call("confirm_reference", negative=negative, written=written)
+
+    def score(self, answers):
+        return self._call("score")
+
+    def _check_role(self, role):
+        if role not in self.roles:
+            raise ValueError("Unknown Marley pilot role")
+
+    def close(self):
+        process, self.process = self.process, None
+        try:
+            if process is not None:
+                if process.stdin:
+                    process.stdin.close()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=8)
+        finally:
+            if process is not None and process.stdout:
+                process.stdout.close()
+            if self.scratch is not None:
+                self.scratch.cleanup()
+                self.scratch = None
+            self.initial = None
+            self.entered = False
+
+
+class _Firefox:
+    """An episode-local WebDriver. Only pointer and keyboard events are exposed to policy."""
+
+    KEYS = {
+        "backspace": "\ue003", "tab": "\ue004", "enter": "\ue007",
+        "shift": "\ue008", "ctrl": "\ue009", "control": "\ue009",
+        "alt": "\ue00a", "esc": "\ue00c", "escape": "\ue00c",
+        "space": "\ue00d", "pageup": "\ue00e", "pagedown": "\ue00f",
+        "end": "\ue010", "home": "\ue011", "arrowleft": "\ue012",
+        "arrowup": "\ue013", "arrowright": "\ue014", "arrowdown": "\ue015",
+        "left": "\ue012", "up": "\ue013", "right": "\ue014", "down": "\ue015",
+        "delete": "\ue017",
+    }
+    ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+
+    def __init__(self, base, env):
+        self.url = "http://127.0.0.1:4444"
+        self.path = ""
+        self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.process = base.start(
+            ["/driver/geckodriver", "--host", "127.0.0.1", "--port", "4444",
+             "--profile-root", "/tmp", "--log", "fatal"],
+            {**env, "LD_LIBRARY_PATH": "/opt/firefox", "MOZ_HEADLESS": "1",
+             "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
+             "XDG_CACHE_HOME": "/tmp/cache"},
+        )
+
+        def ready():
+            _require(self.process.poll() is None, "Marley browser driver exited")
+            try:
+                return self.command("/status").get("ready")
+            except urllib.error.URLError:
+                return False
+
+        _wait(ready, "Marley browser driver did not start", timeout=15)
+        session = self.command("/session", {"capabilities": {"alwaysMatch": {
+            "browserName": "firefox", "moz:firefoxOptions": {
+                "binary": "/opt/firefox/firefox", "args": ["-headless"],
+                "prefs": {"layout.css.devPixelsPerPx": "1.0", "signon.rememberSignons": False},
+            },
+        }}})
+        self.path = "/session/" + session["sessionId"]
+        self.command("/timeouts", {"pageLoad": 20000, "script": 20000, "implicit": 0})
+        self.command("/window/rect", {"width": 1280, "height": 900})
+
+    def command(self, path, data=None):
+        request = urllib.request.Request(
+            self.url + self.path + path,
+            data=None if data is None else json.dumps(data).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with self.http.open(request, timeout=35) as reply:
+                return json.load(reply)["value"]
+        except urllib.error.HTTPError as error:
+            payload = json.load(error)["value"]
+            code = payload.get("error", "")
+            if code == "invalid session id":
+                raise RuntimeError("Marley browser session ended") from None
+            raise RuntimeError(f"Marley browser command failed ({error.code})") from None
+
+    def evaluate(self, script, *args):
+        return self.command("/execute/sync", {"script": script, "args": list(args)})
+
+    def open(self, path):
+        self.command("/url", {"url": ORIGIN + path})
+
+    def hitbox(self, selector, timeout=20):
+        script = """
+            for (const el of document.querySelectorAll(arguments[0])) {
+                const r = el.getBoundingClientRect();
+                if (!r.width || !r.height || el.disabled) continue;
+                const x = Math.round(r.left + r.width/2), y = Math.round(r.top + r.height/2);
+                const node = document.elementFromPoint(x, y);
+                if (node && el.contains(node) && y > 60) return [x, y, 0];
+                if (y < 165) return [0, 0, -480];
+                if (y >= innerHeight - 15) return [0, 0, 480];
+            }
+            return null;
+        """
+        return _wait(lambda: self.evaluate(script, selector), "Marley form control was unavailable", timeout)
+
+    def act(self, action):
+        kind = action["type"]
+        if kind == "type":
+            target = self.command("/element/active")[self.ELEMENT]
+            self.command(f"/element/{target}/value", {"text": action["text"]})
+            return
+        if kind == "press":
+            keys = [self.KEYS.get(key.lower(), key.lower()) for key in action["key"].split("+")]
+            _require(keys and all(len(key) == 1 for key in keys), "Unsupported Marley browser key")
+            events = [{"type": "keyDown", "value": key} for key in keys]
+            events.extend({"type": "keyUp", "value": key} for key in reversed(keys))
+            inputs = {"type": "key", "id": "keyboard", "actions": events}
+        elif kind == "scroll":
+            width, height = self.evaluate("return [innerWidth, innerHeight]")
+            inputs = {"type": "wheel", "id": "scroll", "actions": [{
+                "type": "scroll", "origin": "viewport", "duration": 120,
+                "x": width * 2 // 3, "y": height // 2,
+                "deltaX": action["dx"], "deltaY": action["dy"],
+            }]}
+        else:
+            _require(kind in {"click", "move"}, "Unsupported Marley browser action")
+            events = [{"type": "pointerMove", "origin": "viewport", "duration": 0,
+                       "x": action["x"], "y": action["y"]}]
+            if kind == "click":
+                events.extend([{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}])
+            inputs = {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": events}
+        self.command("/actions", {"actions": [inputs]})
+        time.sleep(0.12)
+
+    def login(self, password):
+        self.open("/login")
+        for selector, text in (("#login_email", ACTOR), ("#login_password", password)):
+            x, y, dy = self.hitbox(selector)
+            _require(dy == 0, "Marley login form was outside its viewport")
+            self.act({"type": "click", "x": x, "y": y})
+            self.act({"type": "type", "text": text})
+        x, y, dy = self.hitbox(".btn-login[type=submit]")
+        _require(dy == 0, "Marley login button was outside its viewport")
+        self.act({"type": "click", "x": x, "y": y})
+        _wait(lambda: urllib.parse.urlsplit(self.command("/url")).path.startswith("/app"),
+              "Marley browser login did not reach native Desk", timeout=50)
+        cookies = {cookie["name"]: cookie["value"] for cookie in self.command("/cookie")}
+        sid = cookies.get("sid")
+        _require(sid and sid != "Guest", "Marley login provided no native session")
+        headers = {"Cookie": f"sid={sid}", "Accept": "application/json"}
+        identity = urllib.request.Request(ORIGIN + "/api/method/frappe.auth.get_logged_user", headers=headers)
+        with self.http.open(identity, timeout=15) as reply:
+            _require(json.load(reply)["message"] == ACTOR, "Marley native identity mismatch")
+        forbidden = urllib.request.Request(ORIGIN + "/api/resource/Stock%20Entry?limit_page_length=1", headers=headers)
+        try:
+            with self.http.open(forbidden, timeout=15):
+                raise RuntimeError("Marley stock write-stage boundary failed")
+        except urllib.error.HTTPError as error:
+            _require(error.code == 403, "Marley stock access check returned an unexpected status")
+
+
+def _install_identity(site, password):
+    """Use the legacy identity station's native Patient read/write grant."""
+    import frappe
+    from frappe.permissions import add_permission, update_permission_property
+    from frappe.utils.password import update_password
+
+    frappe.init(site=site, sites_path="/work/bench/sites")
+    frappe.connect()
+    try:
+        frappe.set_user("Administrator")
+        frappe.get_doc(doctype="Role", role_name=ACTOR_ROLE, desk_access=1).insert()
+        add_permission("Patient", ACTOR_ROLE)
+        update_permission_property("Patient", ACTOR_ROLE, 0, "write", 1)
+        frappe.clear_cache(doctype="Patient")
+        user = frappe.get_doc(
+            doctype="User", email=ACTOR, first_name="Simulated identity",
+            user_type="System User", send_welcome_email=0, enabled=1,
+            roles=[{"role": ACTOR_ROLE}],
+        )
+        user.insert()
+        update_password(ACTOR, password, logout_all_sessions=False)
+        frappe.db.commit()
+        roles = frappe.get_roles(ACTOR)
+        _require(ACTOR_ROLE in roles and "System Manager" not in roles, "Marley identity role mismatch")
+        _require(all(frappe.has_permission("Patient", op, user=ACTOR) for op in ("read", "write")),
+                 "Marley identity grant is incomplete")
+        _require(not any(frappe.has_permission("Patient", op, user=ACTOR) for op in ("create", "delete")),
+                 "Marley identity grant may create or delete patients")
+    finally:
+        frappe.destroy()
+
+
+class _Oracle:
+    def __init__(self, sql, database, target, expected):
+        self.sql = lambda query: sql(query, database)
+        self.target = self.quote(target)
+        self.expected = expected
+        self.fields = [
+            column.split("\t", 1)[0] for column in self.sql("SHOW COLUMNS FROM `tabPatient`").splitlines()
+            if column.split("\t", 1)[0] not in {"modified", "modified_by", "_seen", "mobile"}
+        ]
+        self.target_before = self.rows("tabPatient", [*self.fields, "mobile"], "name=" + self.target)
+        _require(len(self.target_before) == 1
+                 and self.target_before[0][-1] not in (None, "", expected, WRONG_MOBILE)
+                 and expected != WRONG_MOBILE, "Marley target is not its specified before state")
+        self.links_before = self.links()
+        _require(len(self.links_before) == 1, "Marley target has no unique native Contact link")
+        self.contact = self.quote(self.links_before[0][0])
+        self.phones_before = self.phones()
+        _require(any(row[0] == self.target_before[0][-1] for row in self.phones_before),
+                 "Marley linked contact does not contain historical mobile")
+        self.protected_before = self.protected()
+
+    @staticmethod
+    def quote(value):
+        return "CONVERT(0x" + value.encode().hex() + " USING utf8mb4)"
+
+    def rows(self, table, fields, where="1"):
+        columns = ",".join(f"`{field}`" for field in fields)
+        return [json.loads(row) for row in self.sql(
+            f"SELECT JSON_ARRAY({columns}) FROM `{table}` WHERE {where} ORDER BY name"
+        ).splitlines()]
+
+    def links(self):
+        return self.rows("tabDynamic Link", ["parent"],
+                         "parenttype='Contact' AND link_doctype='Patient' AND link_name=" + self.target)
+
+    def phones(self, other=False):
+        comparison = "!=" if other else "="
+        return self.rows("tabContact Phone", ["phone", "is_primary_mobile_no", "is_primary_phone"],
+                         f"parent{comparison}{self.contact}")
+
+    def protected(self):
+        return (
+            self.rows("tabPatient", [*self.fields, "mobile"], "name!=" + self.target),
+            self.phones(other=True),
+            self.rows("tabDynamic Link", ["parent", "parenttype", "link_doctype", "link_name"],
+                      "parenttype='Contact'"),
+            self.rows("tabUser", ["name", "enabled", "user_type"]),
+            self.sql("CHECKSUM TABLE " + ",".join(f"`{table}`" for table in PROTECTED_TABLES) + " EXTENDED"),
+        )
+
+    def current(self):
+        rows = self.rows("tabPatient", ["mobile", "modified_by"], "name=" + self.target)
+        return rows[0] if len(rows) == 1 else [None, None]
+
+    def score(self):
+        rows = self.rows("tabPatient", [*self.fields, "mobile", "modified_by"], "name=" + self.target)
+        mobile, editor = rows[0][-2:] if len(rows) == 1 else (None, None)
+        target_unchanged = len(rows) == 1 and rows[0][:-2] == self.target_before[0][:-1]
+        protected = self.protected() == self.protected_before
+        phones = self.phones()
+        primary = [phone for phone, is_mobile, _ in phones if is_mobile == 1]
+        callback_updated = self.rows("tabContact", ["mobile_no"], "name=" + self.contact) == [[mobile]]
+        history_preserved = all(
+            any(phone == prior_phone and phone_flag == prior_flag for phone, _, phone_flag in phones)
+            for prior_phone, _, prior_flag in self.phones_before
+        )
+        contact_ok = (
+            self.links() == self.links_before and callback_updated
+            and primary == [mobile] and history_preserved
+        )
+        changed = mobile is not None and mobile != self.target_before[0][-1]
+        correct = mobile == self.expected
+        actor_saved = changed and editor == ACTOR
+        intact = target_unchanged and protected and contact_ok and actor_saved
+        if not target_unchanged or not protected:
+            reason = "protected_state_changed"
+        elif not changed:
+            reason = "no_target_change"
+        elif not intact:
+            reason = "native_contact_or_identity_mismatch"
+        else:
+            reason = "contact_corrected" if correct else "different_mobile_committed"
+        return {
+            "score": int(correct and intact), "reason": reason,
+            "integrity": {
+                "independent_native_sql": True,
+                "role_verified": True,
+                "target_changed": changed,
+                "target_saved_by_role": actor_saved,
+                "target_immutable_fields_preserved": target_unchanged,
+                "linked_contact_and_phone_history_preserved": contact_ok,
+                "protected_business_state_preserved": protected,
+                "source_card_sha256": CARD_SHA,
+                "source_fixture_sha256": COLD_SHA,
+            },
+        }
+
+
+def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, request, output):
+    # The WebDriver and WSGI server are inside the legacy worker's private network.
+    _require(len(initial) == 806 and sql("SELECT @@datadir") == "/work/data/",
+             "Marley restore database identity mismatch")
+    baseline = _sha(json.dumps(initial, sort_keys=True).encode())
+    _require(baseline == BASELINE_SHA, "Marley cold database content mismatch")
+    _send(output, {"value": baseline})
+
+    bench = Path("/work/bench")
+    sites = bench / "sites"
+    site = sites / base.SITE
+    for directory in (bench / "logs", site / "logs", site / "private/files", site / "public/files"):
+        directory.mkdir(parents=True, exist_ok=True)
+    (sites / "apps.txt").write_text("frappe\nerpnext\nhealthcare\n")
+    (sites / "currentsite.txt").write_text(base.SITE + "\n")
+    (sites / "assets").symlink_to("/assets")
+    (bench / "apps").symlink_to("/apps")
+    (sites / "common_site_config.json").write_text(json.dumps({
+        "redis_cache": "redis://127.0.0.1:6379/0",
+        "redis_queue": "redis://127.0.0.1:6379/1",
+        "redis_socketio": "redis://127.0.0.1:6379/2",
+        "pause_scheduler": 1,
+        "serve_default_site": True,
+        "default_site": base.SITE,
+        "server_script_enabled": False,
+    }))
+    site_config = site / "site_config.json"
+    site_config.write_text(json.dumps({
+        "db_name": base.DB,
+        "db_password": password,
+        "db_host": "127.0.0.1",
+        "db_port": 3306,
+        "db_type": "mariadb",
+        "host_name": ORIGIN,
+        "encryption_key": request.pop("encryption_key"),
+    }))
+    site_config.chmod(0o600)
+    (bench / "wsgi_native.py").write_text(
+        "import frappe.app\n"
+        f"frappe.app._site = {base.SITE!r}\n"
+        "application = frappe.app.application_with_statics()\n"
+    )
+    redis = base.start(
+        ["/runtime/redis-server", "--bind", "127.0.0.1", "--port", "6379",
+         "--save", "", "--appendonly", "no", "--dir", "/work"],
+        {**env, "LD_LIBRARY_PATH": "/engine/lib/x86_64-linux-gnu"},
+    )
+
+    def listening(process, port):
+        _require(process.poll() is None, "Marley native service exited")
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                return True
+        except OSError:
+            return False
+
+    app_paths = ["/work/bench", "/deps", "/apps/frappe", "/apps/erpnext", "/apps/healthcare"]
+    appenv = {**env, "PYTHONPATH": ":".join(app_paths), "SITES_PATH": str(sites),
+              "FRAPPE_SITE": base.SITE, "NO_COLOR": "1"}
+    sys.path[:0] = app_paths
+
+    def enter():
+        _wait(lambda: listening(redis, 6379), "Marley Redis did not start", timeout=15)
+        role_password = secrets.token_urlsafe(28)
+        os.chdir(sites)
+        _install_identity(base.SITE, role_password)
+        app = base.start(
+            ["/usr/bin/python3", "-B", "-m", "gunicorn", "--chdir", str(sites),
+             "--bind", "127.0.0.1:8000", "--workers", "1", "--threads", "4",
+             "--timeout", "70", "--error-logfile", "-", "wsgi_native:application"],
+            appenv,
+        )
+        _wait(lambda: listening(app, 8000), "Marley Desk did not start", timeout=20)
+        browser = _Firefox(base, {**env, "TMPDIR": "/tmp"})
+        browser.login(role_password)
+        browser.open("/app/patient/" + urllib.parse.quote(request["target"], safe=""))
+        _wait(
+            lambda: browser.evaluate(
+                "return !!(window.cur_frm && cur_frm.doctype === 'Patient' "
+                "&& cur_frm.docname === arguments[0] && "
+                "document.querySelector(arguments[1]));",
+                request["target"], MOBILE,
+            ),
+            "Marley native Patient form did not load",
+            timeout=45,
+        )
+        oracle = _Oracle(sql, base.DB, request["target"], request["expected"])
+        return browser, oracle
+
+    browser = oracle = None
+    for line in sys.stdin:
+        command = json.loads(line)
+        operation = command["operation"]
+        if operation == "enter":
+            browser, oracle = enter()
+            value = None
+        else:
+            _require(browser is not None, "Marley browser stage is not active")
+            if operation == "observe":
+                value = browser.command("/screenshot")
+            elif operation == "act":
+                browser.act(command["action"])
+                value = None
+            elif operation == "field":
+                value = browser.hitbox(MOBILE)
+            elif operation == "save":
+                value = browser.hitbox(SAVE)
+            elif operation == "confirm_reference":
+                _wait(lambda: oracle.current() == [command["written"], ACTOR],
+                      "Marley reference did not persist through native Save", timeout=20)
+                receipt = oracle.score()
+                _require(
+                    receipt["score"] == int(not command["negative"])
+                    and receipt["reason"] == (
+                        "different_mobile_committed" if command["negative"] else "contact_corrected"
+                    ),
+                    "Marley reference violated source integrity checks",
+                )
+                value = None
+            elif operation == "score":
+                value = oracle.score()
+            else:
+                raise RuntimeError("Unknown Marley sandbox operation")
+        _send(output, {"value": value})
+
+
+def _worker():
+    # Reserve stdout for the controller protocol. Native output can contain fixture data.
+    output = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8")
+    with open(os.devnull, "w") as sink:
+        os.dup2(sink.fileno(), sys.stdout.fileno())
+    os.umask(0o077)
+    spec = importlib.util.spec_from_file_location("marley_native", "/native_mysql_worker.py")
+    base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(base)
+    try:
+        request = json.loads(sys.stdin.readline())
+        _require(request["operation"] == "restore", "Marley restore must initialize the sandbox")
+        def serve(cfg, env, password, sql, reset, fingerprint, initial):
+            _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, request, output)
+        base.from_marley = serve
+        base.main()
+    except Exception as exc:
+        # Emit only fixed local errors, never raw SQL, native responses, or tracebacks.
+        message = str(exc) if isinstance(exc, (RuntimeError, TimeoutError)) and str(exc).startswith(
+            "Marley "
+        ) else "Marley native process could not complete the operation"
+        _send(output, {"error": message})
+    finally:
+        for process in reversed(base.children):
+            base.stop(process)
+        output.close()
+
+
+if __name__ == "__main__":
+    _worker()

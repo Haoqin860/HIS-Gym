@@ -1,0 +1,93 @@
+import hashlib
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from pilot.runner import EpisodeError, InvalidAction, checked_action, export_rollouts, run_episode, validate_score
+from pilot.model import to_pixels
+
+
+PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 160, 80)
+FINGERPRINT = hashlib.sha256(b"fixture").hexdigest()
+
+
+class ToyAdapter:
+    case_id = "test"
+    roles = ("clerk",)
+
+    def __init__(self, root, work):
+        self.value = False
+
+    def reset(self):
+        self.value = False
+
+    def fingerprint(self):
+        return FINGERPRINT
+
+    def enter(self, role):
+        pass
+
+    def instruction(self, role):
+        return "Choose the matching record"
+
+    def observe(self):
+        return PNG_HEADER
+
+    def act(self, action):
+        self.value = action["x"] == 10
+
+    def reference(self, role, perform, negative):
+        perform({"type": "click", "x": 12 if negative else 10, "y": 20})
+
+    def score(self, answers):
+        return {"score": int(self.value), "reason": "fixture"}
+
+    def close(self):
+        pass
+
+
+class RunnerTests(unittest.TestCase):
+    def test_unsafe_action_shapes(self):
+        for action in [
+            {"type": "click", "x": True, "y": 2},
+            {"type": "click", "x": 160, "y": 2},
+            {"type": "type", "text": "x", "system": "unexpected"},
+            {"type": "shell", "command": "echo"},
+        ]:
+            with self.subTest(action=action), self.assertRaises(InvalidAction):
+                checked_action(action, 160, 80)
+        self.assertEqual(to_pixels({"type": "click", "x": 999, "y": 999}, (160, 80)),
+                         {"type": "click", "x": 159, "y": 79})
+
+    def test_false_boolean_is_not_a_binary_score(self):
+        with self.assertRaises(EpisodeError):
+            validate_score({"score": False, "reason": "malformed"})
+
+    def test_control_triad_retains_trace_and_matching_resets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            rows = []
+            for index, negative in enumerate([False, True, False]):
+                name = f"sample-{index}"
+                result = run_episode(ToyAdapter, base, base / f"work-{index}", base / name,
+                                     reference=True, negative=negative, max_steps=4, time_limit=3,
+                                     expected_initial=FINGERPRINT)
+                rows.append((name, result))
+            self.assertEqual([r["score"] for _, r in rows], [1, 0, 1])
+            self.assertEqual(export_rollouts(base, rows), 3)
+
+    def test_reset_mismatch_stops_before_action(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            result = run_episode(ToyAdapter, base, base / "scratch", base / "evidence",
+                                 reference=True, negative=False, max_steps=4, time_limit=3,
+                                 expected_initial="1" * 64)
+            self.assertEqual(result["error_phase"], "restore")
+            self.assertIsNone(result["score"])
+            self.assertTrue(result["cleanup_complete"])
+            self.assertEqual(result["steps"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
