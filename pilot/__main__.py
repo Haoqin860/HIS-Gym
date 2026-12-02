@@ -44,9 +44,10 @@ def main():
     evidence = output / run_id
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
-    emit(phase="preflight")
+    emit(phase="preflight", step=0, of=2, unit="checks")
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
+    emit(step=1)
     names = config["adapters"]
     if not names or not all(re.fullmatch(r"[a-z][a-z0-9_]+", n) for n in names) or len(set(names)) != len(names):
         raise SystemExit("Invalid adapter inventory")
@@ -95,6 +96,7 @@ def main():
         random.seed(config["seed"])
         policy = QwenPolicy(PROJECT, config["model"], config["seed"])
 
+    emit(step=2)
     summary = {"release": config["release"], "mode": config["mode"], "cases": {}, "planned": len(names) * len(controls)}
     accepted = []
     attempts = {name: [] for name in names}
@@ -166,13 +168,14 @@ def main():
         }
         if ready:
             accepted.extend(cases)
-    emit(phase="export")
+    emit(phase="export", step=0, of=2, unit="files")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
+    emit(step=1)
     summary["scored"] = scored
     write_json(evidence / "summary.json", summary)
-    emit(m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
-            "exported_rollouts": summary["exported"]})
+    emit(step=2, m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
+                    "exported_rollouts": summary["exported"]})
     print("PILOT_SUMMARY " + json.dumps(summary, ensure_ascii=False), flush=True)
     return 0 if summary["all_cases_ready"] else 1
 
