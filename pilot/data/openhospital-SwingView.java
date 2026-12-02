@@ -147,7 +147,12 @@ public class SwingView {
         Rectangle visible = ((JComponent) component).getVisibleRect();
         if (visible.isEmpty()) return;
         Point screen = new Point(visible.x, visible.y);
-        SwingUtilities.convertPointToScreen(screen, component);
+        if (group.equals("PatientInsert")) {
+            // The X11 peer can report a stale screen origin for this modal dialog.
+            screen = SwingUtilities.convertPoint(component, screen, SwingUtilities.getWindowAncestor(component));
+        } else {
+            SwingUtilities.convertPointToScreen(screen, component);
+        }
         emit(frame, group, kind, text, screen, visible);
     }
 

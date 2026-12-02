@@ -152,11 +152,18 @@ class XInput:
         self.library = ctypes.CDLL("libX11.so.6")
         self.xtest = ctypes.CDLL("libXtst.so.6")
         P, I, U, L, S = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_ulong, ctypes.c_char_p
+        window_array = ctypes.POINTER(L)
         for library, name, result, arguments in (
             (self.library, "XSetAuthorization", None, (S, I, S, I)),
             (self.library, "XOpenDisplay", P, (S,)),
             (self.library, "XCloseDisplay", I, (P,)),
             (self.library, "XDefaultRootWindow", L, (P,)),
+            (self.library, "XQueryTree", I,
+             (P, L, ctypes.POINTER(L), ctypes.POINTER(L), ctypes.POINTER(window_array), ctypes.POINTER(U))),
+            (self.library, "XFetchName", I, (P, L, ctypes.POINTER(S))),
+            (self.library, "XTranslateCoordinates", I,
+             (P, L, L, I, I, ctypes.POINTER(I), ctypes.POINTER(I), ctypes.POINTER(L))),
+            (self.library, "XFree", I, (P,)),
             (self.library, "XStringToKeysym", L, (S,)),
             (self.library, "XKeysymToKeycode", ctypes.c_ubyte, (P, L)),
             (self.library, "XkbKeycodeToKeysym", L, (P, ctypes.c_ubyte, I, I)),
@@ -190,6 +197,34 @@ class XInput:
     def move(self, x, y):
         self.xtest.XTestFakeMotionEvent(self.display, 0, x, y, 0)
         self.sync()
+
+    def window_origin(self, title):
+        root = self.library.XDefaultRootWindow(self.display)
+        found_root, parent = ctypes.c_ulong(), ctypes.c_ulong()
+        children = ctypes.POINTER(ctypes.c_ulong)()
+        count = ctypes.c_uint()
+        if not self.library.XQueryTree(self.display, root, found_root, parent, ctypes.byref(children), count):
+            raise EpisodeError("OpenHospital could not inspect its private X11 windows")
+        matches = []
+        try:
+            for index in range(count.value):
+                child = children[index]
+                name = ctypes.c_char_p()
+                if self.library.XFetchName(self.display, child, name) and name:
+                    try:
+                        if name.value == title.encode():
+                            matches.append(child)
+                    finally:
+                        self.library.XFree(name)
+        finally:
+            if children:
+                self.library.XFree(children)
+        if len(matches) != 1:
+            raise EpisodeError("OpenHospital edit dialog lacks a unique X11 window position")
+        x, y, child = ctypes.c_int(), ctypes.c_int(), ctypes.c_ulong()
+        if not self.library.XTranslateCoordinates(self.display, matches[0], root, 0, 0, x, y, child):
+            raise EpisodeError("OpenHospital could not locate the edit dialog on the private display")
+        return x.value, y.value
 
     def click(self, button, *, focus=False):
         if focus:
@@ -314,7 +349,7 @@ class Adapter:
             return "Java startup marker unavailable"
         return "private service startup failed"
 
-    def _wait(self, probe, description, *, seconds=30, on_timeout=None):
+    def _wait(self, probe, description, *, seconds=30, on_timeout=None, required=True):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             for name, process in self.services:
@@ -324,6 +359,8 @@ class Adapter:
             if value:
                 return value
             time.sleep(0.12)
+        if not required:
+            return None
         detail = f" ({on_timeout()})" if on_timeout else ""
         raise EpisodeError(f"OpenHospital did not reach {description}{detail}")
 
@@ -478,6 +515,7 @@ class Adapter:
         self.close()
         self.baseline = None
         self.negative_control = False
+        self.reference_dialog_closed = None
         self.patient_code, self.phone = self._card()
         if not re.fullmatch(r"[0-9]{7,15}", self.phone):
             raise EpisodeError("OpenHospital contact fixture has an invalid telephone")
@@ -753,11 +791,20 @@ class Adapter:
                               and c.x >= label.x + label.width - 4
                               and abs((c.y + c.height / 2) - (label.y + label.height / 2)) <= 9,
                               "the native telephone field")
-        perform(telephone.click())
+
+        def editor_click(control):
+            offset_x, offset_y = self.xinput.window_origin("Edit Patient")
+            action = control.click()
+            action["x"] += offset_x
+            action["y"] += offset_y
+            return action
+
+        perform(editor_click(telephone))
         perform({"type": "press", "key": "Ctrl+a"})
         phone = self.wrong_phone if negative else self.phone
         perform({"type": "type", "text": phone})
-        perform(self._button("OK", editor).click())
+        self.negative_control = negative
+        perform(editor_click(self._button("OK", editor)))
 
         def saved_view():
             controls = self._view()
@@ -765,8 +812,9 @@ class Adapter:
                 c.window == editor and c.kind == "window" for c in controls
             )
 
-        self._wait(saved_view, "the native save dialog closing", seconds=10)
-        self.negative_control = negative
+        self.reference_dialog_closed = bool(
+            self._wait(saved_view, "the native save dialog closing", seconds=10, required=False)
+        )
 
     def score(self, answers):
         if self.baseline is None:
@@ -813,6 +861,7 @@ class Adapter:
                 "readback": "independent MariaDB read-only snapshot",
                 "staff_role_verified": role_verified, "target_is_unique": target is not None,
                 "patient_audit_actor_matches": editor_matches,
+                "reference_save_dialog_closed": self.reference_dialog_closed,
                 "telephone_matches": phone_matches, "telephone_changed": "PAT_TELE" in differences,
                 "other_patient_rows_unchanged": other_rows_unchanged,
                 "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
