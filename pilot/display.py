@@ -14,6 +14,8 @@ PACKAGES = (
      "90ac3bbd61e8f7b60c81abf6831a82eadcc2f6e30841c0a12b3eb71517d2739f"),
     ("pool/main/libx/libxfont/libxfont2_2.0.6-1build1_amd64.deb",
      "1d5653c395f17f48473fce56cdab30eed16aac017359e6d2c34bc402d85197a0"),
+    ("pool/main/libf/libfontenc/libfontenc1_1.1.8-1build1_amd64.deb",
+     "0c5d57211cac9659e7f4c856f5e1922c4a522fe8bcf5776e9707b2811f965702"),
 )
 WRAPPER = """#!/bin/sh
 set -eu

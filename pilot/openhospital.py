@@ -153,7 +153,8 @@ class XInput:
     def key(self, key):
         aliases = {"ctrl": "Control_L", "control": "Control_L", "alt": "Alt_L", "shift": "Shift_L",
                    "enter": "Return", "esc": "Escape", "space": "space", "backspace": "BackSpace",
-                   "pageup": "Prior", "pagedown": "Next"}
+                   "pageup": "Prior", "pagedown": "Next", "tab": "Tab", "delete": "Delete",
+                   "arrowup": "Up", "arrowdown": "Down", "arrowleft": "Left", "arrowright": "Right"}
         parts = [aliases.get(part.lower(), part) for part in key.split("+")]
         keycodes = [self._keycode(self.library.XStringToKeysym(part.encode())) for part in parts]
         self._send_key(keycodes[-1], keycodes[:-1])
@@ -220,11 +221,14 @@ class Adapter:
             time.sleep(0.12)
         raise EpisodeError(f"OpenHospital did not reach {description}")
 
-    def _sql(self, query, *, schema=True):
+    def _sql(self, query, *, schema=True, readonly=False):
+        credentials = f"--defaults-file={self.observer_config}" if readonly else "--no-defaults"
         args = [
-            self.database / "bin/mariadb", "--no-defaults", "--protocol=socket",
-            f"--socket={self.db_socket}", "-uroot", "--default-character-set=utf8mb4", "-NBr",
+            self.database / "bin/mariadb", credentials, "--protocol=socket",
+            f"--socket={self.db_socket}", "--default-character-set=utf8mb4", "-NBr",
         ]
+        if not readonly:
+            args.append("-uroot")
         if schema:
             args.append(SCHEMA)
         return self._command(args, data=query.encode() if isinstance(query, str) else query)
@@ -254,17 +258,29 @@ class Adapter:
         self._wait(connected, "the owned database")
         self._sql(f"CREATE DATABASE {SCHEMA} CHARACTER SET utf8mb4", schema=False)
         self._sql(fixture)
+        observer_password = secrets.token_hex(24)
+        self._sql(
+            f"CREATE USER 'pilot_observer'@'localhost' IDENTIFIED BY '{observer_password}'; "
+            f"GRANT SELECT ON {SCHEMA}.* TO 'pilot_observer'@'localhost';",
+            schema=False,
+        )
+        self.observer_config = self.session / "observer.cnf"
+        with self.observer_config.open("x") as config:
+            os.fchmod(config.fileno(), 0o600)
+            config.write(f"[client]\nuser=pilot_observer\npassword={observer_password}\n")
         self.fields = {}
         for line in self._sql(
             "SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS "
-            "WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION"
+            "WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION", readonly=True,
         ).decode().splitlines():
             table, column = line.split("\t")
             self.fields.setdefault(table, []).append(column)
         if len(self.fields) != 64 or "PAT_TELE" not in self.fields.get("oh_patient", []):
             raise EpisodeError("OpenHospital fixture schema differs from the approved case")
         self.initial = self._snapshot()
-        self._target(self.initial)
+        target = self._target(self.initial)
+        if target[self.fields["oh_patient"].index("PAT_TELE")] == self.phone.encode().hex().upper():
+            raise EpisodeError("OpenHospital telephone correction is already present in the fixture")
         self.db_password = secrets.token_hex(24)
         self._sql(
             f"CREATE USER 'pilot_gui'@'localhost' IDENTIFIED BY '{self.db_password}'; "
@@ -289,7 +305,7 @@ class Adapter:
             query.extend((f"SELECT '{table}'", f"SELECT JSON_ARRAY({columns}) FROM {identifier(table)}"))
         query.append("COMMIT")
         snapshot = {}
-        for line in self._sql(";\n".join(query) + ";").decode().splitlines():
+        for line in self._sql(";\n".join(query) + ";", readonly=True).decode().splitlines():
             if line in self.fields:
                 table = line
                 snapshot[table] = []
@@ -341,7 +357,8 @@ class Adapter:
         self.directory_fd = os.open(self.session, os.O_RDONLY | os.O_DIRECTORY)
         self.db_socket = f"/proc/self/fd/{self.directory_fd}/maria.sock"
         self.env = {
-            **os.environ, "HOME": str(self.session), "TMPDIR": str(self.session),
+            "PATH": os.environ.get("PATH", os.defpath),
+            "HOME": str(self.session), "TMPDIR": str(self.session),
             "TZ": "Asia/Shanghai", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
             "LD_LIBRARY_PATH": ":".join(filter(None, (
                 str(self.database / "lib"), os.environ.get("LD_LIBRARY_PATH"),
@@ -424,7 +441,7 @@ class Adapter:
              "--add-opens=java.base/java.io=ALL-UNNAMED",
              f"-Duser.home={self.session}", f"-Djava.io.tmpdir={self.session}",
              f"-Djava.library.path={oh / 'lib/native/Linux'}", f"-javaagent:{jar}={self.session}",
-             "-cp", classpath, "org.isf.Application"], "swing",
+             "-cp", classpath, "org.isf.Application", "--spring.main.web-application-type=none"], "swing",
         )
 
     def _view(self):
@@ -458,12 +475,14 @@ class Adapter:
     def _verified_role(self):
         return self._sql(
             f"SELECT COUNT(*) FROM oh_user WHERE US_ID_A='{ACTOR}' "
-            f"AND US_UG_ID_A='{GROUP}' AND US_LAST_LOGIN IS NOT NULL AND US_ACTIVE=1 AND US_DELETED=0"
+            f"AND US_UG_ID_A='{GROUP}' AND US_LAST_LOGIN IS NOT NULL AND US_ACTIVE=1 AND US_DELETED=0",
+            readonly=True,
         ).strip() == b"1" and set(self._sql(
-            f"SELECT GM_MNI_ID_A FROM oh_groupmenu WHERE GM_UG_ID_A='{GROUP}' AND GM_ACTIVE=1"
+            f"SELECT GM_MNI_ID_A FROM oh_groupmenu WHERE GM_UG_ID_A='{GROUP}' AND GM_ACTIVE=1",
+            readonly=True,
         ).decode().splitlines()) == set(MENUS) and set(self._sql(
             "SELECT P_NAME FROM oh_permissions JOIN oh_grouppermission ON P_ID_A=GP_P_ID_A "
-            f"WHERE GP_UG_ID_A='{GROUP}' AND GP_ACTIVE='1'"
+            f"WHERE GP_UG_ID_A='{GROUP}' AND GP_ACTIVE='1'", readonly=True,
         ).decode().splitlines()) == set(PERMISSIONS)
 
     def enter(self, role):
@@ -565,6 +584,9 @@ class Adapter:
         fields = self.fields["oh_patient"]
         phone_index = fields.index("PAT_TELE")
         phone_matches = target is not None and target[phone_index] == self.phone.encode().hex().upper()
+        editor_matches = target is not None and (
+            target[fields.index("PAT_LAST_MODIFIED_BY")] == ACTOR.encode().hex().upper()
+        )
         differences = [name for name, before, value in zip(fields, previous, target or ()) if before != value]
         collateral_fields = sorted(set(differences) - PATIENT_AUDIT - {"PAT_TELE"})
         collateral_tables = sorted(table for table in self.baseline
@@ -575,13 +597,14 @@ class Adapter:
         ]
         role_verified = self._verified_role()
         passed = bool(phone_matches and "PAT_TELE" in differences and not collateral_fields
-                      and not collateral_tables and other_rows_unchanged and role_verified)
+                      and not collateral_tables and other_rows_unchanged and role_verified and editor_matches)
         return {
             "score": int(passed),
             "reason": "telephone saved with protected state intact" if passed else "native readback differs",
             "integrity": {
                 "fixture_sha256": FIXTURE_SHA, "readback": "independent MariaDB read-only snapshot",
                 "staff_role_verified": role_verified, "target_is_unique": target is not None,
+                "patient_audit_actor_matches": editor_matches,
                 "telephone_matches": phone_matches, "other_patient_rows_unchanged": other_rows_unchanged,
                 "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
                 "native_tables_checked": len(self.fields),

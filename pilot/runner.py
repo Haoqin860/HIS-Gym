@@ -187,6 +187,8 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
         frames = traceback.extract_tb(exc.__traceback__)
         report.update(error_type=type(exc).__name__, error_phase=phase,
                       location=f"{Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else None)
+        if isinstance(exc, EpisodeError) or type(exc).__name__ == "GNUHealthError":
+            report["diagnostic"] = str(exc)[:240]
     finally:
         if adapter is not None:
             try:

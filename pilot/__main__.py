@@ -25,6 +25,10 @@ def timeout(_signal, _frame):
     raise TimeoutError("episode deadline exceeded")
 
 
+def stop(_signal, _frame):
+    raise KeyboardInterrupt
+
+
 def main():
     config = json.loads(Path(__file__).with_name("config.json").read_text())
     run_id = os.environ.get("ORX_RUN_ID", "")
@@ -85,6 +89,7 @@ def main():
     rows = []
     accepted = []
     signal.signal(signal.SIGALRM, timeout)
+    signal.signal(signal.SIGTERM, stop)
     emit(phase="rollout", step=0, of=summary["planned"], unit="episodes")
     with ExitStack() as resources:
         tmp_root = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp")))
@@ -112,7 +117,7 @@ def main():
                     first = report["initial_sha256"]
                 attempts.append((directory, report))
                 rows.append((directory, report))
-                safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase", "error_type") if k in report}
+                safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase", "error_type", "location", "diagnostic") if k in report}
                 print("episode " + json.dumps({"adapter": name, "trial": index, **safe}, ensure_ascii=False), flush=True)
                 emit(step=len(rows), m={"scored": sum(row["status"] == "scored" for _, row in rows)})
             scores = [a["score"] for _, a in attempts]
