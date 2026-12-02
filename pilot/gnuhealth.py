@@ -721,8 +721,8 @@ class Adapter:
         perform({"type": "type", "text": f"ID: {TARGET}"})
         perform({"type": "press", "key": "Enter"})
         if role == "front":
-            label = "Miss Out" if negative else "Check In"
-            perform(self.gui.click_on("#tabs tbody button", label))
+            button = "miss_out" if negative else "check_in"
+            perform(self.gui.click_on(f"#tabs tbody button[name='{button}']"))
         state = "No show" if negative else "Checked in"
         self.gui.click_on("#tabs tbody td", state)
         if role == "doctor":
