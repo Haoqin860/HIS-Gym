@@ -714,7 +714,7 @@ class Adapter:
     def reference(self, role, perform, negative):
         perform(self.gui.click_on("#global-search-entry"))
         perform({"type": "type", "text": "Appointments"})
-        perform(self.gui.click_on(".global-search-text", "Appointments"))
+        perform(self.gui.click_on(".global-search-text", "Health / Appointments"))
         perform(self.gui.click_on("#tabs .tab-domain a", "All"))
         perform(self.gui.click_on("#tabs .filter-box input[placeholder='Search']"))
         perform({"type": "press", "key": "Control+a"})
