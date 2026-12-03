@@ -173,7 +173,8 @@ def main():
         for index, negative in enumerate(controls, 1):
             pending = {}
             for name, factory in adapters.items():
-                directory = f"{name}-{index:02d}"
+                # Colon is a temporary-directory list separator in MariaDB.
+                directory = f"{name.replace(':', '--')}-{index:02d}"
                 if reference and index > 1 and attempts[name][-1][1]["status"] != "scored":
                     receipt = {
                         "case_id": factory.case_id, "mode": "reference", "negative_control": negative,
