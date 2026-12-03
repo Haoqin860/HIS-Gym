@@ -17,6 +17,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from .runner import EpisodeError, InvalidAction
 
@@ -34,6 +35,11 @@ RUNTIME_PARTS = ("oh", JRE, "doc")
 RUNTIME_SHA = "9d9242b3017796d34ed0bc938dcf667de793d22069590aabdbcb44ee84326836"
 RUNTIME_MARKER = ".openhospital-runtime-sha256"
 RUNTIME_ENV = "HIS_GYM_OPENHOSPITAL_RUNTIME"
+# Noto Sans CJK SC Regular 2.004, SIL OFL 1.1.
+# https://github.com/notofonts/noto-cjk/blob/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf
+CJK_FONT_PATH = Path("native_parallel/openhospital/fonts/NotoSansCJKsc-Regular.otf")
+CJK_FONT_SHA = "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+CJK_FONT_BYTES = 16_437_364
 SCHEMA = "h30_openhospital_p01"
 ACTOR = "pilot_contact"
 GROUP = "pilot_contact"
@@ -106,6 +112,37 @@ def _staged_runtime(path):
             or not os.access(package / JRE / "bin/java", os.X_OK)):
         raise EpisodeError("OpenHospital GUI package is missing its verified preflight receipt")
     return package
+
+
+def _prepare_fontconfig(root: Path, session: Path) -> Path:
+    """Stage the verified CJK font and a private Fontconfig cache."""
+    try:
+        with (root / CJK_FONT_PATH).open("rb") as source:
+            font = source.read(CJK_FONT_BYTES + 1)
+    except OSError:
+        raise EpisodeError(f"OpenHospital CJK font is unavailable at {CJK_FONT_PATH}") from None
+    if digest(font) != CJK_FONT_SHA:
+        raise EpisodeError("OpenHospital CJK font failed its SHA-256 pin")
+
+    fonts = session / "fonts"
+    fonts.mkdir(mode=0o700)
+    (fonts / CJK_FONT_PATH.name).write_bytes(font)
+    cache = session / "fontconfig-cache"
+    cache.mkdir(mode=0o700)
+    config = session / "fonts.conf"
+    config.write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        '<fontconfig>\n'
+        '  <dir>/usr/share/fonts</dir>\n'
+        '  <dir>/usr/local/share/fonts</dir>\n'
+        f'  <dir>{escape(str(fonts))}</dir>\n'
+        '  <include ignore_missing="yes">/etc/fonts/conf.d</include>\n'
+        f'  <cachedir>{escape(str(cache))}</cachedir>\n'
+        '</fontconfig>\n',
+        encoding="utf-8",
+    )
+    return config
 
 
 def sql_strings(values):
@@ -553,8 +590,10 @@ class Adapter:
         self.db_socket = self.session / "maria.sock"
         if len(os.fsencode(self.db_socket)) > 103:
             raise EpisodeError("OpenHospital requires a short private episode scratch path")
+        fontconfig = _prepare_fontconfig(self.root, self.session)
         self.env = {
             "PATH": os.environ.get("PATH", os.defpath),
+            "FONTCONFIG_FILE": str(fontconfig),
             "HOME": str(self.session), "TMPDIR": str(self.session),
             "TZ": "Asia/Shanghai", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
             "LD_LIBRARY_PATH": ":".join(filter(None, (
@@ -904,6 +943,7 @@ class Adapter:
                 "derived_projection_sha256": digest(projection_bytes(self.initial)),
                 "validated_fixture_derivation": self.derivation,
                 "readback": "independent MariaDB read-only snapshot",
+                "staged_cjk_font_sha256": CJK_FONT_SHA,
                 "staff_role_verified": role_verified,
                 "reference_save_dialog_closed": self.reference_dialog_closed,
                 "telephone_matches": phone_matches,

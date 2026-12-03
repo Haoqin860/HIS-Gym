@@ -1,12 +1,14 @@
 # HIS Gym pilot
 
-The pilot runs three named sandbox cases against the pinned 2026-12-01 release. The tracked entry point is `bash run.sh`. Local contract tests run with `python3 -B -m unittest discover -s tests -v`.
+The pilot runs the sandbox cases selected by `pilot/config.json` against the pinned 2026-12-01 release. The tracked entry point is `bash run.sh`. Local contract tests run with `python3 -B -m unittest discover -s tests -v`.
 
 | Case | Native GUI operation |
 | --- | --- |
 | Marley P01 | Correct a contact number in the patient chart |
 | OpenHospital P01 | Correct a contact number in the desktop patient chart |
+| OpenHospital P01 · patient identity | Resolve a same-name patient before correcting the telephone |
 | GNU Health COM | Check in at the front desk and independently verify arrival as a doctor |
+| GNU Health COM · no-show | Record the no-show on the original appointment and read back the state |
 
 The reference run restores each case three times and expects `[1, 0, 1]` for correct, controlled incorrect, and a fresh correct replay. A case must record native GUI actions, a matching initial fingerprint, an independent score, and successful cleanup in every control. An unscorable setup prevents the dependent controls from being counted. The GNU Health chain uses separate browser sessions and native application state for the handoff.
 
@@ -32,3 +34,7 @@ The GUI index header is `source_instance,gui_case,run_id,state`. The source
 instance represents the task's business goal, including when a derived GUI
 fixture uses input from a different card. GUI receipts are read from the run
 evidence directory; task cards and raw traces stay in the private project store.
+
+The OpenHospital adapter verifies and mounts a private copy of the CJK font.
+Stage the pinned Noto Sans CJK SC 2.004 asset and SIL OFL notice under
+`native_parallel/openhospital/fonts` in the server project.
