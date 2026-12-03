@@ -633,14 +633,13 @@ class Adapter:
         self._prepare_appointment_state()
         self._sql("DELETE FROM ir_session; UPDATE res_user "
                   "SET password_hash=NULL, password_reset=NULL, password_reset_expire=NULL")
-        for role in self.roles:
-            login = ACCOUNTS[role]
+        for role, login in ACCOUNTS.items():
             uid = self._sql(f"SELECT id FROM res_user WHERE login='{login}' AND active")
             if not uid.isdecimal():
                 raise GNUHealthError("GNU Health original role unavailable")
             self.users[role] = int(uid)
             self.secrets[role] = secrets.token_urlsafe(30)
-        if len(set(self.users.values())) != len(self.roles):
+        if len(set(self.users.values())) != len(ACCOUNTS):
             raise GNUHealthError("GNU Health source roles must be distinct")
 
     def _prepare_appointment_state(self):
