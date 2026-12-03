@@ -1,14 +1,21 @@
 {
-  "mode": "reference",
+  "mode": "model",
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "adapters": [
     "openhospital",
-    "openhospital:patient-identity",
-    "gnuhealth",
-    "gnuhealth:no-show",
     "marley"
   ],
-  "max_steps": 100,
-  "episode_seconds": 420
+  "max_steps": 32,
+  "episode_seconds": 600,
+  "attempts": 1,
+  "seed": 20261202,
+  "calibration_runs": {
+    "openhospital": "56a46ef4-69d9-43bd-8189-c8a815665922",
+    "marley": "56a46ef4-69d9-43bd-8189-c8a815665922"
+  },
+  "model": {
+    "minimum_free_mib": 61440,
+    "max_new_tokens": 256
+  }
 }

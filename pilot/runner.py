@@ -16,6 +16,10 @@ class InvalidAction(Exception):
     """The policy produced an action outside its declared GUI surface."""
 
 
+class StepBudgetExceeded(InvalidAction):
+    """The policy did not finish within the allowed number of steps."""
+
+
 def write_json(path, value):
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
@@ -159,7 +163,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
 
                 def perform(action, observation=None):
                     if report["steps"] >= max_steps:
-                        raise InvalidAction("action budget exhausted")
+                        raise StepBudgetExceeded("action budget exhausted")
                     png, width, height = observation if observation is not None else observe()
                     checked_action(action, width, height)
                     record(png, action)
@@ -189,7 +193,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                             break
                         perform(command, observation)
                     else:
-                        raise InvalidAction("action budget exhausted")
+                        raise StepBudgetExceeded("action budget exhausted")
                 if time.monotonic() - started > time_limit:
                     raise TimeoutError("episode deadline exceeded")
                 (evidence / f"terminal-{i:02d}.png").write_bytes(observe()[0])
@@ -200,11 +204,12 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
         report["score"] = result["score"]
         if result["score"] is not None:
             report["status"] = "scored"
-    except InvalidAction:
-        report["status"] = "unscorable" if reference else "model_invalid_action"
+    except InvalidAction as exc:
         if not reference:
+            report["status"] = ("model_step_budget" if isinstance(exc, StepBudgetExceeded)
+                                else "model_invalid_action")
             report["score"] = 0
-        report["error_phase"] = phase
+        report.update(error_phase=phase, error_type=type(exc).__name__)
     except Exception as exc:
         frames = traceback.extract_tb(exc.__traceback__)
         report.update(error_type=type(exc).__name__, error_phase=phase,
