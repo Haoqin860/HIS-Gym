@@ -33,6 +33,7 @@ LOCAL_BROWSER = Path("/var/tmp/his-gym-firefox-runtime")
 BROWSER_MANIFEST_SHA = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
 ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
 ACTOR_ROLE = "HISGym identity"
+DESK_SETUP_APPS = ("frappe", "erpnext")
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
 ORIGIN = "http://127.0.0.1:8000"
 MOBILE = '[data-fieldname="mobile"] input'
@@ -565,8 +566,9 @@ class _Firefox:
 
 
 def _install_identity(site, password):
-    """Use the legacy identity station's native Patient read/write grant."""
+    """Prepare the restored Desk and install the station's native Patient grant."""
     import frappe
+    from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.permissions import add_permission, update_permission_property
     from frappe.utils.password import update_password
 
@@ -574,6 +576,24 @@ def _install_identity(site, password):
     frappe.connect()
     try:
         frappe.set_user("Administrator")
+        fields = ["name", "app_name", "is_setup_complete"]
+        installed = frappe.get_all("Installed Application", fields=fields, order_by="name")
+        _require(
+            sorted(app["app_name"] for app in installed if app["app_name"] in DESK_SETUP_APPS)
+            == sorted(DESK_SETUP_APPS),
+            "Marley Desk setup application identity mismatch",
+        )
+        expected = [
+            {**app, "is_setup_complete": 1} if app["app_name"] in DESK_SETUP_APPS else app
+            for app in installed
+        ]
+        for app_name in DESK_SETUP_APPS:
+            enable_setup_wizard_complete(app_name)
+        _require(
+            frappe.get_all("Installed Application", fields=fields, order_by="name") == expected
+            and frappe.is_setup_complete(),
+            "Marley Desk setup switch verification failed",
+        )
         frappe.get_doc(doctype="Role", role_name=ACTOR_ROLE, desk_access=1).insert()
         add_permission("Patient", ACTOR_ROLE)
         update_permission_property("Patient", ACTOR_ROLE, 0, "write", 1)
@@ -824,6 +844,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
                 value = None
             elif operation == "score":
                 value = oracle.score()
+                value["provenance"] = {"desk_setup_complete_apps": list(DESK_SETUP_APPS)}
             else:
                 raise RuntimeError("Unknown Marley sandbox operation")
         _send(output, {"value": value})
