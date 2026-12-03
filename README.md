@@ -13,3 +13,22 @@ The reference run restores each case three times and expects `[1, 0, 1]` for cor
 Run evidence stays under `his-gym-experiments/evidence/<run-id>` in the server project. Each eligible rollout has a reward, trace digest, episode receipt, role instructions and screenshot references. The export uses the `calibration` split. Analysis of model performance and curriculum updates require separate frozen case groups. The source restore material and private evidence can contain credentials or sandbox records and should stay on the server.
 
 A model variant uses the same entry point and changes `pilot/config.json`. Set `mode` to `model`, select calibrated adapters, and supply `calibration_run`, `attempts`, `seed`, and `model` with `minimum_free_mib` and `max_new_tokens`. The runner checks each selected adapter against its verified restore receipt and source digest. The Qwen policy requires the verified `Qwen3.8-27B` snapshot pinned in the downloader manifest and an idle GPU among physical devices 0, 1 and 2. It runs offline with a single visible device. The model receives task text, role-local action history and GUI pixels.
+
+A reference run can select several instances of one adapter using entries such as
+`openhospital:patient-identity` or `gnuhealth:no-show`. Each instance has its own
+case identifier, initial fingerprint, action trace, and score. Named variants
+share the underlying module and runtime, with separate disposable databases and
+sessions. Episode paths use a filesystem-safe spelling for variant names.
+
+A model run can use `calibration_runs`, a mapping from every selected adapter
+entry to its reference run ID. The runner checks the case identifier, adapter
+digest, initial fingerprint, and all three control scores against the archived
+reference. The single `calibration_run` configuration is still accepted.
+
+`tools/audit_task_bank.py` reads a frozen task release and emits coverage counts
+or a CSV with one row per business goal. Use `--gui-index` to supplement the
+historical native verification evidence with matching GUI reference receipts.
+The GUI index header is `source_instance,gui_case,run_id,state`. The source
+instance represents the task's business goal, including when a derived GUI
+fixture uses input from a different card. GUI receipts are read from the run
+evidence directory; task cards and raw traces stay in the private project store.

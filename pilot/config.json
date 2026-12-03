@@ -4,8 +4,10 @@
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "adapters": [
     "openhospital",
-    "openhospital:patient-identity"
+    "openhospital:patient-identity",
+    "gnuhealth",
+    "gnuhealth:no-show"
   ],
   "max_steps": 100,
-  "episode_seconds": 270
+  "episode_seconds": 420
 }
