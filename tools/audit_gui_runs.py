@@ -12,7 +12,7 @@ import sys
 
 FIELDS = (
     "run_id", "mode", "adapter", "case_id", "trial", "negative_control",
-    "status", "score", "independent_score", "protected_state", "steps",
+    "status", "stop_reason", "score", "independent_score", "protected_state", "steps",
     "gui_actions", "clicks", "typed_inputs", "key_presses", "scrolls", "moves",
     "repeated_frames", "restore_seconds", "episode_seconds", "cleanup_complete",
     "exported",
@@ -137,7 +137,7 @@ def audit_run(run):
                 "episode_seconds": episode["seconds"],
                 "protected_state": protected_state(selector.partition(":")[0], receipt),
                 **{key: episode.get(key) for key in (
-                    "mode", "case_id", "negative_control", "status", "score", "steps",
+                    "mode", "case_id", "negative_control", "status", "stop_reason", "score", "steps",
                     "gui_actions", "restore_seconds", "cleanup_complete",
                 )},
                 **metrics,

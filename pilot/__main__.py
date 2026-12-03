@@ -184,7 +184,7 @@ def main():
         if reference and index == 1:
             first[name] = report["initial_sha256"]
         attempts[name].append((directory, report))
-        safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase",
+        safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "stop_reason", "error_phase",
                                       "error_type", "location", "diagnostic") if k in report}
         print("episode " + json.dumps({"adapter": name, "trial": index, **safe}, ensure_ascii=False), flush=True)
         done += 1

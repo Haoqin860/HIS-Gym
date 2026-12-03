@@ -29,6 +29,11 @@ A model run can use `calibration_runs`, a mapping from every selected adapter
 entry to its reference run ID. The runner checks the case identifier, adapter
 digest, initial fingerprint, and all three control scores against the archived
 reference. The single `calibration_run` configuration is still accepted.
+`pilot/data/calibration-registry.json` lists the sealed calibration for all 15
+selectors. Use the run IDs for the selected subset of cases. When the model
+uses its final action during the final role, the verifier reads native state
+before teardown and the receipt retains the budget stop reason. If a later
+required role was never entered, there is no independently scored rollout.
 
 `tools/audit_task_bank.py` reads a frozen task release and emits coverage counts
 or a CSV with one row per business goal. Use `--gui-index` to supplement the

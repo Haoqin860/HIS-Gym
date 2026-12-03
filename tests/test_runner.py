@@ -55,6 +55,31 @@ class ToyAdapter:
 
 
 class RunnerTests(unittest.TestCase):
+    def test_step_budget_still_scores_the_committed_last_action(self):
+        for x in (10, 12):
+            with self.subTest(x=x), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                policy = SimpleNamespace(start_role=lambda role: None,
+                                         choose=lambda *_: {"type": "click", "x": x, "y": 20})
+                report = run_episode(ToyAdapter, root, root / "scratch", root / "trace", reference=False,
+                                     negative=False, max_steps=1, time_limit=3, policy=policy)
+                self.assertEqual(report["status"], "scored")
+                self.assertEqual(report["score"], int(x == 10))
+                self.assertEqual(report["stop_reason"], "model_step_budget")
+                self.assertEqual(export_rollouts(root, [("trace", report)]), 1)
+
+    def test_step_budget_does_not_grade_an_unentered_second_role(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            factory = type("TwoRoles", (ToyAdapter,), {"roles": ("clerk", "reader")})
+            policy = SimpleNamespace(start_role=lambda role: None,
+                                     choose=lambda *_: {"type": "click", "x": 10, "y": 20})
+            report = run_episode(factory, root, root / "scratch", root / "trace", reference=False,
+                                 negative=False, max_steps=1, time_limit=3, policy=policy)
+            self.assertEqual(report["status"], "model_step_budget")
+            self.assertFalse((root / "trace" / "verifier.json").exists())
+            self.assertEqual(export_rollouts(root, [("trace", report)]), 0)
+
     def test_case_selection_shares_module_and_keeps_distinct_identity(self):
         variant = type("Variant", (ToyAdapter,), {"case_id": "test:variant"})
         module = SimpleNamespace(Adapter=ToyAdapter, VARIANTS={"variant": variant})

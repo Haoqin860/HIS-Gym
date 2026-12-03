@@ -2,8 +2,13 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 1,
+      "of": 2,
       "unit": "checks"
+    },
+    {
+      "phase": "rollout",
+      "of": 45,
+      "unit": "episodes"
     },
     {
       "phase": "export",
