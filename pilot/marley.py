@@ -396,9 +396,11 @@ class _Firefox:
             self.process = subprocess.Popen(
                 ["/driver/geckodriver", "--host", "127.0.0.1", "--port", "4444",
                  "--profile-root", "/tmp", "--log", "info"],
+                # The episode mounts procfs read-only. Use Gecko's fallback
+                # for unavailable nested user namespaces with seccomp still on.
                 env={**env, "LD_LIBRARY_PATH": "/opt/firefox", "MOZ_HEADLESS": "1",
                      "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
-                     "XDG_CACHE_HOME": "/tmp/cache"},
+                     "MOZ_ASSUME_USER_NS": "0", "XDG_CACHE_HOME": "/tmp/cache"},
                 cwd=base.W, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             )
         base.children.append(self.process)
@@ -425,8 +427,6 @@ class _Firefox:
         session = self.command("/session", {"capabilities": {"alwaysMatch": {
             "browserName": "firefox", "moz:firefoxOptions": {
                 "binary": "/opt/firefox/firefox", "args": ["-headless"],
-                # This browser runs inside the episode's outer bwrap namespace.
-                "env": {"MOZ_DISABLE_CONTENT_SANDBOX": "1"},
                 "prefs": {"layout.css.devPixelsPerPx": "1.0", "signon.rememberSignons": False},
             },
         }}})
@@ -441,6 +441,7 @@ class _Firefox:
             stream.seek(max(0, size - 8192))
             text = stream.read().lower()
         for markers, label in (
+            ((b"/proc/self/uid_map", b"/proc/self/gid_map"), "nested user namespace mapping"),
             ((b"can't mount proc", b"pid namespace", b"cannot open /proc"), "procfs"),
             ((b"libnss", b"couldn't load xpcom", b"could not load xpcom", b"shared libraries"), "runtime library"),
             ((b"no space left", b"read-only file system", b"profile is missing"), "profile storage"),
