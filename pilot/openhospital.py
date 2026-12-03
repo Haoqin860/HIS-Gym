@@ -278,6 +278,13 @@ class XInput:
 class Adapter:
     case_id = CASE_ID
     roles = (ROLE,)
+    source_case_id = SOURCE_CASE_ID
+    fixture_sha = FIXTURE_SHA
+    source_fingerprint = SOURCE_FINGERPRINT
+    derivation = DERIVATION
+    derived_fingerprint = DERIVED_FINGERPRINT
+    restore_prefix = b""
+    negative_failure_reason = "negative control did not persist the intended off-target telephone value"
 
     def __init__(self, root: Path, work: Path):
         self.root = root.resolve()
@@ -401,7 +408,7 @@ class Adapter:
 
         self._wait(connected, "the owned database")
         self._sql(f"CREATE DATABASE {SCHEMA} CHARACTER SET utf8mb4", schema=False)
-        self._sql(fixture)
+        self._sql(self.restore_prefix + fixture)
         observer_password = secrets.token_hex(24)
         self._sql(
             f"CREATE USER 'pilot_observer'@'localhost' IDENTIFIED BY '{observer_password}'; "
@@ -447,30 +454,37 @@ class Adapter:
         )
 
     def _derive_initial(self, source):
-        if digest(FIXTURE_SHA.encode() + projection_bytes(source)) != SOURCE_FINGERPRINT:
+        if digest(self.fixture_sha.encode() + projection_bytes(source)) != self.source_fingerprint:
             raise EpisodeError("OpenHospital source projection differs from the exact-case receipt")
-        recipe = "\n".join((SOURCE_CASE_ID, FIXTURE_SHA, SOURCE_FINGERPRINT, CASE_ID, DERIVATION))
-        if digest(recipe.encode()) != DERIVED_FINGERPRINT:
+        recipe = "\n".join((self.source_case_id, self.fixture_sha, self.source_fingerprint,
+                            self.case_id, self.derivation))
+        if digest(recipe.encode()) != self.derived_fingerprint:
             raise EpisodeError("OpenHospital GUI fixture derivation does not match its pin")
-        target = self._target(source)
+        patients = self._normalization_patients(source)
         index = self.fields["oh_patient"].index("PAT_NEXT_KIN")
-        if target[index] is not None:
-            raise EpisodeError("OpenHospital source patient next-of-kin must be SQL NULL")
-        expected_row = target[:index] + ("",) + target[index + 1:]
+        replacements = {}
+        for row in patients.values():
+            if row[index] is not None:
+                raise EpisodeError("OpenHospital source patient next-of-kin must be SQL NULL")
+            replacements[row] = row[:index] + ("",) + row[index + 1:]
         expected = dict(source)
         expected["oh_patient"] = sorted(
-            (expected_row if row == target else row for row in source["oh_patient"]), key=repr,
+            (replacements.get(row, row) for row in source["oh_patient"]), key=repr,
         )
+        codes = ",".join(str(code) for code in patients)
         affected = self._sql(
             "UPDATE oh_patient SET PAT_NEXT_KIN='' "
-            f"WHERE PAT_ID={self.patient_code} AND PAT_NEXT_KIN IS NULL; SELECT ROW_COUNT();"
+            f"WHERE PAT_ID IN ({codes}) AND PAT_NEXT_KIN IS NULL; SELECT ROW_COUNT();"
         )
-        if affected.strip() != b"1":
+        if affected.strip() != str(len(patients)).encode():
             raise EpisodeError("OpenHospital GUI fixture normalization affected the wrong row count")
         restored = self._snapshot()
         if restored != expected:
             raise EpisodeError("OpenHospital GUI fixture normalization changed protected initial state")
         return restored
+
+    def _normalization_patients(self, source):
+        return {self.patient_code: self._target(source)}
 
     def _snapshot(self):
         query = ["START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"]
@@ -489,27 +503,32 @@ class Adapter:
             raise EpisodeError("OpenHospital independent table readback was incomplete")
         return {table: sorted(rows, key=repr) for table, rows in snapshot.items()}
 
-    def _target(self, snapshot):
+    def _target(self, snapshot, patient_code=None):
         fields = self.fields["oh_patient"]
-        code = str(self.patient_code).encode().hex().upper()
+        patient_code = self.patient_code if patient_code is None else patient_code
+        code = str(patient_code).encode().hex().upper()
         rows = [row for row in snapshot["oh_patient"] if row[fields.index("PAT_ID")] == code]
         if len(rows) != 1:
             raise EpisodeError("OpenHospital fixture requires one stable target patient")
         return rows[0]
 
-    def _card(self):
+    def _card_given(self):
         sources = self.root / "benchmarks/his-task-library-20261201/sources/h30"
         for path in sources.rglob("30院API操作训练卡-精简版.jsonl"):
             with path.open(encoding="utf-8") as handle:
                 for line in handle:
                     card = json.loads(line)
-                    if "h30/" + card["task_id"] == SOURCE_CASE_ID:
+                    if "h30/" + card["task_id"] == self.source_case_id:
                         state = card["fixture"]["initial_state"]
                         given = card["learner_input"]["public_instruction"]["given"]
-                        if state["SQL_sha256"] != FIXTURE_SHA:
+                        if state["SQL_sha256"] != self.fixture_sha:
                             raise EpisodeError("OpenHospital case material binding differs")
-                        return int(given["patient_code"]), str(given["new_telephone"])
+                        return given
         raise EpisodeError("OpenHospital source card is missing")
+
+    def _card(self):
+        given = self._card_given()
+        return int(given["patient_code"]), str(given["new_telephone"])
 
     def reset(self):
         self.close()
@@ -520,9 +539,10 @@ class Adapter:
         if not re.fullmatch(r"[0-9]{7,15}", self.phone):
             raise EpisodeError("OpenHospital contact fixture has an invalid telephone")
         fixture_path = (self.root / "benchmarks/his-gym-preflight-assets-20261201/source-material/objects"
-                        / FIXTURE_SHA[:2] / FIXTURE_SHA)
+                        / self.fixture_sha[:2] / self.fixture_sha)
         fixture = fixture_path.read_bytes()
-        if digest(fixture) != FIXTURE_SHA or re.search(rb"(?im)^\s*(?:use\s|(?:create|drop)\s+database)", fixture):
+        if (digest(fixture) != self.fixture_sha
+                or re.search(rb"(?im)^\s*(?:use\s|(?:create|drop)\s+database)", fixture)):
             raise EpisodeError("OpenHospital restore fixture failed integrity checks")
         self.xvfb = os.environ.get("HIS_GYM_XVFB") or shutil.which("Xvfb")
         self.ffmpeg = shutil.which("ffmpeg")
@@ -544,8 +564,8 @@ class Adapter:
         self._start_database(fixture)
 
     def fingerprint(self):
-        # This pin binds the exact observed source plus the verified one-field derivation.
-        return DERIVED_FINGERPRINT
+        # This pin binds the exact observed source plus the verified fixture derivation.
+        return self.derived_fingerprint
 
     def _xauthority(self, display, cookie):
         name = b"MIT-MAGIC-COOKIE-1"
@@ -765,14 +785,18 @@ class Adapter:
             raise InvalidAction("unsupported OpenHospital GUI action")
         time.sleep(0.12)
 
+    def _reference_contact(self, negative):
+        return self.patient_code, self.wrong_phone if negative else self.phone
+
     def reference(self, role, perform, negative):
         if role != ROLE:
             raise EpisodeError("OpenHospital reference role is out of scope")
+        patient_code, phone = self._reference_contact(negative)
         perform(self._button("Admission/Patient", "MainMenu").click())
         browser = "AdmittedPatientBrowser"
 
         def target(c):
-            return c.window == browser and c.kind == "code" and c.label == str(self.patient_code)
+            return c.window == browser and c.kind == "code" and c.label == str(patient_code)
 
         if not any(target(c) for c in self._view()):
             border = self._one(lambda c: c.window == browser and c.kind == "border" and c.label == "Search Key",
@@ -781,7 +805,7 @@ class Adapter:
                               and border.x <= c.x < border.x + border.width
                               and border.y <= c.y < border.y + border.height, "the patient search field")
             perform(field.click())
-            perform({"type": "type", "text": str(self.patient_code)})
+            perform({"type": "type", "text": str(patient_code)})
         perform(self._one(target, "the matching patient code").click())
         perform(self._button("Edit", browser).click())
         editor = "PatientInsert"
@@ -801,7 +825,6 @@ class Adapter:
 
         perform(editor_click(telephone))
         perform({"type": "press", "key": "Ctrl+a"})
-        phone = self.wrong_phone if negative else self.phone
         perform({"type": "type", "text": phone})
         self.negative_control = negative
         perform(editor_click(self._button("OK", editor)))
@@ -816,18 +839,14 @@ class Adapter:
             self._wait(saved_view, "the native save dialog closing", seconds=10, required=False)
         )
 
-    def score(self, answers):
-        if self.baseline is None:
-            return {"score": None, "reason": "no verified OpenHospital staff session"}
-        after = self._snapshot()
-        previous = self._target(self.baseline)
+    def _contact_readback(self, after, patient_code, role_verified):
+        previous = self._target(self.baseline, patient_code)
         try:
-            target = self._target(after)
+            target = self._target(after, patient_code)
         except EpisodeError:
             target = None
         fields = self.fields["oh_patient"]
-        phone_index = fields.index("PAT_TELE")
-        phone_matches = target is not None and target[phone_index] == self.phone.encode().hex().upper()
+        saved_phone = target[fields.index("PAT_TELE")] if target is not None else None
         editor_matches = target is not None and (
             target[fields.index("PAT_LAST_MODIFIED_BY")] == ACTOR.encode().hex().upper()
         )
@@ -839,32 +858,56 @@ class Adapter:
         other_rows_unchanged = [row for row in self.baseline["oh_patient"] if row != previous] == [
             row for row in after["oh_patient"] if row != target
         ]
-        role_verified = self._verified_role()
         changed_as_staff = ("PAT_TELE" in differences and not collateral_fields and not collateral_tables
                             and other_rows_unchanged and role_verified and editor_matches)
+        return saved_phone, changed_as_staff, {
+            "target_is_unique": target is not None,
+            "patient_audit_actor_matches": editor_matches,
+            "telephone_changed": "PAT_TELE" in differences,
+            "other_patient_rows_unchanged": other_rows_unchanged,
+            "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
+        }
+
+    def score(self, answers):
+        if self.baseline is None:
+            return {"score": None, "reason": "no verified OpenHospital staff session"}
+        after = self._snapshot()
+        role_verified = self._verified_role()
+        saved_phone, changed_as_staff, readback = self._contact_readback(after, self.patient_code, role_verified)
+        phone_matches = saved_phone == self.phone.encode().hex().upper()
         passed = bool(phone_matches and changed_as_staff)
         score = int(passed)
         reason = "telephone saved with protected state intact" if passed else "native readback differs"
-        if self.negative_control and not (
-            changed_as_staff and target[phone_index] == self.wrong_phone.encode().hex().upper()
-        ):
-            score = None
-            reason = "negative control did not persist the intended off-target telephone value"
+        if self.negative_control:
+            negative_code, negative_phone = self._reference_contact(True)
+            wrong_patient = negative_code != self.patient_code
+            if wrong_patient:
+                saved_phone, changed_as_staff, negative_readback = self._contact_readback(
+                    after, negative_code, role_verified,
+                )
+                readback["negative_patient_code"] = negative_code
+                readback["negative_target_and_other_rows_unchanged"] = negative_readback[
+                    "other_patient_rows_unchanged"
+                ]
+            negative_verified = changed_as_staff and saved_phone == negative_phone.encode().hex().upper()
+            if wrong_patient:
+                readback["negative_wrong_patient_write_verified"] = negative_verified
+            if not negative_verified:
+                score = None
+                reason = self.negative_failure_reason
         return {
             "score": score,
             "reason": reason,
             "integrity": {
-                "source_case_id": SOURCE_CASE_ID, "source_fixture_sha256": FIXTURE_SHA,
-                "source_initial_sha256": SOURCE_FINGERPRINT, "derived_initial_sha256": self.fingerprint(),
+                "source_case_id": self.source_case_id, "source_fixture_sha256": self.fixture_sha,
+                "source_initial_sha256": self.source_fingerprint, "derived_initial_sha256": self.fingerprint(),
                 "derived_projection_sha256": digest(projection_bytes(self.initial)),
-                "validated_fixture_derivation": DERIVATION,
+                "validated_fixture_derivation": self.derivation,
                 "readback": "independent MariaDB read-only snapshot",
-                "staff_role_verified": role_verified, "target_is_unique": target is not None,
-                "patient_audit_actor_matches": editor_matches,
+                "staff_role_verified": role_verified,
                 "reference_save_dialog_closed": self.reference_dialog_closed,
-                "telephone_matches": phone_matches, "telephone_changed": "PAT_TELE" in differences,
-                "other_patient_rows_unchanged": other_rows_unchanged,
-                "collateral_fields": collateral_fields, "collateral_tables": collateral_tables,
+                "telephone_matches": phone_matches,
+                **readback,
                 "native_tables_checked": len(self.fields),
             },
         }
@@ -887,3 +930,64 @@ class Adapter:
         if self.session is not None:
             shutil.rmtree(self.session)
             self.session = None
+
+
+class PatientIdentityAdapter(Adapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P01-p01-same-name-profile-w3-r01-01"
+    case_id = source_case_id + "-gui-contact-identity-v1"
+    fixture_sha = "5c3d5c651f82fc5dbbf0fe37313e3d53fbafb425e1a581456fdfbed868fe5453"
+    source_fingerprint = "4e4a5c891d041247991b7d87171a16d7e9afd629c46229aa77e9b57bfa8b2c6b"
+    display_name = "景和 周"
+    target_code, target_birthdate, target_old_phone = 14, "1980-06-07", "13900008901"
+    decoy_code, decoy_birthdate, decoy_old_phone = 13, "1964-04-16", "13900008001"
+    new_phone = "13900008101"
+    derivation = ("Restore the sealed TIMESTAMP values in UTC. Normalize PAT_NEXT_KIN from SQL NULL "
+                  f"to empty for patients {decoy_code} and {target_code}. "
+                  f"The task saves telephone {new_phone} on patient {target_code}. "
+                  f"The negative control saves the same telephone on patient {decoy_code}.")
+    derived_fingerprint = "02898db74cd6af72203e1890df8902b4abd49bc340f4d31ffb0bf42f8d4f65fd"
+    derived_projection_sha = "6b91e9707438db6982c38cacc9bdaf1b9cc07875fcf2f7ab7830afff54672482"
+    # The sealed UNHEX dump stores TIMESTAMP values in UTC without a SET TIME_ZONE.
+    restore_prefix = b"SET TIME_ZONE='+00:00';\n"
+    negative_failure_reason = "negative control did not persist the intended wrong-patient telephone write"
+
+    def _card(self):
+        self._card_given()  # Verify the sealed source card's binding to the reused same-name cohort.
+        return self.target_code, self.new_phone
+
+    def _normalization_patients(self, source):
+        patients = {}
+        fields = self.fields["oh_patient"]
+        identity_fields = ("PAT_NAME", "PAT_BDATE", "PAT_TELE", "PAT_ACTIVE", "PAT_DELETED")
+        indices = [fields.index(field) for field in identity_fields]
+        for code, birthdate, phone in (
+            (self.decoy_code, self.decoy_birthdate, self.decoy_old_phone),
+            (self.target_code, self.target_birthdate, self.target_old_phone),
+        ):
+            patient = self._target(source, code)
+            expected = (self.display_name, birthdate, phone, "1", "N")
+            if tuple(patient[i] for i in indices) != tuple(value.encode().hex().upper() for value in expected):
+                raise EpisodeError("OpenHospital same-name source patient identity differs")
+            if self.phone == phone:
+                raise EpisodeError("OpenHospital telephone correction is already present in the same-name pair")
+            patients[code] = patient
+        return patients
+
+    def _derive_initial(self, source):
+        restored = super()._derive_initial(source)
+        if digest(projection_bytes(restored)) != self.derived_projection_sha:
+            raise EpisodeError("OpenHospital derived same-name projection differs from its pin")
+        return restored
+
+    def instruction(self, role):
+        if role != ROLE:
+            raise EpisodeError("OpenHospital role is out of scope")
+        return (f"OpenHospital 中有两份姓名为 {self.display_name} 的档案。"
+                f"来办理更正的患者出生于 {self.target_birthdate}。请用当前联系电话 {self.target_old_phone} 确认对应档案，"
+                f"将联系电话更正为 {self.phone} 并保存。保持两位患者的身份、其他资料和同意设置不变。")
+
+    def _reference_contact(self, negative):
+        return (self.decoy_code if negative else self.patient_code), self.phone
+
+
+VARIANTS = {"patient-identity": PatientIdentityAdapter}

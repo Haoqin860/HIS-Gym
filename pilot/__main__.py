@@ -23,6 +23,63 @@ def emit(**fields):
     print("::orx:: " + json.dumps(fields, ensure_ascii=False), flush=True)
 
 
+def load_adapters(selectors):
+    """Resolve reference and model cases from the same pinned module inventory."""
+    if (not isinstance(selectors, list) or not selectors
+            or any(not isinstance(name, str) or not re.fullmatch(
+                r"[a-z][a-z0-9_]*(?::[a-z][a-z0-9_-]*)?", name
+            ) for name in selectors)
+            or len(set(selectors)) != len(selectors)):
+        raise SystemExit("Invalid adapter inventory")
+
+    modules = {}
+    factories = {}
+    for selector in selectors:
+        module_name, _, variant = selector.partition(":")
+        if module_name not in modules:
+            modules[module_name] = importlib.import_module(f"pilot.{module_name}")
+        module = modules[module_name]
+        if variant:
+            try:
+                factory = module.VARIANTS[variant]
+            except (AttributeError, KeyError):
+                raise SystemExit(f"Unknown task variant: {selector}") from None
+        else:
+            factory = module.Adapter
+        factories[selector] = factory
+    if len({factory.case_id for factory in factories.values()}) != len(factories):
+        raise SystemExit("Selected task variants have duplicate case identities")
+    return modules, factories
+
+
+def calibration_initial_states(output, config, adapters, provenance):
+    """Bind each selected case to a completed reference triplet."""
+    run_ids = config.get("calibration_runs")
+    if run_ids is None:
+        run_ids = dict.fromkeys(adapters, config.get("calibration_run"))
+    if not isinstance(run_ids, dict) or run_ids.keys() != adapters.keys():
+        raise SystemExit("Every selected case requires exactly one calibration run")
+    runs = {}
+    initial = {}
+    for name, run_id in run_ids.items():
+        if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
+            raise SystemExit("Invalid calibration identity")
+        if run_id not in runs:
+            result = json.loads((output / run_id / "summary.json").read_text())
+            if result["release"] != config["release"] or result["mode"] != "reference":
+                raise SystemExit("A calibration receipt for this release is required")
+            runs[run_id] = result["cases"]
+        parent = runs[run_id].get(name, {})
+        fingerprint = parent.get("initial_sha256")
+        if (parent.get("ready") is not True or parent.get("scores") != [1, 0, 1]
+                or parent.get("adapter_sha256") != provenance[name]
+                or parent.get("case_id") != adapters[name].case_id
+                or not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
+            raise SystemExit(f"Case differs from verified calibration: {name}")
+        initial[name] = fingerprint
+    return initial
+
+
 def main():
     config = json.loads(Path(__file__).with_name("config.json").read_text())
     run_id = os.environ.get("ORX_RUN_ID", "")
@@ -44,17 +101,16 @@ def main():
     evidence = output / run_id
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
-    emit(phase="preflight")
+    emit(phase="preflight", step=0, of=2, unit="checks")
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
+    emit(step=1)
     names = config["adapters"]
-    if not names or not all(re.fullmatch(r"[a-z][a-z0-9_]+", n) for n in names) or len(set(names)) != len(names):
-        raise SystemExit("Invalid adapter inventory")
-    if "openhospital" in names and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
+    modules, adapters = load_adapters(names)
+    if "openhospital" in modules and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 
         os.environ["HIS_GYM_XVFB"] = str(prepare_xvfb(PROJECT))
-    modules = {name: importlib.import_module(f"pilot.{name}") for name in names}
     if "openhospital" in modules:
         app = modules["openhospital"]
         cache = Path("/var/tmp") / ("his-gym-openhospital-" + app.RUNTIME_SHA[:16])
@@ -62,13 +118,13 @@ def main():
         if cache.resolve() != cache or cache.stat().st_uid != os.geteuid() or cache.stat().st_mode & 0o077:
             raise SystemExit("Invalid OpenHospital host-local runtime directory")
         os.environ[app.RUNTIME_ENV] = str(app.prepare_gui_runtime(PROJECT, cache))
-    adapters = {name: module.Adapter for name, module in modules.items()}
-    provenance = {}
+    module_provenance = {}
     for name, module in modules.items():
         code = Path(module.__file__)
         resources = sorted(code.with_name("data").glob(f"{name}-*"))
         source = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in [code, *resources]}
-        provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
+        module_provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
+    provenance = {name: module_provenance[name.partition(":")[0]] for name in names}
     write_json(evidence / "config.json", {
         **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance
     })
@@ -81,20 +137,11 @@ def main():
     if not reference:
         from .model import QwenPolicy
 
-        baseline_id = config["calibration_run"]
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", baseline_id):
-            raise SystemExit("Invalid calibration identity")
-        result = json.loads((output / baseline_id / "summary.json").read_text())
-        if result["release"] != config["release"] or result["mode"] != "reference":
-            raise SystemExit("A calibration receipt for this release is required")
-        for name, digest in provenance.items():
-            parent = result["cases"].get(name, {})
-            if parent.get("ready") is not True or parent.get("adapter_sha256") != digest:
-                raise SystemExit("Adapter differs from the verified calibration")
-            parents[name] = parent["initial_sha256"]
+        parents = calibration_initial_states(output, config, adapters, provenance)
         random.seed(config["seed"])
         policy = QwenPolicy(PROJECT, config["model"], config["seed"])
 
+    emit(step=2)
     summary = {"release": config["release"], "mode": config["mode"], "cases": {}, "planned": len(names) * len(controls)}
     accepted = []
     attempts = {name: [] for name in names}
@@ -105,7 +152,7 @@ def main():
 
     def collect(name, index, directory, report):
         nonlocal done, scored
-        if index == 1:
+        if reference and index == 1:
             first[name] = report["initial_sha256"]
         attempts[name].append((directory, report))
         safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase",
@@ -166,13 +213,14 @@ def main():
         }
         if ready:
             accepted.extend(cases)
-    emit(phase="export")
+    emit(phase="export", step=0, of=2, unit="files")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
+    emit(step=1)
     summary["scored"] = scored
     write_json(evidence / "summary.json", summary)
-    emit(m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
-            "exported_rollouts": summary["exported"]})
+    emit(step=2, m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
+                    "exported_rollouts": summary["exported"]})
     print("PILOT_SUMMARY " + json.dumps(summary, ensure_ascii=False), flush=True)
     return 0 if summary["all_cases_ready"] else 1
 

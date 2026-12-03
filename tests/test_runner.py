@@ -1,11 +1,15 @@
 from concurrent.futures import ProcessPoolExecutor
 import hashlib
+import json
 import multiprocessing
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from pilot.__main__ import calibration_initial_states, load_adapters
 from pilot.runner import (EpisodeError, InvalidAction, bounded_episode, checked_action,
                           export_rollouts, run_episode, validate_score)
 from pilot.model import to_pixels
@@ -51,6 +55,44 @@ class ToyAdapter:
 
 
 class RunnerTests(unittest.TestCase):
+    def test_case_selection_shares_module_and_keeps_distinct_identity(self):
+        variant = type("Variant", (ToyAdapter,), {"case_id": "test:variant"})
+        module = SimpleNamespace(Adapter=ToyAdapter, VARIANTS={"variant": variant})
+        with patch("pilot.__main__.importlib.import_module", return_value=module) as load:
+            modules, cases = load_adapters(["sample", "sample:variant"])
+            load.assert_called_once_with("pilot.sample")
+            self.assertEqual(modules, {"sample": module})
+            self.assertEqual(cases, {"sample": ToyAdapter, "sample:variant": variant})
+            for request in (["sample:missing"], ["sample:../variant"], ["sample", "sample"]):
+                with self.subTest(request=request), self.assertRaises(SystemExit):
+                    load_adapters(request)
+            module.VARIANTS["duplicate"] = ToyAdapter
+            with self.assertRaisesRegex(SystemExit, "duplicate case identities"):
+                load_adapters(["sample", "sample:duplicate"])
+
+    def test_separately_calibrated_cases_must_match_exact_evidence(self):
+        cases = {"sample": ToyAdapter, "sample:variant": SimpleNamespace(case_id="variant")}
+        digests = {name: "adapter-sha" for name in cases}
+        configuration = {"release": "release", "calibration_runs": {
+            "sample": "run-a", "sample:variant": "run-b"
+        }}
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            for name, run_id in configuration["calibration_runs"].items():
+                (output / run_id).mkdir()
+                path = output / run_id / "summary.json"
+                path.write_text(json.dumps({"release": "release", "mode": "reference", "cases": {
+                    name: {"case_id": cases[name].case_id, "ready": True, "scores": [1, 0, 1],
+                           "adapter_sha256": digests[name], "initial_sha256": FINGERPRINT}
+                }}))
+            self.assertEqual(calibration_initial_states(output, configuration, cases, digests),
+                             dict.fromkeys(cases, FINGERPRINT))
+            bad = json.loads(path.read_text())
+            bad["cases"]["sample:variant"]["scores"] = [1, 1, 1]
+            path.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(SystemExit, "verified calibration"):
+                calibration_initial_states(output, configuration, cases, digests)
+
     def test_unsafe_action_shapes(self):
         for action in [
             {"type": "click", "x": True, "y": 2},
