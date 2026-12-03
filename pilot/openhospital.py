@@ -29,6 +29,8 @@ FIXTURE_SHA = "4bbb5deb0ddc9c498c07404e9a2d0e6aa65a6adc272fb94e9d4719c71785b75c"
 SOURCE_FINGERPRINT = "301aa5be946f1939e9930e9342888636e25ae85d491eac83d421148713f74e67"
 DERIVATION = "target oh_patient.PAT_NEXT_KIN SQL NULL -> empty string"
 DERIVED_FINGERPRINT = "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265"
+# The sealed UNHEX dumps store TIMESTAMP values in UTC without a SET TIME_ZONE.
+SEALED_FIXTURE_UTC_PREFIX = b"SET TIME_ZONE='+00:00';\n"
 RELEASE = "OpenHospital-v1.15.1-linux_x86_64-portable"
 JRE = "zulu17.68.203-ca-fx-jre17.0.20.1-linux_x64"
 RUNTIME_PARTS = ("oh", JRE, "doc")
@@ -316,6 +318,7 @@ class Adapter:
     case_id = CASE_ID
     roles = (ROLE,)
     source_case_id = SOURCE_CASE_ID
+    source_card_sha = None
     fixture_sha = FIXTURE_SHA
     source_fingerprint = SOURCE_FINGERPRINT
     derivation = DERIVATION
@@ -558,6 +561,9 @@ class Adapter:
                     if "h30/" + card["task_id"] == self.source_case_id:
                         state = card["fixture"]["initial_state"]
                         given = card["learner_input"]["public_instruction"]["given"]
+                        if (self.source_card_sha is not None
+                                and digest(line.rstrip("\n").encode()) != self.source_card_sha):
+                            raise EpisodeError("OpenHospital sealed source card failed its SHA-256 pin")
                         if state["SQL_sha256"] != self.fixture_sha:
                             raise EpisodeError("OpenHospital case material binding differs")
                         return given
@@ -934,6 +940,8 @@ class Adapter:
             if not negative_verified:
                 score = None
                 reason = self.negative_failure_reason
+        if self.source_card_sha is not None:
+            readback["source_card_sha256"] = self.source_card_sha
         return {
             "score": score,
             "reason": reason,
@@ -987,8 +995,7 @@ class PatientIdentityAdapter(Adapter):
                   f"The negative control saves the same telephone on patient {decoy_code}.")
     derived_fingerprint = "02898db74cd6af72203e1890df8902b4abd49bc340f4d31ffb0bf42f8d4f65fd"
     derived_projection_sha = "6b91e9707438db6982c38cacc9bdaf1b9cc07875fcf2f7ab7830afff54672482"
-    # The sealed UNHEX dump stores TIMESTAMP values in UTC without a SET TIME_ZONE.
-    restore_prefix = b"SET TIME_ZONE='+00:00';\n"
+    restore_prefix = SEALED_FIXTURE_UTC_PREFIX
     negative_failure_reason = "negative control did not persist the intended wrong-patient telephone write"
 
     def _card(self):
@@ -1030,4 +1037,73 @@ class PatientIdentityAdapter(Adapter):
         return (self.decoy_code if negative else self.patient_code), self.phone
 
 
-VARIANTS = {"patient-identity": PatientIdentityAdapter}
+class _SiteContactAdapter(Adapter):
+    restore_prefix = SEALED_FIXTURE_UTC_PREFIX
+    derivation = ("Restore the sealed TIMESTAMP values in UTC. "
+                  "Normalize the target PAT_NEXT_KIN from SQL NULL to empty.")
+
+    def _derive_initial(self, source):
+        restored = super()._derive_initial(source)
+        if digest(projection_bytes(restored)) != self.derived_projection_sha:
+            raise EpisodeError("OpenHospital derived site projection differs from its pin")
+        return restored
+
+
+class P02ContactAdapter(_SiteContactAdapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P02-r01-04"
+    case_id = source_case_id + "-gui-contact-v1"
+    fixture_sha = "4d89041b5f129c76d06496d1a3c70fcffef1207dcfc2a67e0961e0f5d84fa4a4"
+    source_card_sha = "8f7fe9b5b78c016eb0edafacf80fff05ccd459f42912c37bb83e2a8dae5b80cc"
+    source_fingerprint = "62be492b25b67bd2f74ffe77603e53ca4521a005d80d0a1b96dbafb6b4d7b3d1"
+    derived_fingerprint = "5e512450fdfd0bfde7ea2a89318d386e65c81349b0ffeaf497536786e57a2a64"
+    derived_projection_sha = "7e2654f445e8477b90dcf3c18c4ca759d2179de757845af9f9af26384027e323"
+
+
+class P03ContactAdapter(_SiteContactAdapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P03-r01-04"
+    case_id = source_case_id + "-gui-contact-v1"
+    fixture_sha = "468833680a75258ea7a9103e2dc44d1ea388a7164538c7000c01f3e909743fac"
+    source_card_sha = "81b9272cf76017711db01cdc16270dbdc4f49bd473fddf9278ad2b5e4a7bc8fa"
+    source_fingerprint = "742c2f96fa2c7e93998ce475838e576b38fe414079f0e8fd93473ade6aada0d1"
+    derived_fingerprint = "0f8b3a24e7ac7290b449586ae0a4f81f3f1b1273167b3e9f9f5100dd3ca46361"
+    derived_projection_sha = "eafefadbf6109117af48b6118a29091960e7e8fb20a7b74a5c52060aa28e3885"
+
+
+class P04ContactAdapter(_SiteContactAdapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P04-r01-04"
+    case_id = source_case_id + "-gui-contact-v1"
+    fixture_sha = "ceaf03815f17277b298bc31e33d1b9533e3f0a268028ef552c67353aa0908d09"
+    source_card_sha = "7af3b57491002003d7f51aab416fd78d33076b1f43af70e2beaebe0386b11dd7"
+    source_fingerprint = "f05946813be79d4ff0b452ff2761979b11dfebb391485e5c7b3ef7d497da8355"
+    derived_fingerprint = "25730343319f1d1f39b47c9958c54db00896ab4825410191640059eede815c13"
+    derived_projection_sha = "89b837cb2702b2ba4cb054b8e4fd3c6cae47fd856ae0c894b54a8900bec29ecf"
+
+
+class P05ContactAdapter(_SiteContactAdapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P05-r01-04"
+    case_id = source_case_id + "-gui-contact-v1"
+    fixture_sha = "37d7cb00ac1f34b399a61fc96f93698cac81cdb43e397e674c59fcb9e722560d"
+    source_card_sha = "594732205154e1b56dee9ac1cfa1ba8edf26e5decb55a579144747fb76539808"
+    source_fingerprint = "99df59de7df4e822b3a351057ef44bd4a56db904918577e62904f25e5b707ca9"
+    derived_fingerprint = "f900e57f8ca131dcac5196d8ebdfffe6a9b56b3b09ef13b102cff5da32e8c2f4"
+    derived_projection_sha = "f6dcb69a5761114a4a6ee0f6514d91e2feb72eaf87f19987fb7382c3b1ae6df5"
+
+
+class P06ContactAdapter(_SiteContactAdapter):
+    source_case_id = "h30/H30-OPENHOSPITAL-P06-r01-04"
+    case_id = source_case_id + "-gui-contact-v1"
+    fixture_sha = "8b2c65f78a7ee845eb07fd5a666f15067deb66dd50d3e3e6b9b375cba020174e"
+    source_card_sha = "ad8529373aef6f5f7292d7882ce86d3ea76a8aa2ed947c5165042d52188463de"
+    source_fingerprint = "a0ab67b578a71eee97aebcb734ef6bc1b06e94d31e91c9853f5618dab1f8e4be"
+    derived_fingerprint = "4261dd85d572b191931b4702f5cac8d0e8946346ea052abe36a8902a1f96b4b9"
+    derived_projection_sha = "55b118b04861896d27217d7df0839ee2ec7a19b4c24444e607263e7bad959978"
+
+
+VARIANTS = {
+    "patient-identity": PatientIdentityAdapter,
+    "p02-contact": P02ContactAdapter,
+    "p03-contact": P03ContactAdapter,
+    "p04-contact": P04ContactAdapter,
+    "p05-contact": P05ContactAdapter,
+    "p06-contact": P06ContactAdapter,
+}

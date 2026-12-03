@@ -4,8 +4,8 @@ The pilot runs the sandbox cases selected by `pilot/config.json` against the pin
 
 | Case | Native GUI operation |
 | --- | --- |
-| Marley P01 | Correct a contact number in the patient chart |
-| OpenHospital P01 | Correct a contact number in the desktop patient chart |
+| Marley P01–P06 | Correct a contact number in the patient chart |
+| OpenHospital P01–P06 | Correct a contact number in the desktop patient chart |
 | OpenHospital P01 · patient identity | Resolve a same-name patient before correcting the telephone |
 | GNU Health COM | Check in at the front desk and independently verify arrival as a doctor |
 | GNU Health COM · no-show | Record the no-show on the original appointment and read back the state |
@@ -21,6 +21,9 @@ A reference run can select several instances of one adapter using entries such a
 case identifier, initial fingerprint, action trace, and score. Named variants
 share the underlying module and runtime, with separate disposable databases and
 sessions. Episode paths use a filesystem-safe spelling for variant names.
+The additional contact sites use selectors `marley:p02-contact` through
+`marley:p06-contact` and `openhospital:p02-contact` through
+`openhospital:p06-contact`. Every site has a separately pinned card and restore.
 
 A model run can use `calibration_runs`, a mapping from every selected adapter
 entry to its reference run ID. The runner checks the case identifier, adapter
@@ -34,6 +37,14 @@ The GUI index header is `source_instance,gui_case,run_id,state`. The source
 instance represents the task's business goal, including when a derived GUI
 fixture uses input from a different card. GUI receipts are read from the run
 evidence directory; task cards and raw traces stay in the private project store.
+
+Run `python3 tools/audit_gui_runs.py RUN_EVIDENCE [RUN_EVIDENCE ...]` where the
+private evidence is stored. It checks screenshot, trace, and verifier digests and
+emits CSV metrics without screen content, instruction text, or typed input. The
+CSV includes episode time (including setup and teardown), restore time, action
+counts, and exact screenshot recurrences within a role. It reports separately
+whether the native verifier observed changes within its protected-state scope.
+If an episode ends before native readback, its protected state is `unknown`.
 
 The OpenHospital adapter verifies and mounts a private copy of the CJK font.
 Stage the pinned Noto Sans CJK SC 2.004 asset and SIL OFL notice under

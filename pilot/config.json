@@ -5,8 +5,6 @@
   "adapters": [
     "openhospital",
     "openhospital:patient-identity",
-    "gnuhealth",
-    "gnuhealth:no-show",
     "marley"
   ],
   "max_steps": 100,
