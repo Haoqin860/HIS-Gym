@@ -1,10 +1,10 @@
 # ![HIS Gym — Training medical AI agents across hospital information systems](docs/assets/his-gym-hero.webp)
 
-**A benchmark and training environment for medical AI agents that operate real hospital software in simulated hospitals.**
+**HIS Gym evaluates medical AI agents in simulated hospitals running real hospital software and prepares verified feedback for training.**
 
 [The benchmark](#the-benchmark) · [How it works](#how-it-works) · [Research status](#research-status) · [中文简介](#中文简介)
 
-| Business goals catalogued | Virtual hospital configurations | GUI cases calibrated |
+| Business goals | Virtual hospitals | GUI pilot cases |
 | :---: | :---: | :---: |
 | **458** | **54** | **15** |
 
@@ -23,6 +23,8 @@ Can an agent carry out the same hospital workflow across systems with different 
 ## How it works
 
 ![Research workflow illustration showing restoration, GUI interaction, verification, and learning](docs/assets/his-gym-workflow.webp)
+
+*Concept illustration. Model updates from verified feedback are a planned research stage.*
 
 1. **Restore a case.** Reset an isolated hospital instance to a known starting state and sign in with the assigned role.
 2. **Act in the native GUI.** Give the agent screenshots and a task instruction. Capture its clicks, keystrokes, screenshots, and elapsed time.
