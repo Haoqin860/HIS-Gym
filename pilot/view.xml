@@ -1,7 +1,5 @@
-<signal name="ready_cases" label="Passed case gates" better="higher" digits="0" />
-<signal name="scored" label="Scored episodes" better="higher" digits="0" />
-<signal name="exported_rollouts" label="Exported rollouts" better="higher" digits="0" />
-<view headline="ready_cases scored">
-  <chart phase="rollout" y="scored" />
-  <stats of="ready_cases scored exported_rollouts" vs="final" />
+<signal name="training_cases" label="Training seed cases" better="higher" digits="0" />
+<signal name="examples" label="Imitation examples" better="higher" digits="0" />
+<view headline="training_cases examples">
+  <stats of="training_cases examples" vs="final" />
 </view>

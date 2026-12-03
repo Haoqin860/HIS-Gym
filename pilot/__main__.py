@@ -80,20 +80,46 @@ def calibration_initial_states(output, config, adapters, provenance):
     return initial
 
 
+def write_seed_evidence(output, evidence, config, cohort_bytes):
+    from tools.build_seed_data import build_examples
+
+    cohort = json.loads(cohort_bytes)
+    if cohort["release"] != config["release"]:
+        raise SystemExit("Seed cohort does not match the release")
+    rows = build_examples(output, cohort)
+    data = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode()
+    emit(phase="export", step=0, of=2, unit="files")
+    (evidence / "seed-examples.jsonl").write_bytes(data)
+    emit(step=1)
+    summary = {
+        "mode": "seed_data", "release": config["release"],
+        "cohort_sha256": hashlib.sha256(cohort_bytes).hexdigest(),
+        "examples_sha256": hashlib.sha256(data).hexdigest(),
+        "training_cases": len(cohort["training_seed"]), "examples": len(rows),
+        "held_out_sites": len(cohort["held_out_sites"]),
+    }
+    write_json(evidence / "summary.json", summary)
+    emit(step=2, m={"training_cases": summary["training_cases"], "examples": summary["examples"]})
+    print("SEED_SUMMARY " + json.dumps(summary))
+    return 0
+
+
 def main():
     config = json.loads(Path(__file__).with_name("config.json").read_text())
     run_id = os.environ.get("ORX_RUN_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
+    seed_data = config["mode"] == "seed_data"
     reference = config["mode"] == "reference"
-    if not reference and config["mode"] != "model":
+    if not reference and not seed_data and config["mode"] != "model":
         raise SystemExit("Unknown policy mode")
-    budgets = [config["max_steps"], config["episode_seconds"]]
-    if not reference:
-        budgets.extend((config["attempts"], config["model"]["max_new_tokens"],
-                        config["model"]["minimum_free_mib"]))
-    if any(type(value) is not int or value <= 0 for value in budgets):
-        raise SystemExit("Run budgets must be positive integers")
+    if not seed_data:
+        budgets = [config["max_steps"], config["episode_seconds"]]
+        if not reference:
+            budgets.extend((config["attempts"], config["model"]["max_new_tokens"],
+                            config["model"]["minimum_free_mib"]))
+        if any(type(value) is not int or value <= 0 for value in budgets):
+            raise SystemExit("Run budgets must be positive integers")
     output = PROJECT / "his-gym-experiments" / "evidence"
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     if output.resolve() != output or output.stat().st_mode & 0o077:
@@ -101,10 +127,13 @@ def main():
     evidence = output / run_id
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
-    emit(phase="preflight", step=0, of=2, unit="checks")
+    emit(phase="preflight", step=0, of=1 if seed_data else 2, unit="checks")
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
     emit(step=1)
+    if seed_data:
+        cohort_bytes = Path(__file__).with_name("data").joinpath("contact-transfer-cohort.json").read_bytes()
+        return write_seed_evidence(output, evidence, config, cohort_bytes)
     names = config["adapters"]
     modules, adapters = load_adapters(names)
     if "openhospital" in modules and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):

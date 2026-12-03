@@ -46,6 +46,15 @@ counts, and exact screenshot recurrences within a role. It reports separately
 whether the native verifier observed changes within its protected-state scope.
 If an episode ends before native readback, its protected state is `unknown`.
 
+Build imitation inputs on the evidence host using
+`python3 -m tools.build_seed_data EVIDENCE_ROOT COHORT_JSON > PRIVATE_EXAMPLES.jsonl`.
+The cohort identifies positive reference episodes and held-out sites. The
+exporter checks independent scores, frame hashes, and disjoint case, fixture,
+and HIS identities. Its JSONL contains role-scoped instructions, screenshots,
+recent actions and the next action in the policy's 0–999 coordinate space.
+Store it beside the private evidence and use only the images it names. Reward
+controls remain separate from these positive imitation examples.
+
 The OpenHospital adapter verifies and mounts a private copy of the CJK font.
 Stage the pinned Noto Sans CJK SC 2.004 asset and SIL OFL notice under
 `native_parallel/openhospital/fonts` in the server project.

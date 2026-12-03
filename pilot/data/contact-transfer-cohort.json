@@ -1,0 +1,179 @@
+{
+  "release": "his-gym-preflight-r81455a73371a9c08-20261201",
+  "question": "Can an action policy developed on OpenHospital transfer to the same contact-update goal on previously unsampled Marley sites?",
+  "objective_id": "UT-3E7D1B7FE5A3",
+  "training_seed": [
+    {
+      "adapter": "openhospital",
+      "case_id": "h30/H30-OPENHOSPITAL-P01-r04-01-gui-v1",
+      "initial_sha256": "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265",
+      "reference_run": "562fa8a9-65f5-4539-904f-07f7a2894c3e",
+      "episode": "openhospital-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:patient-identity",
+      "case_id": "h30/H30-OPENHOSPITAL-P01-p01-same-name-profile-w3-r01-01-gui-contact-identity-v1",
+      "initial_sha256": "02898db74cd6af72203e1890df8902b4abd49bc340f4d31ffb0bf42f8d4f65fd",
+      "reference_run": "562fa8a9-65f5-4539-904f-07f7a2894c3e",
+      "episode": "openhospital--patient-identity-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p02-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P02-r01-04-gui-contact-v1",
+      "initial_sha256": "5e512450fdfd0bfde7ea2a89318d386e65c81349b0ffeaf497536786e57a2a64",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p02-contact-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p03-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P03-r01-04-gui-contact-v1",
+      "initial_sha256": "0f8b3a24e7ac7290b449586ae0a4f81f3f1b1273167b3e9f9f5100dd3ca46361",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p03-contact-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p04-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P04-r01-04-gui-contact-v1",
+      "initial_sha256": "25730343319f1d1f39b47c9958c54db00896ab4825410191640059eede815c13",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p04-contact-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p05-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P05-r01-04-gui-contact-v1",
+      "initial_sha256": "f900e57f8ca131dcac5196d8ebdfffe6a9b56b3b09ef13b102cff5da32e8c2f4",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p05-contact-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p06-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P06-r01-04-gui-contact-v1",
+      "initial_sha256": "4261dd85d572b191931b4702f5cac8d0e8946346ea052abe36a8902a1f96b4b9",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p06-contact-01",
+      "independent_reward": 1,
+      "gui_actions": 7
+    }
+  ],
+  "training_reward_controls": [
+    {
+      "adapter": "openhospital",
+      "case_id": "h30/H30-OPENHOSPITAL-P01-r04-01-gui-v1",
+      "initial_sha256": "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265",
+      "reference_run": "562fa8a9-65f5-4539-904f-07f7a2894c3e",
+      "episode": "openhospital-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:patient-identity",
+      "case_id": "h30/H30-OPENHOSPITAL-P01-p01-same-name-profile-w3-r01-01-gui-contact-identity-v1",
+      "initial_sha256": "02898db74cd6af72203e1890df8902b4abd49bc340f4d31ffb0bf42f8d4f65fd",
+      "reference_run": "562fa8a9-65f5-4539-904f-07f7a2894c3e",
+      "episode": "openhospital--patient-identity-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p02-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P02-r01-04-gui-contact-v1",
+      "initial_sha256": "5e512450fdfd0bfde7ea2a89318d386e65c81349b0ffeaf497536786e57a2a64",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p02-contact-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p03-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P03-r01-04-gui-contact-v1",
+      "initial_sha256": "0f8b3a24e7ac7290b449586ae0a4f81f3f1b1273167b3e9f9f5100dd3ca46361",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p03-contact-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p04-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P04-r01-04-gui-contact-v1",
+      "initial_sha256": "25730343319f1d1f39b47c9958c54db00896ab4825410191640059eede815c13",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p04-contact-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p05-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P05-r01-04-gui-contact-v1",
+      "initial_sha256": "f900e57f8ca131dcac5196d8ebdfffe6a9b56b3b09ef13b102cff5da32e8c2f4",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p05-contact-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    },
+    {
+      "adapter": "openhospital:p06-contact",
+      "case_id": "h30/H30-OPENHOSPITAL-P06-r01-04-gui-contact-v1",
+      "initial_sha256": "4261dd85d572b191931b4702f5cac8d0e8946346ea052abe36a8902a1f96b4b9",
+      "reference_run": "3bf3b146-9ad5-46cb-9c5f-c152dc7dfaf0",
+      "episode": "openhospital--p06-contact-02",
+      "independent_reward": 0,
+      "gui_actions": 7
+    }
+  ],
+  "held_out_sites": [
+    {
+      "adapter": "marley:p02-contact",
+      "case_id": "h30/H30-MARLEY-P02-g01-phone-r02",
+      "initial_sha256": "d9c0c8c29d0295c6e8448938e83061f2f8e2128151fa593bc5c0009e9c8f7dd6"
+    },
+    {
+      "adapter": "marley:p03-contact",
+      "case_id": "h30/H30-MARLEY-P03-g01-phone-r02",
+      "initial_sha256": "5903c6a51c9b7ad00cf5736df73aa25a6b15786b006b2ceaaf3a487b5db42c51"
+    },
+    {
+      "adapter": "marley:p04-contact",
+      "case_id": "h30/H30-MARLEY-P04-g01-phone-r02",
+      "initial_sha256": "180a0e83b32135005a750e696e99cf443a57a859833f3cf47c8aa2f76910f07c"
+    },
+    {
+      "adapter": "marley:p05-contact",
+      "case_id": "h30/H30-MARLEY-P05-g01-phone-r02",
+      "initial_sha256": "eb31b0972552291ff97906b2dcb143ad8d7f9e9f0fcab145edb9ee2874fd8c16"
+    },
+    {
+      "adapter": "marley:p06-contact",
+      "case_id": "h30/H30-MARLEY-P06-g01-phone-r02",
+      "initial_sha256": "849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810"
+    }
+  ],
+  "diagnostic_only": [
+    {
+      "adapter": "gnuhealth",
+      "case_id": "dx24/GNU-COM-02-05",
+      "initial_sha256": "3c4bfb28fb0260104c962309246b5d4f4acdd778f4280d2dc29bcd56ec8d3de0"
+    },
+    {
+      "adapter": "gnuhealth:no-show",
+      "case_id": "dx24/GNU-COM-02-04-gui-v1",
+      "initial_sha256": "ae8c9870a7303110eff3c5645f44600db2b0ceea5709eb2c8ed525810eeef23c"
+    },
+    {
+      "adapter": "marley",
+      "case_id": "h30/H30-MARLEY-P01-g01-phone-r03",
+      "initial_sha256": "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb"
+    }
+  ]
+}
