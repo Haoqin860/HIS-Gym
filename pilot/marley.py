@@ -18,20 +18,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 
-HOSPITAL = "H30-MARLEY-P01"
-SOURCE = f"{HOSPITAL}-g01-phone-r03"
-CARD_SHA = "31db5a10b899059df5d25e659fa9035c6f9943bbbc9c31893af50e042b229434"
-COLD_SHA = "c0790dbfe66056e352199a11f68dd7a118c2957822915eb7b27acbe7ed3f30a3"
-BASELINE_SHA = "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb"
 WORKER_SHA = "578b9d77936a4eb5ebfd0e9bf13795c1446b6ab7306ed071080492956d96c0a7"
 APP_CACHE_SHA = "c902a22c88a8faf6568ebf3f2b2ed1d12b888541ba928f63ac2ecc0d1abab843"
 ENGINE_CACHE_SHA = "880af890ea7229474b2bd3b1fd8c3a5b0e850e94dbb4ac6664175e617d353951"
 LOCAL_BROWSER = Path("/var/tmp/his-gym-firefox-runtime")
 BROWSER_MANIFEST_SHA = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
-ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
 ACTOR_ROLE = "HISGym identity"
 DESK_SETUP_APPS = ("frappe", "erpnext")
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
@@ -47,6 +42,72 @@ NATIVE_PHASES = (
     "restore", "site setup", "redis startup", "station role bootstrap", "desk startup",
     "firefox session startup", "scoped GUI login", "patient form load", "baseline SQL readback",
 )
+
+
+@dataclass(frozen=True)
+class _ContactCase:
+    hospital: str
+    source_id: str
+    source_line: int
+    site: str
+    card_sha256: str
+    fixture_sha256: str
+    baseline_sha256: str
+
+    @property
+    def case_id(self):
+        return f"h30/{self.source_id}"
+
+    @property
+    def actor(self):
+        return f"hisgym.{self.hospital.lower()}.identity@example.invalid"
+
+
+# Original compact cards and the matching sealed native restore and station receipts.
+_CONTACT_CASES = {
+    "p01-contact": _ContactCase(
+        hospital="H30-MARLEY-P01", source_id="H30-MARLEY-P01-g01-phone-r03",
+        source_line=249, site="jiangwan-p01.localhost",
+        card_sha256="31db5a10b899059df5d25e659fa9035c6f9943bbbc9c31893af50e042b229434",
+        fixture_sha256="c0790dbfe66056e352199a11f68dd7a118c2957822915eb7b27acbe7ed3f30a3",
+        baseline_sha256="191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb",
+    ),
+    "p02-contact": _ContactCase(
+        hospital="H30-MARLEY-P02", source_id="H30-MARLEY-P02-g01-phone-r02",
+        source_line=288, site="jiangwan-p02.localhost",
+        card_sha256="ec4dd072c75185a39df756187d2b60075d75b36f5b7f4cbdecaba3a34101c77b",
+        fixture_sha256="553b435fbeb27563c821cb47740290e2cd5169e40ad85637b07b37d0d3c1a989",
+        baseline_sha256="d9c0c8c29d0295c6e8448938e83061f2f8e2128151fa593bc5c0009e9c8f7dd6",
+    ),
+    "p03-contact": _ContactCase(
+        hospital="H30-MARLEY-P03", source_id="H30-MARLEY-P03-g01-phone-r02",
+        source_line=292, site="jiangwan-p03.localhost",
+        card_sha256="cafd3247e706881cf57052c7bb1958af52bb108b6a74f659fbeb24106b5dbd72",
+        fixture_sha256="dc123eaddd0a490c9cf9aebef15baab86efb4c173350584a45d6cc95d9467912",
+        baseline_sha256="5903c6a51c9b7ad00cf5736df73aa25a6b15786b006b2ceaaf3a487b5db42c51",
+    ),
+    "p04-contact": _ContactCase(
+        hospital="H30-MARLEY-P04", source_id="H30-MARLEY-P04-g01-phone-r02",
+        source_line=296, site="jiangwan-p04.localhost",
+        card_sha256="dd2df2f124145c0fc5286ea1871d23eb1ee4ffbbe32f2abc430d4d31fd37b39e",
+        fixture_sha256="b7bea9f6b613728deb6473215525a83721557be6e0f0a7310420ea303511fb61",
+        baseline_sha256="180a0e83b32135005a750e696e99cf443a57a859833f3cf47c8aa2f76910f07c",
+    ),
+    "p05-contact": _ContactCase(
+        hospital="H30-MARLEY-P05", source_id="H30-MARLEY-P05-g01-phone-r02",
+        source_line=300, site="jiangwan-p05.localhost",
+        card_sha256="aa1ff92caed6b86f4f54068ba9bfa1bc6a57e5ca4b630511caf9faec7fa6b325",
+        fixture_sha256="e5780a99a4bb15fda991b614ea15d30968ec94a3c2b4bf37794edca5aff11a29",
+        baseline_sha256="eb31b0972552291ff97906b2dcb143ad8d7f9e9f0fcab145edb9ee2874fd8c16",
+    ),
+    "p06-contact": _ContactCase(
+        hospital="H30-MARLEY-P06", source_id="H30-MARLEY-P06-g01-phone-r02",
+        source_line=304, site="jiangwan-p06.localhost",
+        card_sha256="4a2b18657e9ea53df32c20637cbac3d49222932ae2b801dd70c2f77b2a0607b8",
+        fixture_sha256="bd8337691da455ca4980e9cd9ab60a113c1c0714ff24cfd5ccaeba3007522de1",
+        baseline_sha256="849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810",
+    ),
+}
 
 
 def _sha(data):
@@ -172,10 +233,12 @@ def _browser_runtime(root):
 
 
 class Adapter:
-    case_id = f"h30/{SOURCE}"
+    case_key = "p01-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
     roles = ("identity",)
 
     def __init__(self, root: Path, work: Path):
+        self.case = _CONTACT_CASES[self.case_key]
         self.root = root.resolve()
         self.work = work.absolute()
         self.process = self.scratch = None
@@ -186,33 +249,36 @@ class Adapter:
     def reset(self):
         self.close()
         _check_work_directory(self.root, self.work)
+        case = self.case
         sibling = self.root.parent / "yangwang"
         release = sibling / "five-his-six-profiles-expansion-20261125"
-        cold = (release / "runtime/marley-w2/operator-private/fixtures" / HOSPITAL
+        cold = (release / "runtime/marley-w2/operator-private/fixtures" / case.hospital
                 / "g01-existing-blank-uid-native-v2/native.sql.gz")
         cards = (release / "exports/api-training-cards-compact-20261128T122944Z"
                  / "30院API操作训练卡-精简版.jsonl")
         with cards.open("rb") as stream:
             for index, line in enumerate(stream, start=1):
-                if index == 249:
+                if index == case.source_line:
                     line = line.rstrip(b"\r\n")
                     break
             else:
                 raise RuntimeError("Marley source card is missing")
-        _require(_sha(line) == CARD_SHA and _file_sha(cold) == COLD_SHA, "Marley source pin mismatch")
+        _require(_sha(line) == case.card_sha256 and _file_sha(cold) == case.fixture_sha256,
+                 "Marley source pin mismatch")
         card = json.loads(line)
         given = card["learner_input"]["public_instruction"]["given"]
         step = card["api_workflow"]["steps"][0]
         self.target, self.expected = given["patient_id"], given["new_mobile"]
         _require(
-            card["task_id"] == SOURCE and re.fullmatch(r"[A-Za-z0-9_.-]+", self.target)
+            card["task_id"] == case.source_id and card["hospital_id"] == case.hospital
+            and re.fullmatch(r"[A-Za-z0-9_.-]+", self.target)
             and isinstance(self.expected, str) and self.expected.isascii() and self.expected.isdecimal()
             and step["method"] == "PUT"
             and urllib.parse.unquote(step["path"]) == f"/api/resource/Patient/{self.target}"
             and step["body"]["mobile"] == self.expected,
             "Marley public order does not match the source operation",
         )
-        site = release / "hospitals" / HOSPITAL / "bench/sites/jiangwan-p01.localhost/site_config.json"
+        site = release / "hospitals" / case.hospital / "bench/sites" / case.site / "site_config.json"
         preflight = self.root / "benchmarks/his-gym-preflight-20261201/h30"
         legacy = preflight / "native_mysql_worker.py"
         _require(_file_sha(legacy) == WORKER_SHA, "Marley native worker pin mismatch")
@@ -267,10 +333,10 @@ class Adapter:
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True,
             )
             self.initial = self._call(
-                "restore", timeout=180, target=self.target, expected=self.expected,
+                "restore", timeout=180, case_key=self.case_key, target=self.target, expected=self.expected,
                 encryption_key=json.loads(site.read_bytes())["encryption_key"],
             )
-            _require(self.initial == BASELINE_SHA, "Marley cold database fingerprint mismatch")
+            _require(self.initial == case.baseline_sha256, "Marley cold database fingerprint mismatch")
         except Exception:
             self.close()
             raise
@@ -365,6 +431,37 @@ class Adapter:
                 self.scratch = None
             self.initial = None
             self.entered = False
+
+
+class _P02Contact(Adapter):
+    case_key = "p02-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
+
+
+class _P03Contact(Adapter):
+    case_key = "p03-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
+
+
+class _P04Contact(Adapter):
+    case_key = "p04-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
+
+
+class _P05Contact(Adapter):
+    case_key = "p05-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
+
+
+class _P06Contact(Adapter):
+    case_key = "p06-contact"
+    case_id = _CONTACT_CASES[case_key].case_id
+
+
+VARIANTS = {
+    factory.case_key: factory
+    for factory in (_P02Contact, _P03Contact, _P04Contact, _P05Contact, _P06Contact)
+}
 
 
 class _Firefox:
@@ -538,9 +635,9 @@ class _Firefox:
         self.command("/actions", {"actions": [inputs]})
         time.sleep(0.12)
 
-    def login(self, password):
+    def login(self, actor, password):
         self.open("/login")
-        for selector, text in (("#login_email", ACTOR), ("#login_password", password)):
+        for selector, text in (("#login_email", actor), ("#login_password", password)):
             x, y, dy = self.hitbox(selector)
             _require(dy == 0, "Marley login form was outside its viewport")
             self.act({"type": "click", "x": x, "y": y})
@@ -556,7 +653,7 @@ class _Firefox:
         headers = {"Cookie": f"sid={sid}", "Accept": "application/json"}
         identity = urllib.request.Request(ORIGIN + "/api/method/frappe.auth.get_logged_user", headers=headers)
         with self.http.open(identity, timeout=15) as reply:
-            _require(json.load(reply)["message"] == ACTOR, "Marley native identity mismatch")
+            _require(json.load(reply)["message"] == actor, "Marley native identity mismatch")
         forbidden = urllib.request.Request(ORIGIN + "/api/resource/Stock%20Entry?limit_page_length=1", headers=headers)
         try:
             with self.http.open(forbidden, timeout=15):
@@ -565,7 +662,7 @@ class _Firefox:
             _require(error.code == 403, "Marley stock access check returned an unexpected status")
 
 
-def _install_identity(site, password):
+def _install_identity(site, actor, password):
     """Prepare the restored Desk and install the station's native Patient grant."""
     import frappe
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
@@ -599,26 +696,27 @@ def _install_identity(site, password):
         update_permission_property("Patient", ACTOR_ROLE, 0, "write", 1)
         frappe.clear_cache(doctype="Patient")
         user = frappe.get_doc(
-            doctype="User", email=ACTOR, first_name="Simulated identity",
+            doctype="User", email=actor, first_name="Simulated identity",
             user_type="System User", send_welcome_email=0, enabled=1,
             roles=[{"role": ACTOR_ROLE}],
         )
         user.insert()
-        update_password(ACTOR, password, logout_all_sessions=False)
+        update_password(actor, password, logout_all_sessions=False)
         frappe.db.commit()
-        roles = frappe.get_roles(ACTOR)
+        roles = frappe.get_roles(actor)
         _require(ACTOR_ROLE in roles and "System Manager" not in roles, "Marley identity role mismatch")
-        _require(all(frappe.has_permission("Patient", op, user=ACTOR) for op in ("read", "write")),
+        _require(all(frappe.has_permission("Patient", op, user=actor) for op in ("read", "write")),
                  "Marley identity grant is incomplete")
-        _require(not any(frappe.has_permission("Patient", op, user=ACTOR) for op in ("create", "delete")),
+        _require(not any(frappe.has_permission("Patient", op, user=actor) for op in ("create", "delete")),
                  "Marley identity grant may create or delete patients")
     finally:
         frappe.destroy()
 
 
 class _Oracle:
-    def __init__(self, sql, database, target, expected):
+    def __init__(self, sql, database, case, target, expected):
         self.sql = lambda query: sql(query, database)
+        self.case = case
         self.target = self.quote(target)
         self.expected = expected
         self.fields = [
@@ -689,7 +787,7 @@ class _Oracle:
         )
         changed = mobile is not None and mobile != self.target_before[0][-1]
         correct = mobile == self.expected
-        actor_saved = changed and editor == ACTOR
+        actor_saved = changed and editor == self.case.actor
         intact = target_unchanged and protected and contact_ok and actor_saved
         if not target_unchanged or not protected:
             reason = "protected_state_changed"
@@ -709,18 +807,18 @@ class _Oracle:
                 "target_immutable_fields_preserved": target_unchanged,
                 "linked_contact_and_phone_history_preserved": contact_ok,
                 "protected_business_state_preserved": protected,
-                "source_card_sha256": CARD_SHA,
-                "source_fixture_sha256": COLD_SHA,
+                "source_card_sha256": self.case.card_sha256,
+                "source_fixture_sha256": self.case.fixture_sha256,
             },
         }
 
 
-def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, request, output):
+def _run_native(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output):
     # The WebDriver and WSGI server are inside the legacy worker's private network.
     _require(len(initial) == 806 and sql("SELECT @@datadir") == "/work/data/",
              "Marley restore database identity mismatch")
     baseline = _sha(json.dumps(initial, sort_keys=True).encode())
-    _require(baseline == BASELINE_SHA, "Marley cold database content mismatch")
+    _require(baseline == case.baseline_sha256, "Marley cold database content mismatch")
     _send(output, {"value": baseline})
 
     phase_file = Path("/work/native-phase")
@@ -784,7 +882,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
         role_password = secrets.token_urlsafe(28)
         os.chdir(sites)
         phase_file.write_text("station role bootstrap")
-        _install_identity(base.SITE, role_password)
+        _install_identity(base.SITE, case.actor, role_password)
         phase_file.write_text("desk startup")
         app = base.start(
             ["/usr/bin/python3", "-B", "-m", "gunicorn", "--chdir", str(sites),
@@ -796,7 +894,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
         phase_file.write_text("firefox session startup")
         browser = _Firefox(base, {**env, "TMPDIR": "/tmp"})
         phase_file.write_text("scoped GUI login")
-        browser.login(role_password)
+        browser.login(case.actor, role_password)
         phase_file.write_text("patient form load")
         browser.open("/app/patient/" + urllib.parse.quote(request["target"], safe=""))
         _wait(
@@ -810,7 +908,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
             timeout=45,
         )
         phase_file.write_text("baseline SQL readback")
-        oracle = _Oracle(sql, base.DB, request["target"], request["expected"])
+        oracle = _Oracle(sql, base.DB, case, request["target"], request["expected"])
         return browser, oracle
 
     browser = oracle = None
@@ -832,7 +930,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
             elif operation == "save":
                 value = browser.hitbox(SAVE)
             elif operation == "confirm_reference":
-                _wait(lambda: oracle.current() == [command["written"], ACTOR],
+                _wait(lambda: oracle.current() == [command["written"], case.actor],
                       "Marley reference did not persist through native Save", timeout=20)
                 receipt = oracle.score()
                 _require(
@@ -863,8 +961,13 @@ def _worker():
     try:
         request = json.loads(sys.stdin.readline())
         _require(request["operation"] == "restore", "Marley restore must initialize the sandbox")
+        case_key = request.get("case_key")
+        _require(isinstance(case_key, str) and case_key in _CONTACT_CASES, "Marley case binding is invalid")
+        case = _CONTACT_CASES[case_key]
+
         def serve(cfg, env, password, sql, reset, fingerprint, initial):
-            _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, request, output)
+            _run_native(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output)
+
         base.from_marley = serve
         base.main()
     except Exception as exc:
