@@ -8,7 +8,7 @@ import unittest
 
 from pilot.runner import (EpisodeError, InvalidAction, bounded_episode, checked_action,
                           export_rollouts, run_episode, validate_score)
-from pilot.model import to_pixels
+from pilot.model import screen_history, to_pixels
 
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 160, 80)
@@ -51,6 +51,16 @@ class ToyAdapter:
 
 
 class RunnerTests(unittest.TestCase):
+    def test_visual_history_detects_screen_return_and_unchanged_action(self):
+        click_a = {"type": "click", "x": 2, "y": 3}
+        click_b = {"type": "click", "x": 40, "y": 50}
+        report = screen_history([(click_a, "A"), (click_b, "B"), (click_b, "B")], "A")
+        self.assertEqual(report["actions_already_tried_on_this_screen"], [click_a])
+        self.assertEqual([a["screen_changed"] for a in report["recent_actions"]], [True, False, True])
+        self.assertEqual(screen_history([], "A"), {
+            "recent_actions": [], "actions_already_tried_on_this_screen": []
+        })
+
     def test_unsafe_action_shapes(self):
         for action in [
             {"type": "click", "x": True, "y": 2},

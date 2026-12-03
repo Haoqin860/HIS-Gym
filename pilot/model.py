@@ -1,4 +1,5 @@
 """Offline Qwen GUI policy. Only pixels and role-scoped text reach the model."""
+import hashlib
 import io
 import json
 import os
@@ -20,7 +21,11 @@ Reply with exactly one JSON action. Allowed:
 {"type":"scroll","dx":0,"dy":400}, {"type":"finish","answer":"public result"}.
 Coordinates are integers from 0 to 999, relative to screenshot width and height.
 Use finish once you have completed the task or cannot proceed. Never fabricate
-a result. Keep the answer brief."""
+a result. Keep the answer brief.
+Check the effect of the last action on the screenshot. If the same screen has
+returned, avoid actions already attempted there unless needed for a deliberate
+sequence. Verify that the requested content is present before submitting an edit.
+"""
 
 
 def idle_card(minimum_mib):
@@ -53,6 +58,17 @@ def to_pixels(command, size):
             raise InvalidAction("coordinate outside normalized viewport")
         result[key] = round(value * (dim - 1) / 999)
     return result
+
+
+def screen_history(history, current_fingerprint):
+    recent = history[-10:]
+    subsequent = [fingerprint for _, fingerprint in recent[1:]] + [current_fingerprint]
+    outcomes = [
+        {"action": action, "screen_changed": before != after}
+        for (action, before), after in zip(recent, subsequent)
+    ]
+    attempted_here = [action for action, before in recent if before == current_fingerprint]
+    return {"recent_actions": outcomes, "actions_already_tried_on_this_screen": attempted_here}
 
 
 class QwenPolicy:
@@ -97,14 +113,15 @@ class QwenPolicy:
         self.history[role] = []
 
     def choose(self, role, instruction, png, size):
-        prior = self.history[role][-10:]
+        fingerprint = hashlib.sha256(png).hexdigest()
+        prior = screen_history(self.history[role], fingerprint)
         with self.image.open(io.BytesIO(png)) as frame:
             image = frame.convert("RGB")
         messages = [
             {"role": "system", "content": [{"type": "text", "text": ROLE_PROMPT}]},
             {"role": "user", "content": [
                 {"type": "text", "text": f"Role: {role}\nTask: {instruction}\n"
-                 f"Previous actions in this role: {json.dumps(prior, ensure_ascii=False)}"},
+                 f"Visual feedback on previous actions in this role: {json.dumps(prior, ensure_ascii=False)}"},
                 {"type": "image", "image": image},
             ]},
         ]
@@ -120,5 +137,5 @@ class QwenPolicy:
         except json.JSONDecodeError as exc:
             raise InvalidAction("policy did not return one JSON action") from exc
         parsed = to_pixels(command, size)
-        self.history[role].append(command)
+        self.history[role].append((command, fingerprint))
         return parsed
