@@ -33,6 +33,7 @@ LOCAL_BROWSER = Path("/var/tmp/his-gym-firefox-runtime")
 BROWSER_MANIFEST_SHA = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
 ACTOR = f"hisgym.{HOSPITAL.lower()}.identity@example.invalid"
 ACTOR_ROLE = "HISGym identity"
+DESK_SETUP_APPS = ("frappe", "erpnext")
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
 ORIGIN = "http://127.0.0.1:8000"
 MOBILE = '[data-fieldname="mobile"] input'
@@ -396,9 +397,11 @@ class _Firefox:
             self.process = subprocess.Popen(
                 ["/driver/geckodriver", "--host", "127.0.0.1", "--port", "4444",
                  "--profile-root", "/tmp", "--log", "info"],
+                # The episode mounts procfs read-only. Use Gecko's fallback
+                # for unavailable nested user namespaces with seccomp still on.
                 env={**env, "LD_LIBRARY_PATH": "/opt/firefox", "MOZ_HEADLESS": "1",
                      "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
-                     "XDG_CACHE_HOME": "/tmp/cache"},
+                     "MOZ_ASSUME_USER_NS": "0", "XDG_CACHE_HOME": "/tmp/cache"},
                 cwd=base.W, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             )
         base.children.append(self.process)
@@ -425,8 +428,6 @@ class _Firefox:
         session = self.command("/session", {"capabilities": {"alwaysMatch": {
             "browserName": "firefox", "moz:firefoxOptions": {
                 "binary": "/opt/firefox/firefox", "args": ["-headless"],
-                # This browser runs inside the episode's outer bwrap namespace.
-                "env": {"MOZ_DISABLE_CONTENT_SANDBOX": "1"},
                 "prefs": {"layout.css.devPixelsPerPx": "1.0", "signon.rememberSignons": False},
             },
         }}})
@@ -441,6 +442,7 @@ class _Firefox:
             stream.seek(max(0, size - 8192))
             text = stream.read().lower()
         for markers, label in (
+            ((b"/proc/self/uid_map", b"/proc/self/gid_map"), "nested user namespace mapping"),
             ((b"can't mount proc", b"pid namespace", b"cannot open /proc"), "procfs"),
             ((b"libnss", b"couldn't load xpcom", b"could not load xpcom", b"shared libraries"), "runtime library"),
             ((b"no space left", b"read-only file system", b"profile is missing"), "profile storage"),
@@ -564,8 +566,9 @@ class _Firefox:
 
 
 def _install_identity(site, password):
-    """Use the legacy identity station's native Patient read/write grant."""
+    """Prepare the restored Desk and install the station's native Patient grant."""
     import frappe
+    from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.permissions import add_permission, update_permission_property
     from frappe.utils.password import update_password
 
@@ -573,6 +576,24 @@ def _install_identity(site, password):
     frappe.connect()
     try:
         frappe.set_user("Administrator")
+        fields = ["name", "app_name", "is_setup_complete"]
+        installed = frappe.get_all("Installed Application", fields=fields, order_by="name")
+        _require(
+            sorted(app["app_name"] for app in installed if app["app_name"] in DESK_SETUP_APPS)
+            == sorted(DESK_SETUP_APPS),
+            "Marley Desk setup application identity mismatch",
+        )
+        expected = [
+            {**app, "is_setup_complete": 1} if app["app_name"] in DESK_SETUP_APPS else app
+            for app in installed
+        ]
+        for app_name in DESK_SETUP_APPS:
+            enable_setup_wizard_complete(app_name)
+        _require(
+            frappe.get_all("Installed Application", fields=fields, order_by="name") == expected
+            and frappe.is_setup_complete(),
+            "Marley Desk setup switch verification failed",
+        )
         frappe.get_doc(doctype="Role", role_name=ACTOR_ROLE, desk_access=1).insert()
         add_permission("Patient", ACTOR_ROLE)
         update_permission_property("Patient", ACTOR_ROLE, 0, "write", 1)
@@ -618,7 +639,8 @@ class _Oracle:
 
     @staticmethod
     def quote(value):
-        return "CONVERT(0x" + value.encode().hex() + " USING utf8mb4)"
+        # Match the sealed Patient and Contact tables' native collation.
+        return "(CONVERT(0x" + value.encode().hex() + " USING utf8mb4) COLLATE utf8mb4_unicode_ci)"
 
     def rows(self, table, fields, where="1"):
         columns = ",".join(f"`{field}`" for field in fields)
@@ -823,6 +845,7 @@ def _run_native(base, cfg, env, password, sql, reset, fingerprint, initial, requ
                 value = None
             elif operation == "score":
                 value = oracle.score()
+                value["provenance"] = {"desk_setup_complete_apps": list(DESK_SETUP_APPS)}
             else:
                 raise RuntimeError("Unknown Marley sandbox operation")
         _send(output, {"value": value})

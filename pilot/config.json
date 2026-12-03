@@ -6,7 +6,8 @@
     "openhospital",
     "openhospital:patient-identity",
     "gnuhealth",
-    "gnuhealth:no-show"
+    "gnuhealth:no-show",
+    "marley"
   ],
   "max_steps": 100,
   "episode_seconds": 420
