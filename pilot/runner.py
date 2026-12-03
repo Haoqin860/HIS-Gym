@@ -193,7 +193,11 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                             break
                         perform(command, observation)
                     else:
-                        raise StepBudgetExceeded("action budget exhausted")
+                        report["stop_reason"] = "model_step_budget"
+                        if i + 1 < len(factory.roles):
+                            raise StepBudgetExceeded("action budget exhausted before all roles entered")
+                        # The last valid action may have committed a native state change.
+                        # Read it back before cleanup even if the policy did not finish.
                 if time.monotonic() - started > time_limit:
                     raise TimeoutError("episode deadline exceeded")
                 (evidence / f"terminal-{i:02d}.png").write_bytes(observe()[0])
