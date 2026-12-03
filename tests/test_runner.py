@@ -5,7 +5,10 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from pilot.__main__ import load_adapters
 from pilot.runner import (EpisodeError, InvalidAction, bounded_episode, checked_action,
                           export_rollouts, run_episode, validate_score)
 from pilot.model import to_pixels
@@ -51,6 +54,21 @@ class ToyAdapter:
 
 
 class RunnerTests(unittest.TestCase):
+    def test_case_selection_shares_module_and_keeps_distinct_identity(self):
+        variant = type("Variant", (ToyAdapter,), {"case_id": "test:variant"})
+        module = SimpleNamespace(Adapter=ToyAdapter, VARIANTS={"variant": variant})
+        with patch("pilot.__main__.importlib.import_module", return_value=module) as load:
+            modules, cases = load_adapters(["sample", "sample:variant"])
+            load.assert_called_once_with("pilot.sample")
+            self.assertEqual(modules, {"sample": module})
+            self.assertEqual(cases, {"sample": ToyAdapter, "sample:variant": variant})
+            for request in (["sample:missing"], ["sample:../variant"], ["sample", "sample"]):
+                with self.subTest(request=request), self.assertRaises(SystemExit):
+                    load_adapters(request)
+            module.VARIANTS["duplicate"] = ToyAdapter
+            with self.assertRaisesRegex(SystemExit, "duplicate case identities"):
+                load_adapters(["sample", "sample:duplicate"])
+
     def test_unsafe_action_shapes(self):
         for action in [
             {"type": "click", "x": True, "y": 2},

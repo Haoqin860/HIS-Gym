@@ -23,6 +23,35 @@ def emit(**fields):
     print("::orx:: " + json.dumps(fields, ensure_ascii=False), flush=True)
 
 
+def load_adapters(selectors):
+    """Resolve reference and model cases from the same pinned module inventory."""
+    if (not isinstance(selectors, list) or not selectors
+            or any(not isinstance(name, str) or not re.fullmatch(
+                r"[a-z][a-z0-9_]*(?::[a-z][a-z0-9_-]*)?", name
+            ) for name in selectors)
+            or len(set(selectors)) != len(selectors)):
+        raise SystemExit("Invalid adapter inventory")
+
+    modules = {}
+    factories = {}
+    for selector in selectors:
+        module_name, _, variant = selector.partition(":")
+        if module_name not in modules:
+            modules[module_name] = importlib.import_module(f"pilot.{module_name}")
+        module = modules[module_name]
+        if variant:
+            try:
+                factory = module.VARIANTS[variant]
+            except (AttributeError, KeyError):
+                raise SystemExit(f"Unknown task variant: {selector}") from None
+        else:
+            factory = module.Adapter
+        factories[selector] = factory
+    if len({factory.case_id for factory in factories.values()}) != len(factories):
+        raise SystemExit("Selected task variants have duplicate case identities")
+    return modules, factories
+
+
 def main():
     config = json.loads(Path(__file__).with_name("config.json").read_text())
     run_id = os.environ.get("ORX_RUN_ID", "")
@@ -49,13 +78,11 @@ def main():
         raise SystemExit("The release manifest differs from the pinned snapshot")
     emit(step=1)
     names = config["adapters"]
-    if not names or not all(re.fullmatch(r"[a-z][a-z0-9_]+", n) for n in names) or len(set(names)) != len(names):
-        raise SystemExit("Invalid adapter inventory")
-    if "openhospital" in names and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
+    modules, adapters = load_adapters(names)
+    if "openhospital" in modules and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 
         os.environ["HIS_GYM_XVFB"] = str(prepare_xvfb(PROJECT))
-    modules = {name: importlib.import_module(f"pilot.{name}") for name in names}
     if "openhospital" in modules:
         app = modules["openhospital"]
         cache = Path("/var/tmp") / ("his-gym-openhospital-" + app.RUNTIME_SHA[:16])
@@ -63,13 +90,13 @@ def main():
         if cache.resolve() != cache or cache.stat().st_uid != os.geteuid() or cache.stat().st_mode & 0o077:
             raise SystemExit("Invalid OpenHospital host-local runtime directory")
         os.environ[app.RUNTIME_ENV] = str(app.prepare_gui_runtime(PROJECT, cache))
-    adapters = {name: module.Adapter for name, module in modules.items()}
-    provenance = {}
+    module_provenance = {}
     for name, module in modules.items():
         code = Path(module.__file__)
         resources = sorted(code.with_name("data").glob(f"{name}-*"))
         source = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in [code, *resources]}
-        provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
+        module_provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
+    provenance = {name: module_provenance[name.partition(":")[0]] for name in names}
     write_json(evidence / "config.json", {
         **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance
     })
@@ -90,7 +117,8 @@ def main():
             raise SystemExit("A calibration receipt for this release is required")
         for name, digest in provenance.items():
             parent = result["cases"].get(name, {})
-            if parent.get("ready") is not True or parent.get("adapter_sha256") != digest:
+            if (parent.get("ready") is not True or parent.get("adapter_sha256") != digest
+                    or parent.get("case_id") != adapters[name].case_id):
                 raise SystemExit("Adapter differs from the verified calibration")
             parents[name] = parent["initial_sha256"]
         random.seed(config["seed"])
@@ -107,7 +135,7 @@ def main():
 
     def collect(name, index, directory, report):
         nonlocal done, scored
-        if index == 1:
+        if reference and index == 1:
             first[name] = report["initial_sha256"]
         attempts[name].append((directory, report))
         safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "error_phase",

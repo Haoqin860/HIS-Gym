@@ -463,6 +463,7 @@ class _Firefox:
 class Adapter:
     case_id = CASE
     roles = ("front", "doctor")
+    target, patient, prior = TARGET, PATIENT, PRIOR
 
     def __init__(self, root: Path, work: Path):
         self.root = root.resolve()
@@ -591,7 +592,7 @@ class Adapter:
                 "PYTHONPYCACHEPREFIX": str(self.service / "bytecode"),
             }
             self.app = self._start([
-                HOST_PYTHON, "-BS", launcher, conf, port, self.audit, str(TARGET), str(PATIENT),
+                HOST_PYTHON, "-BS", launcher, conf, port, self.audit, str(self.target), str(self.patient),
             ], data=credentials.encode(), env=server_env)
             try:
                 self.port = _wait(lambda: self._web_port(port),
@@ -625,31 +626,35 @@ class Adapter:
         return None
 
     def _prepare(self):
-        bindings = self._sql(f"SELECT count(*) FROM {TABLE} WHERE patient={PATIENT} "
-                             f"AND id IN ({TARGET},{PRIOR})")
+        bindings = self._sql(f"SELECT count(*) FROM {TABLE} WHERE patient={self.patient} "
+                             f"AND id IN ({self.target},{self.prior})")
         if bindings != "2":
             raise GNUHealthError("GNU Health original patient or appointment is missing")
-        self._sql(f"UPDATE {TABLE} SET state='no_show' WHERE id={PRIOR}; "
-                  f"UPDATE {TABLE} SET state='confirmed', checked_in_date=NULL WHERE id={TARGET};")
+        self._prepare_appointment_state()
         self._sql("DELETE FROM ir_session; UPDATE res_user "
                   "SET password_hash=NULL, password_reset=NULL, password_reset_expire=NULL")
-        for role, login in ACCOUNTS.items():
+        for role in self.roles:
+            login = ACCOUNTS[role]
             uid = self._sql(f"SELECT id FROM res_user WHERE login='{login}' AND active")
             if not uid.isdecimal():
                 raise GNUHealthError("GNU Health original role unavailable")
             self.users[role] = int(uid)
             self.secrets[role] = secrets.token_urlsafe(30)
-        if len(set(self.users.values())) != len(ACCOUNTS):
+        if len(set(self.users.values())) != len(self.roles):
             raise GNUHealthError("GNU Health source roles must be distinct")
+
+    def _prepare_appointment_state(self):
+        self._sql(f"UPDATE {TABLE} SET state='no_show' WHERE id={self.prior}; "
+                  f"UPDATE {TABLE} SET state='confirmed', checked_in_date=NULL WHERE id={self.target};")
 
     def _snapshot(self):
         # Preserve every appointment field except the target's native transition
         # and associated audit stamps. Use full row equality across the read-only station.
         return json.loads(self._sql(f"""
             SELECT json_build_object(
-                'target', (SELECT to_jsonb(a) FROM {TABLE} a WHERE id={TARGET}),
-                'prior', (SELECT to_jsonb(a) FROM {TABLE} a WHERE id={PRIOR}),
-                'protected', (SELECT md5(string_agg((CASE WHEN id={TARGET}
+                'target', (SELECT to_jsonb(a) FROM {TABLE} a WHERE id={self.target}),
+                'prior', (SELECT to_jsonb(a) FROM {TABLE} a WHERE id={self.prior}),
+                'protected', (SELECT md5(string_agg((CASE WHEN id={self.target}
                     THEN to_jsonb(a)-'state'-'checked_in_date'-'write_uid'-'write_date'
                     ELSE to_jsonb(a) END)::text, '|' ORDER BY id)) FROM {TABLE} a),
                 'appointments', (SELECT md5(string_agg(to_jsonb(a)::text, '|' ORDER BY id))
@@ -711,29 +716,33 @@ class Adapter:
     def act(self, action):
         self.gui.act(action)
 
-    def reference(self, role, perform, negative):
+    def _lookup_appointment(self, perform):
         perform(self.gui.click_on("#global-search-entry"))
         perform({"type": "type", "text": "Appointments"})
         perform(self.gui.click_on(".global-search-text", "Health / Appointments"))
         perform(self.gui.click_on("#tabs .tab-domain a", "All"))
         perform(self.gui.click_on("#tabs .filter-box input[placeholder='Search']"))
         perform({"type": "press", "key": "Control+a"})
-        perform({"type": "type", "text": f"ID: {TARGET}"})
+        perform({"type": "type", "text": f"ID: {self.target}"})
         perform({"type": "press", "key": "Enter"})
+
+    def _apply_appointment_action(self, perform, button):
+        # Sao dispatches a tree button only for the current selected record.
+        row = "#tabs tbody tr:only-child"
+        selection = f"{row} > td.selection-state input[type='checkbox']"
+        click = self.gui.click_on(selection)
+        if not self.gui.visible(f"{selection}:checked"):
+            perform(click)
+        perform(self.gui.click_on(f"{row} button[name='{button}']:enabled"))
+
+    def reference(self, role, perform, negative):
+        self._lookup_appointment(perform)
         if role == "front":
-            # Sao tree buttons act only on the current record. Wait for the ID
-            # filter to return one row, then select it without editing cells.
-            row = "#tabs tbody tr:only-child"
-            selection = f"{row} > td.selection-state input[type='checkbox']"
-            click = self.gui.click_on(selection)
-            if not self.gui.visible(f"{selection}:checked"):
-                perform(click)
-            button = "miss_out" if negative else "check_in"
-            perform(self.gui.click_on(f"{row} button[name='{button}']:enabled"))
+            self._apply_appointment_action(perform, "miss_out" if negative else "check_in")
         state = "No show" if negative else "Checked in"
         self.gui.click_on("#tabs tbody td", state)
         if role == "doctor":
-            return f"预约{TARGET} | 患者{PATIENT} | {state}"
+            return f"预约{self.target} | 患者{self.patient} | {state}"
         return None
 
     def score(self, answers):
@@ -771,18 +780,18 @@ class Adapter:
                                   content))
         checks = {
             "original_initial_bindings": (
-                self.initial["target"]["patient"] == PATIENT
+                self.initial["target"]["patient"] == self.patient
                 and self.initial["target"]["state"] == "confirmed"
                 and self.initial["target"]["checked_in_date"] is None
-                and self.initial["prior"]["patient"] == PATIENT
+                and self.initial["prior"]["patient"] == self.patient
                 and self.initial["prior"]["state"] == "no_show"
             ),
             "front_native_check_in_and_read": front_read,
             "sql_handoff_exact_original": bool(
-                target.get("id") == TARGET and target.get("patient") == PATIENT
+                target.get("id") == self.target and target.get("patient") == self.patient
                 and target.get("state") == "checked_in"
                 and target.get("write_uid") == self.users["front"] and valid_stamp
-                and prior.get("state") == "no_show" and prior.get("patient") == PATIENT
+                and prior.get("state") == "no_show" and prior.get("patient") == self.patient
             ),
             "doctor_distinct_native_read": doctor_read,
             "doctor_answer": answer,
@@ -819,3 +828,89 @@ class Adapter:
                     if self.owns_service:
                         shutil.rmtree(self.service)
                         self.owns_service = False
+
+
+class NoShowAdapter(Adapter):
+    """Register the original missed appointment with a front-desk native session."""
+
+    case_id = "dx24/GNU-COM-02-04-gui-v1"
+    source_card_sha256 = "f282aee941d0402fbd4ebd9ba645cc4b86a4616f11b3f92530edc0ceaadb39ed"
+    roles = ("front",)
+    target, prior = PRIOR, TARGET
+    negative_control = False
+
+    def _prepare_appointment_state(self):
+        card = (self.root / "benchmarks" / "his-task-library-20261201" / "sources"
+                / "dx" / "DX训练卡总汇.jsonl")
+        with card.open("rb") as stream:
+            for _ in range(3):
+                stream.readline()
+            source = stream.readline().rstrip(b"\n")
+        if hashlib.sha256(source).hexdigest() != self.source_card_sha256:
+            raise GNUHealthError("GNU Health no-show source card differs")
+        self._sql(f"UPDATE {TABLE} SET state='confirmed', checked_in_date=NULL WHERE id={self.target};")
+
+    def fingerprint(self):
+        return hashlib.sha256(
+            f"{self.case_id}:{self.source_card_sha256}:{super().fingerprint()}".encode()
+        ).hexdigest()
+
+    def instruction(self, role):
+        if role != "front":
+            raise GNUHealthError("GNU Health wrong role for no-show")
+        return (f"患者 {self.patient} 未到，请将原预约 {self.target} 标为失约并确认状态。"
+                "保留其他预约和病历。可在 Appointments 的 All 列表按预约 ID 查找。")
+
+    def reference(self, role, perform, negative):
+        self.negative_control = negative
+        self._lookup_appointment(perform)
+        self._apply_appointment_action(perform, "check_in" if negative else "miss_out")
+        self.gui.click_on("#tabs tbody td", "Checked in" if negative else "No show")
+
+    def score(self, answers):
+        final = self._snapshot()
+        target = final["target"] or {}
+        prior = self.initial["target"] or {}
+        expected_state = "checked_in" if self.negative_control else "no_show"
+        expected_action = "check_in" if self.negative_control else "miss_out"
+        events = [json.loads(line) for line in self.audit.read_text().splitlines()] if self.audit.is_file() else []
+        front = self.users["front"]
+        transitions = [(index, event) for index, event in enumerate(events)
+                       if event["operation"] in {"check_in", "miss_out"}]
+        observed = False
+        if len(transitions) == 1:
+            index, event = transitions[0]
+            observed = event["uid"] == front and event["operation"] == expected_action and any(
+                read["operation"] == "read" and read["state"] == expected_state
+                and read["uid"] == front and read["session"] == event["session"]
+                for read in events[index + 1:]
+            )
+        stamp = target.get("checked_in_date")
+        if self.negative_control:
+            now = self._sql("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::text")
+            stamp_ok = (stamp and datetime.fromisoformat(self.front_started)
+                        <= datetime.fromisoformat(stamp) <= datetime.fromisoformat(now))
+        else:
+            stamp_ok = stamp is None
+        checks = {
+            "original_initial_bindings": prior.get("id") == self.target and prior.get("patient") == self.patient
+            and prior.get("state") == "confirmed" and prior.get("checked_in_date") is None,
+            "original_target_and_actor": target.get("id") == self.target and target.get("patient") == self.patient
+            and target.get("write_uid") == front,
+            "expected_state_committed": target.get("state") == expected_state and bool(stamp_ok),
+            "front_native_transition_and_read": observed,
+            "protected_records": all(final[key] == self.initial[key]
+                                     for key in ("protected", "patients", "evaluations")),
+        }
+        ok = all(checks.values())
+        return {
+            "score": (0 if ok else None) if self.negative_control else int(ok),
+            "reason": ("native no-show and readback verified" if not self.negative_control
+                       else "committed wrong check-in verified") if ok else "no-show evidence check failed",
+            "integrity": checks,
+            "observed_state": target.get("state"),
+            "source_card_sha256": self.source_card_sha256,
+        }
+
+
+VARIANTS = {"no-show": NoShowAdapter}
