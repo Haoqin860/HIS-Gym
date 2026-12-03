@@ -639,7 +639,8 @@ class _Oracle:
 
     @staticmethod
     def quote(value):
-        return "CONVERT(0x" + value.encode().hex() + " USING utf8mb4)"
+        # Match the sealed Patient and Contact tables' native collation.
+        return "(CONVERT(0x" + value.encode().hex() + " USING utf8mb4) COLLATE utf8mb4_unicode_ci)"
 
     def rows(self, table, fields, where="1"):
         columns = ",".join(f"`{field}`" for field in fields)
