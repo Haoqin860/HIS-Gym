@@ -1,6 +1,6 @@
-<signal name="registered_cases_verified" label="Verified GUI cases" digits="0" />
-<signal name="heldout_cases_verified" label="Verified held-out cases" digits="0" />
-<signal name="seed_examples_verified" label="Verified seed examples" digits="0" />
-<view headline="registered_cases_verified heldout_cases_verified seed_examples_verified">
-  <stats of="registered_cases_verified heldout_cases_verified seed_examples_verified" />
+<signal name="independent_scores" label="Independent scores" digits="0" />
+<signal name="successes" label="Task successes" digits="0" />
+<signal name="exported_rollouts" label="Exported rollouts" digits="0" />
+<view headline="independent_scores exported_rollouts">
+  <stats of="independent_scores successes exported_rollouts" />
 </view>

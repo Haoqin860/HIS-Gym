@@ -1,14 +1,1 @@
-{
-  "plan": [
-    {
-      "phase": "preflight",
-      "of": 2,
-      "unit": "checks"
-    },
-    {
-      "phase": "export",
-      "of": 1,
-      "unit": "file"
-    }
-  ]
-}
+{"plan":[{"phase":"preflight","of":2,"unit":"checks"},{"phase":"rollout","of":5,"unit":"episodes"},{"phase":"export","of":2,"unit":"files"}],"brief":{"healthy":"预检冷加载可耗时数分钟。用例必须按固定五院清单运行。","noise":"每回合实测零分有效。关注任务成功、独立评分和保护读回。","worth_a_flag":"留出用例起态与校准不符、数据库未读回或清理失败。"}}
