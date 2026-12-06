@@ -165,7 +165,6 @@ class Adapter(marley.Adapter):
             perform({"type": "click", "x": x, "y": y})
             if control == "editor":
                 perform({"type": "type", "text": WRONG_NOTE if negative else self.note["note"]})
-                perform({"type": "press", "key": "Tab"})
         self._call("confirm_reference", negative=negative)
 
 
@@ -222,37 +221,6 @@ def _note_text(value):
         return value
     match = re.fullmatch(r'<div class="ql-editor read-mode"><p>([^<>]*)</p></div>', value)
     return html.unescape(match[1]) if match else value
-
-
-def _describe_note_input(browser, written):
-    shapes = ("empty", "exact", "extra newline", "extra final paragraph", "leading newline",
-              "no final newline", "same length mismatch", "length mismatch")
-    try:
-        result = browser.evaluate("""
-            const form = window.cur_frm;
-            const editor = form && form.doctype === 'Clinical Note' && form.fields_dict?.note?.quill;
-            if (!editor) return null;
-            const root = editor.root;
-            const text = editor.getText();
-            const expected = arguments[0] + "\\n";
-            let shape = 'length mismatch';
-            if (/^\\n*$/.test(text)) shape = 'empty';
-            else if (text === expected) shape = 'exact';
-            else if (text === expected + "\\n") {
-                const last = root.lastElementChild;
-                shape = last?.tagName === 'P' && last.textContent === '' && last.firstElementChild?.tagName === 'BR'
-                    ? 'extra final paragraph' : 'extra newline';
-            } else if (text === "\\n" + expected) shape = 'leading newline';
-            else if (text === arguments[0]) shape = 'no final newline';
-            else if (text.length === expected.length) shape = 'same length mismatch';
-            return [shape, root.contains(document.activeElement), root.textContent === arguments[0]];
-        """, written)
-    except (RuntimeError, TimeoutError):
-        return "unavailable"
-    if not isinstance(result, list) or len(result) != 3 or result[0] not in shapes:
-        return "unavailable"
-    shape, focused, dom_matches = result
-    return f"{shape}, focus={int(focused is True)}, DOM exact={int(dom_matches is True)}"
 
 
 def _install_notes(site, password):
@@ -398,8 +366,6 @@ def _run_native(base, env, password, sql, initial, request, output):
         phase_file.write_text("baseline SQL readback")
         return browser, _NoteOracle(sql, base.DB, note)
 
-    before_type = after_type = "unavailable"
-
     def hitbox(browser, control, negative):
         if control in {"create", "new_note"}:
             create, note = browser.evaluate(
@@ -462,18 +428,14 @@ def _run_native(base, env, password, sql, initial, request, output):
                 safe_states = ("editor unavailable", "editor text mismatch", "draft text not synchronized",
                                "Save unavailable")
                 reason = readiness if readiness in safe_states else "readiness unavailable"
-                after_tab = _describe_note_input(browser, written)
-                raise TimeoutError(
-                    f"Marley note cannot save ({reason}), before type {before_type}, "
-                    f"after type {after_type}, after Tab {after_tab}"
-                ) from None
+                raise TimeoutError(f"Marley note cannot save ({reason})") from None
             selector = marley.SAVE
         try:
             return browser.hitbox(selector)
         except TimeoutError:
             raise TimeoutError(f"Marley note GUI control unavailable ({control})") from None
 
-    browser = oracle = reference_input = None
+    browser = oracle = None
     for line in sys.stdin:
         command = json.loads(line)
         operation = command["operation"]
@@ -485,18 +447,10 @@ def _run_native(base, env, password, sql, initial, request, output):
             if operation == "observe":
                 value = browser.command("/screenshot")
             elif operation == "act":
-                action = command["action"]
-                track_input = reference_input is not None and action["type"] == "type"
-                if track_input:
-                    before_type = _describe_note_input(browser, reference_input)
-                browser.act(action)
-                if track_input:
-                    after_type = _describe_note_input(browser, reference_input)
+                browser.act(command["action"])
                 value = None
             elif operation == "control":
                 value = hitbox(browser, command["control"], command["negative"])
-                if command["control"] == "editor":
-                    reference_input = WRONG_NOTE if command["negative"] else request["note"]["note"]
             elif operation == "confirm_reference":
                 negative = command["negative"]
                 written = WRONG_NOTE if negative else oracle.note["note"]
