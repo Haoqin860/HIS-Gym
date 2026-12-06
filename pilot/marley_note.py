@@ -156,7 +156,7 @@ class Adapter(marley.Adapter):
         self._check_role(role)
         for control in ("create", "new_note", "full_form", "editor", "save"):
             for _ in range(8):
-                x, y, dy = self._call("control", control=control)
+                x, y, dy = self._call("control", control=control, negative=negative)
                 if not dy:
                     break
                 perform({"type": "scroll", "dx": 0, "dy": dy})
@@ -367,7 +367,7 @@ def _run_native(base, env, password, sql, initial, request, output):
         phase_file.write_text("baseline SQL readback")
         return browser, _NoteOracle(sql, base.DB, note)
 
-    def hitbox(browser, control):
+    def hitbox(browser, control, negative):
         if control in {"create", "new_note"}:
             create, note = browser.evaluate(
                 "return ['Create', 'Clinical Note'].map(label => encodeURIComponent(__(label)));"
@@ -398,6 +398,38 @@ def _run_native(base, env, password, sql, initial, request, output):
             selector = NOTE_EDITOR
         else:
             _require(control == "save", "Marley note control is invalid")
+            written = WRONG_NOTE if negative else request["note"]["note"]
+            readiness = "editor unavailable"
+
+            def ready_to_save():
+                nonlocal readiness
+                readiness = browser.evaluate("""
+                    const form = window.cur_frm;
+                    if (!form || form.doctype !== 'Clinical Note' || !form.doc.__islocal)
+                        return 'editor unavailable';
+                    const note = form.fields_dict.note;
+                    if (!note || !note.quill || !note.quill.root.isContentEditable ||
+                        !note.quill.root.getClientRects().length)
+                        return 'editor unavailable';
+                    if (note.quill.getText() !== arguments[0] + "\\n")
+                        return 'editor text mismatch';
+                    if (form.doc.note !== note.get_input_value())
+                        return 'draft text not synchronized';
+                    const save = form.page.btn_primary;
+                    if (!save || !save.is(':visible') || save.prop('disabled') || save.text().trim() !== __('Save'))
+                        return 'Save unavailable';
+                    return 'ready';
+                """, written)
+                return readiness == "ready"
+
+            # TextEditor updates the draft model on a debounced Quill text-change event.
+            try:
+                _wait(ready_to_save, "Marley note Save readiness timed out", timeout=20)
+            except TimeoutError:
+                safe_states = ("editor unavailable", "editor text mismatch", "draft text not synchronized",
+                               "Save unavailable")
+                reason = readiness if readiness in safe_states else "readiness unavailable"
+                raise TimeoutError(f"Marley note cannot save ({reason})") from None
             selector = marley.SAVE
         try:
             return browser.hitbox(selector)
@@ -419,16 +451,34 @@ def _run_native(base, env, password, sql, initial, request, output):
                 browser.act(command["action"])
                 value = None
             elif operation == "control":
-                value = hitbox(browser, command["control"])
+                value = hitbox(browser, command["control"], command["negative"])
             elif operation == "confirm_reference":
                 negative = command["negative"]
                 written = WRONG_NOTE if negative else oracle.note["note"]
+                rows = []
 
                 def persisted():
+                    nonlocal rows
                     rows = oracle.committed()
                     return len(rows) == 1 and _note_text(rows[0][4]) == written
 
-                _wait(persisted, "Marley note GUI save did not reach native SQL", timeout=20)
+                try:
+                    _wait(persisted, "Marley note SQL confirmation timed out", timeout=20)
+                except TimeoutError:
+                    if len(rows) != 1:
+                        raise TimeoutError(f"Marley note SQL row count {len(rows)} (expected 1)") from None
+                    saved = rows[0][4]
+                    if saved is None or saved == "":
+                        shape = "empty"
+                    elif not isinstance(saved, str):
+                        shape = "non-text"
+                    elif _note_text(saved) != saved:
+                        shape = "pinned Quill markup"
+                    elif saved.lstrip().startswith("<"):
+                        shape = "other markup"
+                    else:
+                        shape = "plain text"
+                    raise TimeoutError(f"Marley note SQL text mismatch ({shape})") from None
                 result = oracle.score()
                 _require(result["reason"] == ("different_note_committed" if negative else "source_note_committed"),
                          "Marley note reference violated protected state or attribution")
