@@ -63,3 +63,38 @@ controls remain separate from these positive imitation examples.
 The OpenHospital adapter verifies and mounts a private copy of the CJK font.
 Stage the pinned Noto Sans CJK SC 2.004 asset and SIL OFL notice under
 `native_parallel/openhospital/fonts` in the server project.
+
+## Frozen contact-transfer study
+
+Use `python3 -B -m pilot.study --prepare` to inspect the recorded plans. Each
+tracked experiment uses `bash run.sh` with its own committed `pilot/config.json`.
+
+| Stage | Request in the config | Evidence |
+| --- | --- | --- |
+| Check study inputs | `{"mode":"study_preflight", ...}` with the pinned release and manifest | Validated calibration links, cohort, private seeds and model receipt |
+| Frozen policy evaluation | `{"study_arm":"baseline"}` | Five held-out Marley contact cases |
+| Initial training | `{"study_arm":"train-seed"}` | One pass over 56 verified action examples, with an output-head LoRA checkpoint |
+| Updated policy evaluation | `seed-sft` with the completed training run ID and checkpoint SHA-256 | Same cases, starting states and budgets as the frozen policy |
+| Collect development feedback | `feedback-rollout` with the full seed checkpoint | Verified successful model trajectories from the seven OpenHospital training cases |
+| Continue from the same seed | `continue-static-control` or `continue-feedback` with the seed checkpoint and development run ID | Matched 56-update schedules. The feedback arm replaces alternate seed updates with verified development actions |
+| Compare continuation policies | `static-control` and `feedback` with the corresponding completed checkpoints | A paired held-out evaluation |
+
+Each checkpoint selection is an object with `run_id` and `sha256`. Smoke arms
+are limited to the Marley P01 development case, and only a smoke evaluation
+can load a smoke checkpoint. Held-out cases are outside training and
+feedback sampling. A completed development batch with zero eligible positive
+trajectories yields `insufficient_feedback` and leaves both continuation arms
+at zero updates.
+
+On the evidence host, run `python3 -B -m tools.check_study_ready` for a
+read-only check, optionally with `--gpu` to observe the current GPU gate.
+Compare complete model runs with `python3 -B -m pilot.study BASELINE_DIR
+UPDATED_DIR`. Add `--continuation` for the continuation pair. The audit checks
+the shared policy and scorer implementation, uses all planned attempts as
+the denominator, and includes independently verified outcomes, agent
+failures, unscorable episodes and observed protection state.
+
+The pilot is a single-goal, single-direction comparison. Keep measurements
+at the case level. Step-level training examples and repeat trials do not add
+independent cases. End-state guards cover declared native records. Unknown
+protection is reported when readback evidence is unavailable.

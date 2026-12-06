@@ -2,7 +2,7 @@
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "cohort_sha256": "030c72d3ab880a1e0cb7660e0cb7d846f585024283e873da4a32945827bd868c",
-  "registry_sha256": "a24550e91ecae58f0e24d09331861ededc9572d1dbb738e8cb100e8ab634a0e9",
+  "registry_sha256": "93bf076289b04085f3d683477e70f3129de0334dd13972f8a060cb85c39897c1",
   "attempts": 1,
   "seed": 42,
   "max_steps": 32,
@@ -12,5 +12,14 @@
     "minimum_free_mib": 60000,
     "max_new_tokens": 256
   },
-  "smoke_adapter": "marley"
+  "smoke_adapter": "marley",
+  "seed_training": {
+    "smoke": false,
+    "epochs": 1,
+    "learning_rate": 0.001
+  },
+  "continuation_training": {
+    "updates": 56,
+    "learning_rate": 0.001
+  }
 }

@@ -2,18 +2,13 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 3,
+      "of": 2,
       "unit": "checks"
     },
     {
-      "phase": "train",
-      "of": 1,
-      "unit": "updates"
-    },
-    {
       "phase": "export",
-      "of": 3,
-      "unit": "files"
+      "of": 1,
+      "unit": "file"
     }
   ]
 }

@@ -95,7 +95,7 @@ def audit_episode(folder, episode, export):
             require(expected_frames and expected_frames == set(episode["terminal_sha256"]),
                     "scored episode terminal inventory differs")
     for frame, digest in episode.get("terminal_sha256", {}).items():
-        require(re.fullmatch(r"terminal-\d{2,}.png", frame)
+        require(re.fullmatch(r"terminal-\d{2,}\.png", frame)
                 and sha256((folder / frame).read_bytes()) == digest, "terminal screenshot digest differs")
     if export is not None:
         require(episode["status"] == "scored" and episode["cleanup_complete"] is True

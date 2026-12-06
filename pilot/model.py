@@ -95,7 +95,8 @@ class QwenPolicy:
             if config.get("cohort_sha256", COHORT_SHA) != COHORT_SHA:
                 raise RuntimeError("Checkpoint cohort differs from the evaluation cohort")
             load_checkpoint(self, output_root, config["checkpoint"], release,
-                            allow_smoke=config.get("allow_smoke_checkpoint") is True)
+                            allow_smoke=config.get("allow_smoke_checkpoint") is True,
+                            expected_arm=config.get("checkpoint_arm", "seed-sft"))
         self.max_tokens = config["max_new_tokens"]
         self.history = {}
         self.last_usage = None

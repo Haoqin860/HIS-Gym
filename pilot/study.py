@@ -11,7 +11,10 @@ from tools.audit_gui_runs import audit_run
 
 DATA = Path(__file__).with_name("data")
 HOLDOUT = tuple(f"marley:p{site:02d}-contact" for site in range(2, 7))
-ARMS = {"baseline", "seed-sft", "smoke-baseline", "smoke-seed-sft"}
+CONTINUATION_ARMS = ("static-control", "feedback")
+CHECKPOINT_ARMS = {"seed-sft", "smoke-seed-sft", "feedback-rollout", *CONTINUATION_ARMS}
+ARMS = {"baseline", "smoke-baseline", *CHECKPOINT_ARMS}
+TRAINING_ARMS = {"train-seed", "continue-static-control", "continue-feedback"}
 
 
 def require(condition, message):
@@ -53,8 +56,10 @@ def load_study():
         require(all(row[field] == record[field] for field in ("case_id", "initial_sha256")),
                 "cohort case differs from registry")
         run = registry["calibration_runs"][row["adapter"]]
-        require(run == record["calibration_run"] == row.get("reference_run", run),
-                "cohort reference run differs from registry")
+        require(run == record["calibration_run"], "inconsistent runtime calibration in registry")
+        if "reference_run" in row:
+            require(str(UUID(row["reference_run"])) == row["reference_run"],
+                    "invalid sealed seed reference run")
     return study, study_digest, registry
 
 
@@ -78,8 +83,10 @@ def resolve_study_config(config):
                     "updated checkpoints require a contact study arm")
         return config
     arm = config["study_arm"]
-    require(isinstance(arm, str) and arm in ARMS, "unknown contact study arm")
-    sft = arm.endswith("seed-sft")
+    require(isinstance(arm, str) and arm in ARMS | TRAINING_ARMS, "unknown contact study arm")
+    if arm in TRAINING_ARMS:
+        return training_config(config)
+    sft = arm in CHECKPOINT_ARMS
     allowed = {"study_arm", "checkpoint"} if sft else {"study_arm"}
     require(set(config) == allowed, "study arms only accept their declared checkpoint selection")
     checkpoint = config.get("checkpoint")
@@ -88,25 +95,51 @@ def resolve_study_config(config):
     return arm_config(arm, checkpoint)
 
 
+def training_config(request):
+    arm = request["study_arm"]
+    study, digest, _ = load_study()
+    config = {key: study[key] for key in ("release", "manifest_sha256", "cohort_sha256", "seed", "model")}
+    config.update(study_arm=arm, study_sha256=digest)
+    if arm == "train-seed":
+        require(set(request) == {"study_arm"}, "seed training schedule is frozen")
+        return {**config, "mode": "train", "training": dict(study["seed_training"])}
+    require(set(request) == {"study_arm", "checkpoint", "rollout_run_id"},
+            "continuation requires the seed checkpoint and one development rollout run")
+    validate_checkpoint(request["checkpoint"])
+    rollout = request["rollout_run_id"]
+    require(isinstance(rollout, str) and str(UUID(rollout)) == rollout, "invalid feedback rollout run")
+    return {**config, "mode": "continue_train", "training": {
+        **study["continuation_training"], "arm": arm.removeprefix("continue-"),
+        "seed_checkpoint": dict(request["checkpoint"]), "rollout_run_id": rollout,
+    }}
+
+
 def arm_config(arm, checkpoint=None):
     smoke = arm.startswith("smoke-")
     study, study_digest, registry = load_study()
-    names = [study["smoke_adapter"]] if smoke else list(HOLDOUT)
+    feedback_rollout = arm == "feedback-rollout"
+    if feedback_rollout:
+        cohort, _ = load_document(DATA / "contact-transfer-cohort.json", study["cohort_sha256"])
+        names = [row["adapter"] for row in cohort["training_seed"]]
+    else:
+        names = [study["smoke_adapter"]] if smoke else list(HOLDOUT)
     effective = {key: study[key] for key in (
         "release", "manifest_sha256", "cohort_sha256", "attempts", "seed", "episode_seconds"
     )}
     model = dict(study["model"])
-    if arm.endswith("seed-sft"):
+    if arm in CHECKPOINT_ARMS:
         model["cohort_sha256"] = study["cohort_sha256"]
         if checkpoint is not None:
             model["checkpoint"] = dict(checkpoint)
         if smoke:
             model["allow_smoke_checkpoint"] = True
+        if arm in CONTINUATION_ARMS:
+            model["checkpoint_arm"] = arm
     effective.update(
         mode="model", study_arm=arm, study_sha256=study_digest, adapters=names, model=model,
         max_steps=study["smoke_max_steps"] if smoke else study["max_steps"],
         calibration_runs={name: registry["calibration_runs"][name] for name in names},
-        split="development" if smoke else "heldout",
+        split="development" if smoke or feedback_rollout else "heldout",
     )
     return effective
 
@@ -114,7 +147,7 @@ def arm_config(arm, checkpoint=None):
 def audit_arm(path, arm, registry):
     config, _ = load_document(path / "config.json")
     request = {"study_arm": arm}
-    if arm == "seed-sft":
+    if arm in CHECKPOINT_ARMS:
         request["checkpoint"] = config["model"].get("checkpoint")
     expected = resolve_study_config(request)
     require(all(config.get(key) == value for key, value in expected.items()),
@@ -149,18 +182,49 @@ def audit_arm(path, arm, registry):
                     "classified attempt starts from a different fixture")
         metrics[key] = {
             "outcome": outcome, "independent_score": independent,
-            "protected_state": row["protected_state"],
+            "protected_state": row["protected_state"], "gui_actions": row.get("gui_actions"),
+            "episode_seconds": row.get("episode_seconds"), "model_seconds": row.get("model_seconds"),
+            "generated_tokens": row.get("generated_tokens"),
         }
     return metrics
 
 
-def compare_study(baseline, seed_sft):
-    """Audit completed formal arms and return counts over all planned attempts."""
+def continuation_lineage(evidence, arm):
+    run_config, _ = load_document(evidence / "config.json")
+    checkpoint = run_config["model"]["checkpoint"]
+    validate_checkpoint(checkpoint)
+    checkpoint_run = evidence.parent / checkpoint["run_id"]
+    saved = checkpoint_run / "checkpoint.safetensors"
+    receipt, _ = load_document(checkpoint_run / "summary.json")
+    require(not checkpoint_run.is_symlink() and not saved.is_symlink()
+            and hashlib.sha256(saved.read_bytes()).hexdigest() == checkpoint["sha256"]
+            and receipt.get("checkpoint_sha256") == checkpoint["sha256"]
+            and receipt.get("mode") == "continue_train" and receipt.get("status") == "complete",
+            "continuation checkpoint lacks a completed receipt")
+    continuation = receipt["continuation"]
+    require(continuation["arm"] == arm
+            and receipt["feedback_selection"]["feedback_sha256"] == continuation["feedback_sha256"],
+            "continuation feedback lineage differs")
+    return {key: continuation[key] for key in (
+        "seed_checkpoint", "rollout_run_id", "feedback_sha256", "updates", "seed",
+        "learning_rate", "schedule",
+    )}
+
+
+def compare_study(baseline, seed_sft, *, continuation=False):
+    """Audit matched formal arms over all planned attempts."""
     _, _, registry = load_study()
-    arms = {
-        "baseline": audit_arm(Path(baseline), "baseline", registry),
-        "seed-sft": audit_arm(Path(seed_sft), "seed-sft", registry),
-    }
+    inputs = (Path(baseline), Path(seed_sft))
+    names = CONTINUATION_ARMS if continuation else ("baseline", "seed-sft")
+    configs = [load_document(path / "config.json")[0] for path in inputs]
+    contract = configs[0].get("policy_contract_sha256")
+    require(isinstance(contract, str) and re.fullmatch(r"[a-f0-9]{64}", contract)
+            and configs[1].get("policy_contract_sha256") == contract,
+            "formal arms must use the same model and scoring implementation")
+    arms = {name: audit_arm(path, name, registry) for name, path in zip(names, inputs)}
+    if continuation:
+        control, updated = (continuation_lineage(path, name) for name, path in zip(names, inputs))
+        require(control == updated, "continuation arms differ in their parent, evidence, or update schedule")
     counts = {}
     for arm, rows in arms.items():
         counts[arm] = {
@@ -174,23 +238,31 @@ def compare_study(baseline, seed_sft):
     return {
         "counts": counts,
         "paired": [{"adapter": name, "trial": trial, **{arm: rows[name, trial] for arm, rows in arms.items()}}
-                   for name, trial in sorted(arms["baseline"])],
+                   for name, trial in sorted(arms[names[0]])],
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare", action="store_true", help="validate and print the frozen arm plans")
+    parser.add_argument("--continuation", action="store_true", help="compare fixed-seed and new-feedback arms")
     parser.add_argument("baseline", type=Path, nargs="?")
     parser.add_argument("seed_sft", type=Path, nargs="?")
     args = parser.parse_args()
     if args.prepare and args.baseline is None and args.seed_sft is None:
         result = {arm: {
-            "checkpoint_required": arm.endswith("seed-sft"),
+            "checkpoint_required": arm in CHECKPOINT_ARMS,
             "planned_config": arm_config(arm),
         } for arm in sorted(ARMS)}
+        result["train-seed"] = {"planned_config": training_config({"study_arm": "train-seed"})}
+        study, _, _ = load_study()
+        for arm in CONTINUATION_ARMS:
+            result[f"continue-{arm}"] = {
+                "checkpoint_required": True, "development_rollout_required": True,
+                "updates": study["continuation_training"]["updates"],
+            }
     elif not args.prepare and args.baseline is not None and args.seed_sft is not None:
-        result = compare_study(args.baseline, args.seed_sft)
+        result = compare_study(args.baseline, args.seed_sft, continuation=args.continuation)
     else:
         parser.error("provide --prepare or evidence directories for both formal arms")
     print(json.dumps(result, indent=2))

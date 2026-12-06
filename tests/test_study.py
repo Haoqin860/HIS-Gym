@@ -64,7 +64,7 @@ class ContactStudyTests(unittest.TestCase):
                 (updated, {"study_arm": "seed-sft", "checkpoint": CHECKPOINT}),
             ):
                 path.mkdir()
-                config = study.resolve_study_config(request)
+                config = {**study.resolve_study_config(request), "policy_contract_sha256": "1" * 64}
                 (path / "config.json").write_text(json.dumps(config))
                 cases = {name: registry["cases"][name] for name in config["adapters"]}
                 (path / "summary.json").write_text(json.dumps({"cases": cases, "planned": len(cases)}))

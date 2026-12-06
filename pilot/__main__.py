@@ -53,6 +53,23 @@ def load_adapters(selectors):
     return modules, factories
 
 
+def adapter_digests(modules, selectors):
+    module_pins = {}
+    for name, module in modules.items():
+        source = Path(module.__file__)
+        resources = sorted(source.with_name("data").glob(f"{name}-*"))
+        dependencies = [source.parent / name for name in getattr(module, "PROVENANCE_FILES", ())]
+        if any(not item.resolve().is_relative_to(source.parent.resolve()) for item in dependencies):
+            raise ValueError("Adapter dependency escapes source directory")
+        files = [source, *resources, *dependencies]
+        if len({item.name for item in files}) != len(files):
+            raise ValueError("Adapter provenance filenames collide")
+        encoded = json.dumps({item.name: hashlib.sha256(item.read_bytes()).hexdigest()
+                              for item in files}, sort_keys=True).encode()
+        module_pins[name] = hashlib.sha256(encoded).hexdigest()
+    return {name: module_pins[name.partition(":")[0]] for name in selectors}
+
+
 def calibration_initial_states(output, config, adapters, provenance):
     """Bind each selected case to a completed reference triplet."""
     run_ids = config.get("calibration_runs")
@@ -111,11 +128,12 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
     seed_data = config["mode"] == "seed_data"
-    training = config["mode"] == "train"
+    training = config["mode"] in {"train", "continue_train"}
+    readiness = config["mode"] == "study_preflight"
     reference = config["mode"] == "reference"
-    if config["mode"] not in {"reference", "seed_data", "model", "train"}:
+    if config["mode"] not in {"reference", "seed_data", "model", "train", "continue_train", "study_preflight"}:
         raise SystemExit("Unknown policy mode")
-    budgets = [] if seed_data or training else [config["max_steps"], config["episode_seconds"]]
+    budgets = [] if seed_data or training or readiness else [config["max_steps"], config["episode_seconds"]]
     if config["mode"] == "model":
         budgets.append(config["attempts"])
     if training or config["mode"] == "model":
@@ -136,39 +154,54 @@ def main():
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
     emit(step=1)
+    if readiness:
+        from tools.check_study_ready import check
+
+        report = check(PROJECT)
+        emit(step=2)
+        emit(phase="export", step=0, of=1, unit="file")
+        write_json(evidence / "summary.json", {"mode": config["mode"], **report})
+        emit(step=1, m={"registered_cases_verified": report["registered_cases_verified"],
+                        "seed_examples_verified": report["seed_examples_verified"],
+                        "heldout_cases_verified": report["heldout_cases_verified"]})
+        print("READINESS_SUMMARY " + json.dumps(report), flush=True)
+        return 0
     if seed_data:
         cohort_bytes = Path(__file__).with_name("data").joinpath("contact-transfer-cohort.json").read_bytes()
         return write_seed_evidence(output, evidence, config, cohort_bytes)
     if training:
-        from .training import train
+        from .training import continue_train, train
 
         write_json(evidence / "config.json", {**config, "orx_commit": os.environ.get("ORX_COMMIT")})
-        print(f"pilot mode=train release={config['release']} smoke={config['training']['smoke']}", flush=True)
-        print("TRAIN_SUMMARY " + json.dumps(train(PROJECT, output, evidence, config, emit), ensure_ascii=False),
+        print(f"pilot mode={config['mode']} release={config['release']} "
+              f"smoke={config['training'].get('smoke', False)}", flush=True)
+        operation = train if config["mode"] == "train" else continue_train
+        print("TRAIN_SUMMARY " + json.dumps(operation(PROJECT, output, evidence, config, emit), ensure_ascii=False),
               flush=True)
         return 0
     names = config["adapters"]
     modules, adapters = load_adapters(names)
-    if "openhospital" in modules and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
+    uses_openhospital = any(name in modules for name in ("openhospital", "openhospital_identity"))
+    if uses_openhospital and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 
         os.environ["HIS_GYM_XVFB"] = str(prepare_xvfb(PROJECT))
-    if "openhospital" in modules:
-        app = modules["openhospital"]
+    if uses_openhospital:
+        from . import openhospital as app
+
         cache = Path("/var/tmp") / ("his-gym-openhospital-" + app.RUNTIME_SHA[:16])
         cache.mkdir(mode=0o700, exist_ok=True)
         if cache.resolve() != cache or cache.stat().st_uid != os.geteuid() or cache.stat().st_mode & 0o077:
             raise SystemExit("Invalid OpenHospital host-local runtime directory")
         os.environ[app.RUNTIME_ENV] = str(app.prepare_gui_runtime(PROJECT, cache))
-    module_provenance = {}
-    for name, module in modules.items():
-        code = Path(module.__file__)
-        resources = sorted(code.with_name("data").glob(f"{name}-*"))
-        source = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in [code, *resources]}
-        module_provenance[name] = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
-    provenance = {name: module_provenance[name.partition(":")[0]] for name in names}
+    provenance = adapter_digests(modules, names)
+    common_code = [Path(__file__).with_name(name) for name in (
+        "__main__.py", "model.py", "runner.py", "study.py", "training.py",
+    )]
+    contract = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in common_code}
     write_json(evidence / "config.json", {
-        **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance
+        **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance,
+        "policy_contract_sha256": hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest(),
     })
     print(f"pilot mode={config['mode']} release={config['release']} "
           f"adapters={','.join(names)} step_budget={config['max_steps']}")
@@ -259,7 +292,8 @@ def main():
         }
         if ready:
             accepted.extend(cases)
-    emit(phase="export", step=0, of=2, unit="files")
+    feedback_rollout = config.get("study_arm") == "feedback-rollout"
+    emit(phase="export", step=0, of=3 if feedback_rollout else 2, unit="files")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
     emit(step=1)
@@ -270,6 +304,13 @@ def main():
     emit(step=2, m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
                     "exported_rollouts": summary["exported"]})
     print("PILOT_SUMMARY " + json.dumps(summary, ensure_ascii=False), flush=True)
+    if feedback_rollout:
+        from .feedback import select_feedback
+
+        _, selection = select_feedback(output, run_id, config["model"]["checkpoint"], config["release"])
+        write_json(evidence / "feedback-selection.json", selection)
+        emit(step=3, m={"eligible_feedback_episodes": selection["eligible_episodes"]})
+        print("FEEDBACK_SUMMARY " + json.dumps(selection, ensure_ascii=False), flush=True)
     return 0 if summary["all_cases_ready"] else 1
 
 
