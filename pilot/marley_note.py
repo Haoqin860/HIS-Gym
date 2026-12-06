@@ -36,10 +36,38 @@ REFERENCE_DOCTYPE = "Patient Encounter"
 NOTE_FIELDS = ("patient", "practitioner", "reference_doc", "reference_name")
 WRONG_NOTE = "Synthetic negative control."
 NOTE_EDITOR = '[data-fieldname="note"] .ql-editor[contenteditable="true"]'
+CJK_FONT = Path("native_parallel/openhospital/fonts/NotoSansCJKsc-Regular.otf")
+CJK_FONT_BYTES = 16_437_364
+CJK_FONT_SHA = "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
 PROTECTED_TABLES = (
     "tabPatient", "tabContact", "tabContact Phone", "tabDynamic Link", "tabUser",
     *(table for table in marley.PROTECTED_TABLES if table != "tabClinical Note"),
 )
+
+
+def _stage_cjk_font(root, sandbox):
+    try:
+        with (root / CJK_FONT).open("rb") as source:
+            font = source.read(CJK_FONT_BYTES + 1)
+    except OSError:
+        raise RuntimeError("Marley note CJK font is unavailable") from None
+    _require(len(font) == CJK_FONT_BYTES and _sha(font) == CJK_FONT_SHA,
+             "Marley note CJK font checksum mismatch")
+    fonts = sandbox / "fonts"
+    fonts.mkdir(mode=0o700)
+    (fonts / CJK_FONT.name).write_bytes(font)
+    (sandbox / "fonts.conf").write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        '<fontconfig>\n'
+        '  <dir>/usr/share/fonts</dir>\n'
+        '  <dir>/usr/local/share/fonts</dir>\n'
+        '  <dir>/work/fonts</dir>\n'
+        '  <include ignore_missing="yes">/etc/fonts/conf.d</include>\n'
+        '  <cachedir>/tmp/fontconfig</cachedir>\n'
+        '</fontconfig>\n',
+        encoding="utf-8",
+    )
 
 
 class Adapter(marley.Adapter):
@@ -129,6 +157,7 @@ class Adapter(marley.Adapter):
                         "--bind", sandbox, "/work", "--chdir", "/work", "--",
                         "/usr/bin/python3", "-Bu", "/pilot_marley_note.py"))
         try:
+            _stage_cjk_font(self.root, sandbox)
             self.process = subprocess.Popen(
                 command, cwd=sandbox, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True,
@@ -212,6 +241,7 @@ class _NoteOracle:
                 "source_encounter_and_patient": links and intact,
                 "protected_business_state_preserved": intact,
                 "source_card_sha256": CARD_SHA, "source_fixture_sha256": COLD_SHA,
+                "staged_cjk_font_sha256": CJK_FONT_SHA,
             },
         }
 
@@ -351,7 +381,7 @@ def _run_native(base, env, password, sql, initial, request, output):
         )
         _wait(lambda: listening(app, 8000), "Marley Desk did not start", timeout=20)
         phase_file.write_text("firefox session startup")
-        browser = marley._Firefox(base, {**env, "TMPDIR": "/tmp"})
+        browser = marley._Firefox(base, {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"})
         phase_file.write_text("scoped GUI login")
         browser.login(ACTOR, role_password)
         phase_file.write_text("patient form load")
