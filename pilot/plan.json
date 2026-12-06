@@ -1,14 +1,1 @@
-{
-  "plan": [
-    {
-      "phase": "preflight",
-      "of": 2,
-      "unit": "checks"
-    },
-    {
-      "phase": "export",
-      "of": 1,
-      "unit": "file"
-    }
-  ]
-}
+{"plan":[{"phase":"preflight","of":2,"unit":"checks"},{"phase":"rollout","of":3,"unit":"episodes"},{"phase":"export","of":2,"unit":"files"}]}
