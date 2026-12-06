@@ -11,10 +11,11 @@ import sys
 
 
 FIELDS = (
-    "run_id", "mode", "adapter", "case_id", "trial", "negative_control",
+    "run_id", "mode", "split", "adapter", "case_id", "trial", "negative_control",
     "status", "stop_reason", "score", "independent_score", "protected_state", "steps",
     "gui_actions", "clicks", "typed_inputs", "key_presses", "scrolls", "moves",
-    "repeated_frames", "restore_seconds", "episode_seconds", "cleanup_complete",
+    "repeated_frames", "restore_seconds", "model_seconds", "input_tokens", "generated_tokens",
+    "episode_seconds", "cleanup_complete",
     "exported",
 )
 
@@ -88,6 +89,14 @@ def audit_episode(folder, episode, export):
     if episode["status"] == "scored":
         require(reward is not None and reward == episode["score"], "independent score differs")
         require(episode["gui_actions"] == actions, "scored episode GUI action count differs")
+        if "terminal_sha256" in episode:
+            expected_frames = {f"terminal-{int(path.stem.removeprefix('stage-')):02d}.png"
+                               for path in folder.glob("stage-*.json")}
+            require(expected_frames and expected_frames == set(episode["terminal_sha256"]),
+                    "scored episode terminal inventory differs")
+    for frame, digest in episode.get("terminal_sha256", {}).items():
+        require(re.fullmatch(r"terminal-\d{2,}.png", frame)
+                and sha256((folder / frame).read_bytes()) == digest, "terminal screenshot digest differs")
     if export is not None:
         require(episode["status"] == "scored" and episode["cleanup_complete"] is True
                 and trace and verifier, "invalid exported episode")
@@ -95,9 +104,12 @@ def audit_episode(folder, episode, export):
             "case_id": episode["case_id"], "source": episode["mode"], "reward": reward,
             "initial_sha256": episode["initial_sha256"], "trace": f"{folder.name}/steps.jsonl",
             "evidence": f"{folder.name}/episode.json", "trace_sha256": sha256(trace),
-            "verifier_sha256": sha256(verifier), "split": "calibration",
+            "verifier_sha256": sha256(verifier), "split": episode.get("split", "calibration"),
         }.items():
             require(export.get(key) == expected, "export linkage or digest differs")
+        if "terminal_sha256" in episode or "episode_sha256" in export:
+            require(export.get("episode_sha256") == sha256((folder / "episode.json").read_bytes()),
+                    "export episode receipt digest differs")
     return {
         "independent_score": reward, "clicks": counts["click"], "moves": counts["move"],
         "typed_inputs": counts["type"], "key_presses": counts["press"], "scrolls": counts["scroll"],
@@ -109,6 +121,7 @@ def audit_run(run):
     config = read_json(run / "config.json")
     summary = read_json(run / "summary.json")
     mode = summary["mode"]
+    split = config.get("split", "calibration")
     require(mode in {"reference", "model"} and mode == config["mode"]
             and summary["release"] == config["release"], "run provenance differs")
     controls = [False, True, False] if mode == "reference" else [False] * config["attempts"]
@@ -125,7 +138,8 @@ def audit_run(run):
             folder = run / f"{selector.replace(':', '--')}-{trial:02d}"
             episode = read_json(folder / "episode.json")
             require(episode["case_id"] == case["case_id"] and episode["mode"] == mode
-                    and episode["score"] == score and episode["negative_control"] is negative,
+                    and episode["score"] == score and episode["negative_control"] is negative
+                    and episode.get("split", "calibration") == split,
                     "episode receipt differs from run summary")
             if case["ready"]:
                 require(episode["initial_sha256"] == case["initial_sha256"], "ready episode fingerprint differs")
@@ -134,11 +148,13 @@ def audit_run(run):
                     "export eligibility differs")
             rows.append({
                 "run_id": run.name, "adapter": selector, "trial": trial,
+                "split": split,
                 "episode_seconds": episode["seconds"],
                 "protected_state": protected_state(selector.partition(":")[0], receipt),
                 **{key: episode.get(key) for key in (
                     "mode", "case_id", "negative_control", "status", "stop_reason", "score", "steps",
-                    "gui_actions", "restore_seconds", "cleanup_complete",
+                    "gui_actions", "restore_seconds", "cleanup_complete", "model_seconds",
+                    "input_tokens", "generated_tokens",
                 )},
                 **metrics,
             })

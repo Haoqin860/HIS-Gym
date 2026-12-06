@@ -20,6 +20,10 @@ class StepBudgetExceeded(InvalidAction):
     """The policy did not finish within the allowed number of steps."""
 
 
+class ModelDeadlineExceeded(TimeoutError):
+    """The episode deadline expired while waiting for a model action."""
+
+
 def write_json(path, value):
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
@@ -95,12 +99,13 @@ def bounded_episode(factory, root, scratch, evidence, **options):
 
 
 def run_episode(factory, root, scratch, evidence, *, reference, negative, max_steps, time_limit,
-                policy=None, expected_initial=None):
+                policy=None, expected_initial=None, split="calibration"):
     evidence.mkdir(mode=0o700)
     scratch.mkdir(mode=0o700)
     report = {
         "case_id": factory.case_id,
         "mode": "reference" if reference else "model",
+        "split": split,
         "negative_control": negative,
         "status": "unscorable",
         "score": None,
@@ -108,7 +113,10 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
         "steps": 0,
         "gui_actions": 0,
         "cleanup_complete": False,
+        "terminal_sha256": {},
     }
+    if policy is not None:
+        report.update(model_seconds=0.0, input_tokens=0, generated_tokens=0)
     started = time.monotonic()
     adapter = None
     phase = "create"
@@ -181,9 +189,18 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                     answers[role] = ""
                     while report["steps"] < max_steps:
                         observation = observe()
-                        command = policy.choose(role, instruction, observation[0], observation[1:])
+                        policy_started = time.monotonic()
+                        try:
+                            command = policy.choose(role, instruction, observation[0], observation[1:])
+                        except TimeoutError:
+                            raise ModelDeadlineExceeded("model response exceeded episode deadline") from None
+                        finally:
+                            report["model_seconds"] += time.monotonic() - policy_started
+                            usage = getattr(policy, "last_usage", None) or {}
+                            report["input_tokens"] += usage.get("input_tokens", 0)
+                            report["generated_tokens"] += usage.get("generated_tokens", 0)
                         if time.monotonic() - started > time_limit:
-                            raise TimeoutError("model response exceeded episode deadline")
+                            raise ModelDeadlineExceeded("model response exceeded episode deadline")
                         if isinstance(command, dict) and command.get("type") == "finish":
                             answer = command.get("answer", "")
                             if set(command) - {"type", "answer"} or not isinstance(answer, str) or len(answer) > 4096:
@@ -200,7 +217,10 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                         # Read it back before cleanup even if the policy did not finish.
                 if time.monotonic() - started > time_limit:
                     raise TimeoutError("episode deadline exceeded")
-                (evidence / f"terminal-{i:02d}.png").write_bytes(observe()[0])
+                terminal_name = f"terminal-{i:02d}.png"
+                terminal = observe()[0]
+                (evidence / terminal_name).write_bytes(terminal)
+                report["terminal_sha256"][terminal_name] = hashlib.sha256(terminal).hexdigest()
 
         phase = "score"
         result = validate_score(adapter.score(answers))
@@ -214,6 +234,9 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                                 else "model_invalid_action")
             report["score"] = 0
         report.update(error_phase=phase, error_type=type(exc).__name__)
+    except ModelDeadlineExceeded as exc:
+        report.update(status="model_timeout", score=0, stop_reason="model_timeout",
+                      error_phase=phase, error_type=type(exc).__name__)
     except Exception as exc:
         frames = traceback.extract_tb(exc.__traceback__)
         report.update(error_type=type(exc).__name__, error_phase=phase,
@@ -235,6 +258,8 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
             except Exception as exc:
                 report.update(status="unscorable", score=None, error_type=type(exc).__name__, error_phase="cleanup")
         report["seconds"] = round(time.monotonic() - started, 3)
+        if policy is not None:
+            report["model_seconds"] = round(report["model_seconds"], 3)
         write_json(evidence / "episode.json", report)
     return report
 
@@ -259,6 +284,9 @@ def export_rollouts(evidence, rows):
                     raise EpisodeError("trajectory frame digest differs")
             if len(steps) != episode["steps"]:
                 raise EpisodeError("trajectory step count differs")
+            for frame, digest in episode.get("terminal_sha256", {}).items():
+                if hashlib.sha256((directory_path / frame).read_bytes()).hexdigest() != digest:
+                    raise EpisodeError("terminal screenshot digest differs")
             receipt = directory_path / "verifier.json"
             if validate_score(json.loads(receipt.read_text()))["score"] != episode["score"]:
                 raise EpisodeError("trajectory label differs from independent evaluator")
@@ -268,11 +296,12 @@ def export_rollouts(evidence, rows):
                 "reward": episode["score"],
                 "initial_sha256": episode["initial_sha256"],
                 "evidence": f"{directory}/episode.json",
+                "episode_sha256": hashlib.sha256((directory_path / "episode.json").read_bytes()).hexdigest(),
                 "trace": f"{directory}/steps.jsonl",
                 "trace_sha256": hashlib.sha256(trace.read_bytes()).hexdigest(),
                 "verifier_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(),
                 "source": episode["mode"],
-                "split": "calibration",
+                "split": episode.get("split", "calibration"),
             }, ensure_ascii=False) + "\n")
             included += 1
     tmp.replace(export)

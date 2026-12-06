@@ -56,7 +56,7 @@ def to_pixels(command, size):
 
 
 class QwenPolicy:
-    def __init__(self, project, config, seed):
+    def __init__(self, project, config, seed, *, output_root=None, release=None):
         model_path = project / "models" / MODEL / REVISION
         info = json.loads((model_path / "verified.json").read_text())
         manifest = Path(__file__).resolve().parents[1] / "tools/qwen3.8-27b.json"
@@ -89,15 +89,22 @@ class QwenPolicy:
         self.model = Qwen3_5ForConditionalGeneration.from_pretrained(
             model_path, dtype=torch.bfloat16, device_map={"": 0}, local_files_only=True,
         ).eval()
+        if "checkpoint" in config:
+            from .training import COHORT_SHA, load_checkpoint
+
+            if config.get("cohort_sha256", COHORT_SHA) != COHORT_SHA:
+                raise RuntimeError("Checkpoint cohort differs from the evaluation cohort")
+            load_checkpoint(self, output_root, config["checkpoint"], release,
+                            allow_smoke=config.get("allow_smoke_checkpoint") is True)
         self.max_tokens = config["max_new_tokens"]
         self.history = {}
+        self.last_usage = None
         print(f"vision_policy=Qwen/{MODEL} revision={REVISION} physical_gpu={index}", flush=True)
 
     def start_role(self, role):
         self.history[role] = []
 
-    def choose(self, role, instruction, png, size):
-        prior = self.history[role][-10:]
+    def encode_prompt(self, role, instruction, png, prior):
         with self.image.open(io.BytesIO(png)) as frame:
             image = frame.convert("RGB")
         messages = [
@@ -108,13 +115,20 @@ class QwenPolicy:
                 {"type": "image", "image": image},
             ]},
         ]
-        inputs = self.processor.apply_chat_template(
+        return self.processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True,
             return_dict=True, return_tensors="pt", enable_thinking=False,
         ).to(self.model.device)
+
+    def choose(self, role, instruction, png, size):
+        self.last_usage = None
+        inputs = self.encode_prompt(role, instruction, png, self.history[role][-10:])
         with self.torch.inference_mode():
             ids = self.model.generate(**inputs, max_new_tokens=self.max_tokens, do_sample=False)
-        value = self.processor.decode(ids[0, inputs.input_ids.shape[-1]:], skip_special_tokens=True).strip()
+        input_tokens = inputs.input_ids.shape[-1]
+        self.last_usage = {"input_tokens": input_tokens,
+                           "generated_tokens": ids.shape[-1] - input_tokens}
+        value = self.processor.decode(ids[0, input_tokens:], skip_special_tokens=True).strip()
         try:
             command = json.loads(value)
         except json.JSONDecodeError as exc:

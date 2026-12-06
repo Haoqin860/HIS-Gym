@@ -14,6 +14,7 @@ import signal
 import tempfile
 
 from .runner import bounded_episode, export_rollouts, stop, write_json
+from .study import resolve_study_config
 
 
 PROJECT = Path("/data/L202500121/qinhao/Hospital_Sandboxes/qinhao")
@@ -105,21 +106,24 @@ def write_seed_evidence(output, evidence, config, cohort_bytes):
 
 
 def main():
-    config = json.loads(Path(__file__).with_name("config.json").read_text())
+    config = resolve_study_config(json.loads(Path(__file__).with_name("config.json").read_text()))
     run_id = os.environ.get("ORX_RUN_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
     seed_data = config["mode"] == "seed_data"
+    training = config["mode"] == "train"
     reference = config["mode"] == "reference"
-    if not reference and not seed_data and config["mode"] != "model":
+    if config["mode"] not in {"reference", "seed_data", "model", "train"}:
         raise SystemExit("Unknown policy mode")
-    if not seed_data:
-        budgets = [config["max_steps"], config["episode_seconds"]]
-        if not reference:
-            budgets.extend((config["attempts"], config["model"]["max_new_tokens"],
-                            config["model"]["minimum_free_mib"]))
-        if any(type(value) is not int or value <= 0 for value in budgets):
-            raise SystemExit("Run budgets must be positive integers")
+    budgets = [] if seed_data or training else [config["max_steps"], config["episode_seconds"]]
+    if config["mode"] == "model":
+        budgets.append(config["attempts"])
+    if training or config["mode"] == "model":
+        budgets.extend((config["model"]["max_new_tokens"], config["model"]["minimum_free_mib"]))
+        if type(config["seed"]) is not int or not 0 <= config["seed"] < 2**32:
+            raise SystemExit("A recorded nonnegative seed is required")
+    if any(type(value) is not int or value <= 0 for value in budgets):
+        raise SystemExit("Run budgets must be positive integers")
     output = PROJECT / "his-gym-experiments" / "evidence"
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     if output.resolve() != output or output.stat().st_mode & 0o077:
@@ -127,13 +131,22 @@ def main():
     evidence = output / run_id
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
-    emit(phase="preflight", step=0, of=1 if seed_data else 2, unit="checks")
+    checks = 1 if seed_data else 3 if training else 2
+    emit(phase="preflight", step=0, of=checks, unit="checks")
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
     emit(step=1)
     if seed_data:
         cohort_bytes = Path(__file__).with_name("data").joinpath("contact-transfer-cohort.json").read_bytes()
         return write_seed_evidence(output, evidence, config, cohort_bytes)
+    if training:
+        from .training import train
+
+        write_json(evidence / "config.json", {**config, "orx_commit": os.environ.get("ORX_COMMIT")})
+        print(f"pilot mode=train release={config['release']} smoke={config['training']['smoke']}", flush=True)
+        print("TRAIN_SUMMARY " + json.dumps(train(PROJECT, output, evidence, config, emit), ensure_ascii=False),
+              flush=True)
+        return 0
     names = config["adapters"]
     modules, adapters = load_adapters(names)
     if "openhospital" in modules and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
@@ -168,28 +181,31 @@ def main():
 
         parents = calibration_initial_states(output, config, adapters, provenance)
         random.seed(config["seed"])
-        policy = QwenPolicy(PROJECT, config["model"], config["seed"])
+        policy = QwenPolicy(PROJECT, config["model"], config["seed"], output_root=output, release=config["release"])
 
     emit(step=2)
     summary = {"release": config["release"], "mode": config["mode"], "cases": {}, "planned": len(names) * len(controls)}
     accepted = []
     attempts = {name: [] for name in names}
     first = dict(parents)
-    done = scored = 0
+    done = scored = independently_scored = successes = 0
     signal.signal(signal.SIGTERM, stop)
     emit(phase="rollout", step=0, of=summary["planned"], unit="episodes")
 
     def collect(name, index, directory, report):
-        nonlocal done, scored
+        nonlocal done, scored, independently_scored, successes
         if reference and index == 1:
             first[name] = report["initial_sha256"]
         attempts[name].append((directory, report))
         safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "stop_reason", "error_phase",
+                                      "model_seconds", "input_tokens", "generated_tokens",
                                       "error_type", "location", "diagnostic") if k in report}
         print("episode " + json.dumps({"adapter": name, "trial": index, **safe}, ensure_ascii=False), flush=True)
         done += 1
         scored += report["score"] is not None
-        emit(step=done, m={"scored": scored})
+        independently_scored += report["status"] == "scored"
+        successes += report["status"] == "scored" and report["score"] == 1
+        emit(step=done, m={"scored": scored, "independent_scores": independently_scored, "successes": successes})
 
     with ExitStack() as resources:
         scratch = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp")))
@@ -218,7 +234,7 @@ def main():
                 args = (factory, PROJECT, scratch / directory, evidence / directory)
                 opts = dict(reference=reference, negative=negative, max_steps=config["max_steps"],
                             time_limit=config["episode_seconds"], policy=policy,
-                            expected_initial=first.get(name))
+                            expected_initial=first.get(name), split=config.get("split", "calibration"))
                 if pool is None:
                     collect(name, index, directory, bounded_episode(*args, **opts))
                 else:
@@ -248,6 +264,8 @@ def main():
     summary["exported"] = export_rollouts(evidence, accepted)
     emit(step=1)
     summary["scored"] = scored
+    summary["independent_scores"] = independently_scored
+    summary["successes"] = successes
     write_json(evidence / "summary.json", summary)
     emit(step=2, m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
                     "exported_rollouts": summary["exported"]})
