@@ -375,11 +375,19 @@ def _run_native(base, env, password, sql, initial, request, output):
             group = f'.inner-group-button[data-label="{create}"]'
             selector = group + " button" if control == "create" else group + f' a[data-label="{note}"]'
         elif control == "full_form":
-            _wait(lambda: browser.evaluate(
-                "const q=frappe.quick_entry; return !!(q && q.doctype==='Clinical Note' && q.dialog && "
-                "q.dialog.custom_actions.find('button').first().text().trim()===__('Edit Full Form'));",
-            ), "Marley Clinical Note quick entry did not open", timeout=20)
-            selector = ".modal .custom-actions button"
+            # Frappe marks the dialog displayed after its show animation finishes.
+            return _wait(lambda: browser.evaluate("""
+                const entry = frappe.quick_entry;
+                const dialog = entry && entry.doctype === 'Clinical Note' && entry.dialog;
+                if (!dialog || !dialog.display || window.cur_dialog !== dialog) return null;
+                const button = dialog.custom_actions.find('button').get(0);
+                if (!button || button.disabled || button.textContent.trim() !== __('Edit Full Form')) return null;
+                const box = button.getBoundingClientRect();
+                if (!box.width || !box.height) return null;
+                const x = Math.round(box.left + box.width / 2);
+                const y = Math.round(box.top + box.height / 2);
+                return button.contains(document.elementFromPoint(x, y)) ? [x, y, 0] : null;
+            """), "Marley Clinical Note full-form control did not become visible", timeout=20)
         elif control == "editor":
             values = [request["note"][field] for field in NOTE_FIELDS]
             _wait(lambda: browser.evaluate(
