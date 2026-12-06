@@ -776,20 +776,74 @@ class Adapter:
             f"WHERE GP_UG_ID_A='{GROUP}' AND GP_ACTIVE='1'", readonly=True,
         ).decode().splitlines()) == set(PERMISSIONS)
 
+    @staticmethod
+    def _login_fields(controls):
+        names = [control for control in controls if control.window == "Login" and control.kind == "field"]
+        passwords = [control for control in controls if control.window == "Login" and control.kind == "password"]
+        return (names[0], passwords[0]) if len(names) == len(passwords) == 1 else None
+
+    def _last_login_stamp(self):
+        rows = self._sql(
+            f"SELECT US_LAST_LOGIN FROM oh_user WHERE US_ID_A='{ACTOR}'", readonly=True,
+        ).decode().splitlines()
+        if len(rows) != 1:
+            raise EpisodeError("OpenHospital could not read the unique staff login stamp")
+        return rows[0]
+
+    def _submit_login(self, fields, *, retry_from=None):
+        for control, value in zip(fields, (ACTOR, self.staff_password)):
+            self.act(control.click())
+            if retry_from is not None:
+                self.act({"type": "press", "key": "Ctrl+a"})
+            self.act({"type": "type", "text": value})
+        if retry_from is None or (
+            self._login_fields(self._view()) is not None and self._last_login_stamp() == retry_from
+        ):
+            self.act({"type": "press", "key": "Return"})
+
+    def _login_handoff(self, initial_login):
+        retry_at = time.monotonic() + 8
+        retry_available = True
+
+        def menu():
+            nonlocal retry_available
+            controls = self._view()
+            ready = [control for control in controls if control.window == "MainMenu"
+                     and control.kind == "button" and control.label == "Admission/Patient"]
+            if len(ready) == 1:
+                return ready[0]
+            fields = self._login_fields(controls)
+            if retry_available and fields is not None and time.monotonic() >= retry_at:
+                retry_available = False
+                if self._last_login_stamp() == initial_login:
+                    self._submit_login(fields, retry_from=initial_login)
+            return None
+
+        return self._wait(menu, "the Admission/Patient button after login", seconds=42,
+                          on_timeout=self._login_handoff_diagnostic)
+
+    def _login_handoff_diagnostic(self):
+        controls = self.last_view or ()
+        login = [control for control in controls if control.window == "Login"]
+        menu = [control for control in controls if control.window == "MainMenu"]
+        return (
+            f"Login fields={sum(c.kind == 'field' for c in login)}, "
+            f"password fields={sum(c.kind == 'password' for c in login)}, "
+            f"MainMenu windows={sum(c.kind == 'window' for c in menu)}, "
+            f"buttons={sum(c.kind == 'button' for c in menu)}, "
+            f"Admission/Patient buttons={sum(c.kind == 'button' and c.label == 'Admission/Patient' for c in menu)}"
+        )
+
     def enter(self, role):
         if role != ROLE or self.baseline is not None:
             raise EpisodeError("OpenHospital requires one dedicated patient records session")
         self._start_display()
         self._start_gui()
-        user = self._one(lambda c: c.window == "Login" and c.kind == "field",
-                         "the native staff login", seconds=110, on_timeout=self._login_diagnostic)
-        password = self._one(lambda c: c.window == "Login" and c.kind == "password", "the password field")
-        self.act(user.click())
-        self.act({"type": "type", "text": ACTOR})
-        self.act(password.click())
-        self.act({"type": "type", "text": self.staff_password})
-        self.act({"type": "press", "key": "Return"})
-        self._button("Admission/Patient", "MainMenu", seconds=20)
+        fields = self._wait(lambda: self._login_fields(self._view()), "the native staff login",
+                            seconds=110, on_timeout=self._login_diagnostic)
+        initial_login = self._last_login_stamp()
+        self._submit_login(fields)
+        self._login_handoff(initial_login)
         if not self._verified_role():
             raise EpisodeError("OpenHospital staff identity or native grants differ")
         self.baseline = self._snapshot()

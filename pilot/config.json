@@ -5,19 +5,11 @@
   "adapters": [
     "openhospital",
     "openhospital:patient-identity",
-    "gnuhealth",
-    "gnuhealth:no-show",
-    "marley",
     "openhospital:p02-contact",
     "openhospital:p03-contact",
     "openhospital:p04-contact",
     "openhospital:p05-contact",
-    "openhospital:p06-contact",
-    "marley:p02-contact",
-    "marley:p03-contact",
-    "marley:p04-contact",
-    "marley:p05-contact",
-    "marley:p06-contact"
+    "openhospital:p06-contact"
   ],
   "max_steps": 100,
   "episode_seconds": 420
