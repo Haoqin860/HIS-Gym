@@ -16,7 +16,8 @@
     "marley:p04-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
     "marley:p05-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
     "marley:p06-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
-    "openhospital_identity": "aeabb6a8-c249-4d02-9602-51dbdb58bd45"
+    "openhospital_identity": "aeabb6a8-c249-4d02-9602-51dbdb58bd45",
+    "marley_note": "28378cf6-e0e1-454d-a945-a0a7fbb2b87c"
   },
   "cases": {
     "openhospital": {
@@ -114,6 +115,12 @@
       "adapter_sha256": "b182afbe9a91352870d2d0c4cd48f11f790bad532258539a9bedd2ce94b30a49",
       "initial_sha256": "a84eb5e0b8f1c0bbbd90dc8c6760e75efa4bf1d90c3cd1ce8d791f151d085a1e",
       "calibration_run": "aeabb6a8-c249-4d02-9602-51dbdb58bd45"
+    },
+    "marley_note": {
+      "case_id": "h30/H30-MARLEY-P01-g03-clinical-note-create-w5-r01",
+      "adapter_sha256": "687cd3df67fdfb45d80afe72fd8db8232d16240840e9afc68665026babfa5dc2",
+      "initial_sha256": "34431c3ad9a1811492102fe80433d67f2fcd2ea42088713957fe710ea2c7c80b",
+      "calibration_run": "28378cf6-e0e1-454d-a945-a0a7fbb2b87c"
     }
   }
 }
