@@ -1,6 +1,6 @@
-<signal name="loss" label="Action token loss" digits="6" />
-<signal name="updates" label="Optimizer updates" digits="0" />
-<view headline="updates loss">
-  <chart phase="train" y="loss" ghost="false" />
-  <stats of="updates loss" />
+<signal name="independent_scores" label="Independent scores" digits="0" />
+<signal name="successes" label="Task successes" digits="0" />
+<signal name="exported_rollouts" label="Exported rollouts" digits="0" />
+<view headline="independent_scores exported_rollouts">
+  <stats of="independent_scores successes exported_rollouts" />
 </view>

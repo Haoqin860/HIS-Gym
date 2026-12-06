@@ -1,15 +1,7 @@
 {
-  "release": "his-gym-preflight-r81455a73371a9c08-20261201",
-  "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
-  "mode": "train",
-  "seed": 42,
-  "model": {
-    "minimum_free_mib": 60000,
-    "max_new_tokens": 256
-  },
-  "training": {
-    "smoke": true,
-    "epochs": 1,
-    "learning_rate": 0.001
+  "study_arm": "smoke-seed-sft",
+  "checkpoint": {
+    "run_id": "11c7a2b8-7f24-4b22-8b00-5a49b48454c7",
+    "sha256": "18be4678f8e94e8cc468caadb8ebca25f53badd6e696b136285c0bf1958063d4"
   }
 }
