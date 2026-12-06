@@ -49,6 +49,8 @@ def protected_state(adapter, receipt):
             "target_immutable_fields_preserved", "linked_contact_and_phone_history_preserved",
             "protected_business_state_preserved",
         )]
+    elif adapter == "openhospital_identity":
+        flags = [checks.get("protected_state_intact")]
     elif adapter == "openhospital":
         flags = [checks.get("other_patient_rows_unchanged")]
         for key in ("collateral_fields", "collateral_tables"):

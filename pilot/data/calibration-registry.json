@@ -15,7 +15,8 @@
     "marley:p03-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
     "marley:p04-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
     "marley:p05-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
-    "marley:p06-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32"
+    "marley:p06-contact": "f0752fec-f503-49a5-85fb-de788e2c2a32",
+    "openhospital_identity": "aeabb6a8-c249-4d02-9602-51dbdb58bd45"
   },
   "cases": {
     "openhospital": {
@@ -107,6 +108,12 @@
       "calibration_run": "f0752fec-f503-49a5-85fb-de788e2c2a32",
       "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
       "initial_sha256": "849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810"
+    },
+    "openhospital_identity": {
+      "case_id": "h30/H30-OPENHOSPITAL-P01-p01-same-name-profile-w3-r01-01-gui-read-v1",
+      "adapter_sha256": "b182afbe9a91352870d2d0c4cd48f11f790bad532258539a9bedd2ce94b30a49",
+      "initial_sha256": "a84eb5e0b8f1c0bbbd90dc8c6760e75efa4bf1d90c3cd1ce8d791f151d085a1e",
+      "calibration_run": "aeabb6a8-c249-4d02-9602-51dbdb58bd45"
     }
   }
 }

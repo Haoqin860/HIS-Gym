@@ -2,7 +2,7 @@
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "cohort_sha256": "030c72d3ab880a1e0cb7660e0cb7d846f585024283e873da4a32945827bd868c",
-  "registry_sha256": "93bf076289b04085f3d683477e70f3129de0334dd13972f8a060cb85c39897c1",
+  "registry_sha256": "301938a3d1f9c417cd4c1b6c3027227b77ac8e5565315a0093d621a7480bf26b",
   "attempts": 1,
   "seed": 42,
   "max_steps": 32,
