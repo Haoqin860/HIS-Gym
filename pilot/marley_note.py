@@ -62,7 +62,6 @@ def _stage_cjk_font(root, sandbox):
         '<fontconfig>\n'
         '  <dir>/usr/share/fonts</dir>\n'
         '  <dir>/usr/local/share/fonts</dir>\n'
-        '  <dir>/work/fonts</dir>\n'
         '  <include ignore_missing="yes">/etc/fonts/conf.d</include>\n'
         '  <cachedir>/tmp/fontconfig</cachedir>\n'
         '</fontconfig>\n',
@@ -154,6 +153,7 @@ class Adapter(marley.Adapter):
             command.extend(("--ro-bind", source, dest))
         command.extend(("--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
                         "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
+                        "--ro-bind", sandbox / "fonts", "/usr/local/share/fonts",
                         "--bind", sandbox, "/work", "--chdir", "/work", "--",
                         "/usr/bin/python3", "-Bu", "/pilot_marley_note.py"))
         try:
