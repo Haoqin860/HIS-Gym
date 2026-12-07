@@ -7,7 +7,7 @@ import json
 from . import marley
 
 PROVENANCE_FILES = ("marley.py",)
-PROTOCOL = "native-contact-site-transfer-v1"
+PROTOCOL = "native-contact-site-transfer-v2-cjk"
 
 
 @dataclass(frozen=True)

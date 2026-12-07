@@ -27,6 +27,10 @@ APP_CACHE_SHA = "c902a22c88a8faf6568ebf3f2b2ed1d12b888541ba928f63ac2ecc0d1abab84
 ENGINE_CACHE_SHA = "880af890ea7229474b2bd3b1fd8c3a5b0e850e94dbb4ac6664175e617d353951"
 LOCAL_BROWSER = Path("/var/tmp/his-gym-firefox-runtime")
 BROWSER_MANIFEST_SHA = "deb54f76eaf5aa2722ba3a4e7a05a106e73cad3eedb20b988f27a391300b801b"
+CJK_FONT = Path("native_parallel/openhospital/fonts/NotoSansCJKsc-Regular.otf")
+CJK_FONT_BYTES = 16_437_364
+CJK_FONT_SHA = "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+GUI_REVISION = "cjk-v1"
 ACTOR_ROLE = "HISGym identity"
 DESK_SETUP_APPS = ("frappe", "erpnext")
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
@@ -232,9 +236,33 @@ def _browser_runtime(root):
     return local
 
 
+def _stage_cjk_font(root, sandbox):
+    try:
+        with (root / CJK_FONT).open("rb") as source:
+            font = source.read(CJK_FONT_BYTES + 1)
+    except OSError:
+        raise RuntimeError("Marley contact CJK font is unavailable") from None
+    _require(len(font) == CJK_FONT_BYTES and _sha(font) == CJK_FONT_SHA,
+             "Marley contact CJK font checksum mismatch")
+    fonts = sandbox / "fonts"
+    fonts.mkdir(mode=0o700)
+    (fonts / CJK_FONT.name).write_bytes(font)
+    (sandbox / "fonts.conf").write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        '<fontconfig>\n'
+        '  <dir>/usr/share/fonts</dir>\n'
+        '  <dir>/usr/local/share/fonts</dir>\n'
+        '  <include ignore_missing="yes">/etc/fonts/conf.d</include>\n'
+        '  <cachedir>/tmp/fontconfig</cachedir>\n'
+        '</fontconfig>\n',
+        encoding="utf-8",
+    )
+
+
 class Adapter:
     case_key = "p01-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
     roles = ("identity",)
 
     def __init__(self, root: Path, work: Path):
@@ -325,9 +353,11 @@ class Adapter:
             command.extend(("--ro-bind", source, dest))
         command.extend(("--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
                         "--dev", "/dev", "--tmpfs", "/dev/shm", "--tmpfs", "/tmp",
+                        "--ro-bind", sandbox / "fonts", "/usr/local/share/fonts",
                         "--bind", sandbox, "/work", "--chdir", "/work", "--",
                         "/usr/bin/python3", "-Bu", "/pilot_marley.py"))
         try:
+            _stage_cjk_font(self.root, sandbox)
             self.process = subprocess.Popen(
                 command, cwd=sandbox, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True,
@@ -435,27 +465,27 @@ class Adapter:
 
 class _P02Contact(Adapter):
     case_key = "p02-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
 
 
 class _P03Contact(Adapter):
     case_key = "p03-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
 
 
 class _P04Contact(Adapter):
     case_key = "p04-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
 
 
 class _P05Contact(Adapter):
     case_key = "p05-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
 
 
 class _P06Contact(Adapter):
     case_key = "p06-contact"
-    case_id = _CONTACT_CASES[case_key].case_id
+    case_id = _CONTACT_CASES[case_key].case_id + "-" + GUI_REVISION
 
 
 VARIANTS = {
@@ -892,7 +922,7 @@ def _run_native(base, case, cfg, env, password, sql, reset, fingerprint, initial
         )
         _wait(lambda: listening(app, 8000), "Marley Desk did not start", timeout=20)
         phase_file.write_text("firefox session startup")
-        browser = _Firefox(base, {**env, "TMPDIR": "/tmp"})
+        browser = _Firefox(base, {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"})
         phase_file.write_text("scoped GUI login")
         browser.login(case.actor, role_password)
         phase_file.write_text("patient form load")
@@ -943,7 +973,8 @@ def _run_native(base, case, cfg, env, password, sql, reset, fingerprint, initial
                 value = None
             elif operation == "score":
                 value = oracle.score()
-                value["provenance"] = {"desk_setup_complete_apps": list(DESK_SETUP_APPS)}
+                value["provenance"] = {"desk_setup_complete_apps": list(DESK_SETUP_APPS),
+                                       "gui_revision": GUI_REVISION, "staged_cjk_font_sha256": CJK_FONT_SHA}
             else:
                 raise RuntimeError("Unknown Marley sandbox operation")
         _send(output, {"value": value})
