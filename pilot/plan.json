@@ -2,23 +2,23 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 3,
+      "of": 2,
       "unit": "checks"
     },
     {
       "phase": "rollout",
-      "of": 10,
+      "of": 5,
       "unit": "episodes"
     },
     {
       "phase": "export",
-      "of": 3,
-      "unit": "reports"
+      "of": 1,
+      "unit": "report"
     }
   ],
   "brief": {
-    "healthy": "复用完全相同的私有文件，训练更新为零。受保护数据库统一延时后评分。",
-    "noise": "冻结基础模型和动作头的能力可不同；保留全部零分。",
-    "worth_a_flag": "起态、权重哈希、读回时点、清理或正反例不符。"
+    "healthy": "单条开发示范的低层 GUI 重放，五个复位与独立评分。",
+    "noise": "不加载 GPU，输入值从当次任务指令复制。",
+    "worth_a_flag": "清理、固定六秒、起态或回执不符。"
   }
 }

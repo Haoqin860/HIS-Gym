@@ -1,4 +1,3 @@
-<signal name="native_scores" label="Native scores" digits="0" />
-<signal name="frozen_success" label="Frozen Qwen successes" digits="0" />
-<signal name="trained_readout_success" label="Trained GUI policy successes" digits="0" />
-<view headline="trained_readout_success native_scores"><stats of="frozen_success trained_readout_success native_scores" /></view>
+<signal name="replay_success" label="Successful procedural replays" digits="0" />
+<signal name="native_scores" label="Independent GUI scores" digits="0" />
+<view headline="replay_success native_scores"><stats of="replay_success native_scores" /></view>
