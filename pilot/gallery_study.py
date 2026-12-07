@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from . import training
+from .marley import CJK_FONT_SHA, GUI_REVISION
 from .marley_gallery import CASES
 from .model import MODEL, REVISION, ROLE_PROMPT, QwenPolicy
 from .runner import write_json
@@ -42,6 +43,8 @@ def example_rows(folder, source, expected_initial):
             "Source example initialization or role differs")
     metrics, verifier = audit_episode(run, episode, exports[0])
     require(metrics["independent_score"] == 1 and protected_state("marley_site", verifier) == "preserved"
+            and verifier["provenance"]["gui_revision"] == GUI_REVISION
+            and verifier["provenance"]["staged_cjk_font_sha256"] == CJK_FONT_SHA
             and verifier["provenance"]["request_split"] == "support"
             and verifier["provenance"]["request_sha256"] == source.request_sha256
             and verifier["reason"] == "contact_corrected", "Source example failed the native verifier")

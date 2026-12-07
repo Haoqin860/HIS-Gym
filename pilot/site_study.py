@@ -10,6 +10,7 @@ import tempfile
 from uuid import UUID
 
 from . import training
+from .marley import CJK_FONT_SHA, GUI_REVISION
 from .marley_site import CASES, PROTOCOL
 from .model import MODEL, REVISION, QwenPolicy
 from .runner import bounded_episode, export_rollouts, write_json
@@ -20,7 +21,7 @@ from tools.build_seed_data import examples
 ARMS = ("frozen", "source-only", "mixed")
 SUPPORT = tuple(c for c in CASES if c.split == "support")
 TEST = tuple(c for c in CASES if c.split == "test")
-METHOD = "gui-site-mixture-v1"
+METHOD = "gui-site-mixture-cjk-v2"
 
 
 def selector(case):
@@ -59,6 +60,8 @@ def support_rows(reference, release, initial):
         require(metrics["independent_score"] == 1 and protected_state("marley_site", receipt) == "preserved"
                 and receipt["reason"] == "contact_corrected" and receipt["integrity"]["target_saved_by_role"]
                 and receipt["provenance"]["request_sha256"] == c.request_sha256
+                and receipt["provenance"]["gui_revision"] == GUI_REVISION
+                and receipt["provenance"]["staged_cjk_font_sha256"] == CJK_FONT_SHA
                 and receipt["provenance"]["request_split"] == "support", "Support scorer or task identity differs")
         trace = json_lines((folder / "steps.jsonl").read_bytes())
         require(len(trace) == episode["gui_actions"] + 1 and trace[-1]["action"]["type"] == "finish",
