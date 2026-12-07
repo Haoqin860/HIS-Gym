@@ -1,3 +1,5 @@
-<signal name="replay_success" label="Successful procedural replays" digits="0" />
-<signal name="native_scores" label="Independent GUI scores" digits="0" />
-<view headline="replay_success native_scores"><stats of="replay_success native_scores" /></view>
+<signal name="native_scores" label="Independent scores" digits="0" />
+<signal name="frozen_success" label="Frozen successes" digits="0" />
+<signal name="trained_readout_success" label="Trained successes" digits="0" />
+<signal name="fixed_replay_success" label="Replay successes" digits="0" />
+<view headline="native_scores trained_readout_success"><stats of="native_scores frozen_success trained_readout_success fixed_replay_success" /></view>

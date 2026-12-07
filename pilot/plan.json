@@ -2,23 +2,23 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 2,
+      "of": 3,
       "unit": "checks"
     },
     {
       "phase": "rollout",
-      "of": 5,
+      "of": 15,
       "unit": "episodes"
     },
     {
       "phase": "export",
-      "of": 1,
-      "unit": "report"
+      "of": 4,
+      "unit": "reports"
     }
   ],
   "brief": {
-    "healthy": "单条开发示范的低层 GUI 重放，五个复位与独立评分。",
-    "noise": "不加载 GPU，输入值从当次任务指令复制。",
-    "worth_a_flag": "清理、固定六秒、起态或回执不符。"
+    "healthy": "同一批虚拟医院改用1024×768窗口，交错执行三种策略，独立评分和清理15回合。",
+    "noise": "动作头可能因布局变化弃答。模型和固定重放的零分均为观测结果。",
+    "worth_a_flag": "回执或输入不匹配、环境错误、没有独立分或保护状态异常。"
   }
 }

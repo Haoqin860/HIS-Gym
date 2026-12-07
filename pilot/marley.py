@@ -935,6 +935,10 @@ def _run_native(base, case, cfg, env, password, sql, reset, fingerprint, initial
         _wait(lambda: listening(app, 8000), "Marley Desk did not start", timeout=20)
         phase_file.write_text("firefox session startup")
         browser = _Firefox(base, {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"})
+        if request.get("compact_window") is True:
+            rect = browser.command("/window/rect", {"width": 1024, "height": 768})
+            _require((rect["width"], rect["height"]) == (1024, 768),
+                     "Marley native compact window dimensions differ")
         phase_file.write_text("scoped GUI login")
         browser.login(case.actor, role_password)
         phase_file.write_text("patient form load")
