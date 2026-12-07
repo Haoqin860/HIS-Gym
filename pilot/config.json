@@ -1,3 +1,35 @@
 {
-  "study_arm": "baseline"
+  "release": "his-gym-preflight-r81455a73371a9c08-20261201",
+  "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
+  "cohort_sha256": "030c72d3ab880a1e0cb7660e0cb7d846f585024283e873da4a32945827bd868c",
+  "attempts": 1,
+  "seed": 42,
+  "episode_seconds": 420,
+  "mode": "model",
+  "study_sha256": "a0118d566a68ca21ae8a71c04133f807115cd340d5cfe36cdf18417103480d0d",
+  "adapters": [
+    "openhospital",
+    "openhospital:patient-identity",
+    "openhospital:p02-contact",
+    "openhospital:p03-contact",
+    "openhospital:p04-contact",
+    "openhospital:p05-contact",
+    "openhospital:p06-contact"
+  ],
+  "model": {
+    "minimum_free_mib": 60000,
+    "max_new_tokens": 256
+  },
+  "max_steps": 32,
+  "calibration_runs": {
+    "openhospital": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:patient-identity": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:p02-contact": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:p03-contact": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:p04-contact": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:p05-contact": "e574cbc0-521b-4302-b62e-be962ab5ea64",
+    "openhospital:p06-contact": "e574cbc0-521b-4302-b62e-be962ab5ea64"
+  },
+  "split": "development",
+  "development_comparison": "frozen-base-on-seed-development-sites-v1"
 }
