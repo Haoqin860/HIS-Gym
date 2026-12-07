@@ -1,6 +1,5 @@
-<signal name="frozen_success" label="Frozen successes" digits="0" />
-<signal name="source_only_success" label="Source-only successes" digits="0" />
-<signal name="mixed_success" label="Mixed-site successes" digits="0" />
-<signal name="native_scores" label="Native scores" digits="0" />
-<signal name="loss" label="Action loss" />
-<view headline="mixed_success native_scores"><stats of="frozen_success source_only_success mixed_success native_scores" /><chart y="loss" phase="train" ghost="false" /></view>
+<signal name="native_scores" label="Independent GUI scores" digits="0" />
+<signal name="mixed_alone_success" label="Trained without example" digits="0" />
+<signal name="frozen_example_success" label="Frozen with example" digits="0" />
+<signal name="mixed_example_success" label="Trained with example" digits="0" />
+<view headline="mixed_example_success native_scores"><stats of="mixed_alone_success frozen_example_success mixed_example_success native_scores" /></view>
