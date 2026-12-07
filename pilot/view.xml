@@ -1,7 +1,4 @@
-<signal name="independent_scores" label="Independently scored episodes" digits="0" />
-<signal name="successes" label="Task successes" digits="0" />
-<signal name="eligible_feedback_episodes" label="Eligible feedback episodes" digits="0" />
-<signal name="exported_rollouts" label="Exported rollouts" digits="0" />
-<view headline="eligible_feedback_episodes successes">
-  <stats of="independent_scores successes eligible_feedback_episodes exported_rollouts" />
-</view>
+<signal name="ready_cases" label="Calibrated requests" digits="0" />
+<signal name="independent_scores" label="Native scores" digits="0" />
+<signal name="exported_rollouts" label="Sealed rollouts" digits="0" />
+<view headline="ready_cases independent_scores"><stats of="ready_cases independent_scores exported_rollouts" /></view>
