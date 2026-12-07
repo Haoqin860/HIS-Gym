@@ -3,4 +3,4 @@
 <signal name="mixed_success" label="Mixed-site successes" digits="0" />
 <signal name="native_scores" label="Native scores" digits="0" />
 <signal name="loss" label="Action loss" />
-<view headline="mixed_success native_scores"><stats of="frozen_success source_only_success mixed_success native_scores" /><chart of="loss" phase="train" ghost="false" /></view>
+<view headline="mixed_success native_scores"><stats of="frozen_success source_only_success mixed_success native_scores" /><chart y="loss" phase="train" ghost="false" /></view>
