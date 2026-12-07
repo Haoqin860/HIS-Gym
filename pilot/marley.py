@@ -31,6 +31,8 @@ CJK_FONT = Path("native_parallel/openhospital/fonts/NotoSansCJKsc-Regular.otf")
 CJK_FONT_BYTES = 16_437_364
 CJK_FONT_SHA = "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
 GUI_REVISION = "cjk-v1"
+SCORE_REVISION = "native-commit-settle-6s-v1"
+SCORE_SETTLE_SECONDS = 6
 ACTOR_ROLE = "HISGym identity"
 DESK_SETUP_APPS = ("frappe", "erpnext")
 WRONG_MOBILE = "13900001997"  # Legacy synthetic negative control.
@@ -433,7 +435,17 @@ class Adapter:
         self._call("confirm_reference", negative=negative, written=written)
 
     def score(self, answers):
-        return self._call("score")
+        # Frappe can commit after the last screenshot. Apply one fixed observation
+        # window to every episode before the first final SQL query.
+        started = time.monotonic()
+        time.sleep(SCORE_SETTLE_SECONDS)
+        waited = time.monotonic() - started
+        result = self._call("score")
+        result["provenance"].update(
+            score_revision=SCORE_REVISION, observation_delay_seconds=SCORE_SETTLE_SECONDS,
+            observed_delay_seconds=round(waited, 3),
+        )
+        return result
 
     def _check_role(self, role):
         if role not in self.roles:
