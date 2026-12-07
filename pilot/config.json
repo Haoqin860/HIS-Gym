@@ -1,7 +1,8 @@
 {
-  "study_arm": "feedback-rollout",
+  "study_arm": "continue-feedback",
   "checkpoint": {
     "run_id": "a2f3dd83-bd22-45ff-83c9-6c491391a391",
     "sha256": "95dc5fd20abe403f5ec8cfef8a674a687b130e3c4740f904588bfeb59af5d2bf"
-  }
+  },
+  "rollout_run_id": "72082188-c55c-4ffd-b55e-aa17952b9095"
 }
