@@ -2,7 +2,7 @@
   "mode": "site_transfer",
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
-  "reference_run": "e320094d-602a-41ab-a070-39b361ddd1af",
+  "reference_run": "17322f56-1a52-491a-8be2-d17450d49293",
   "source_checkpoint": {
     "run_id": "a2f3dd83-bd22-45ff-83c9-6c491391a391",
     "sha256": "95dc5fd20abe403f5ec8cfef8a674a687b130e3c4740f904588bfeb59af5d2bf"
