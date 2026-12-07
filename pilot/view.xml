@@ -1,4 +1,5 @@
-<signal name="ready_cases" label="Calibrated requests" digits="0" />
-<signal name="independent_scores" label="Native scores" digits="0" />
-<signal name="exported_rollouts" label="Sealed rollouts" digits="0" />
-<view headline="ready_cases independent_scores"><stats of="ready_cases independent_scores exported_rollouts" /></view>
+<signal name="native_scores" label="Independent GUI scores" digits="0" />
+<signal name="mixed_alone_success" label="Trained without example" digits="0" />
+<signal name="frozen_example_success" label="Frozen with example" digits="0" />
+<signal name="mixed_example_success" label="Trained with example" digits="0" />
+<view headline="mixed_example_success native_scores"><stats of="mixed_alone_success frozen_example_success mixed_example_success native_scores" /></view>

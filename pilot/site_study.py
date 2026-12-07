@@ -108,11 +108,11 @@ def store_adapter(evidence, policy, base, head, probe, metadata):
     return reloaded.requires_grad_(False).eval(), checksum
 
 
-def summarize_arm(folder, config, episodes):
+def summarize_arm(folder, config, episodes, name_of):
     cases = {}
     accepted = []
     for case, directory, report in episodes:
-        name = selector(case)
+        name = name_of(case)
         initial = config["initial_sha256"][name]
         valid_start = report["initial_sha256"] == initial and report["cleanup_complete"] is True
         ready = bool(valid_start and report["score"] is not None)
@@ -121,7 +121,7 @@ def summarize_arm(folder, config, episodes):
         if ready:
             accepted.append((directory, report))
     summary = {"release": config["release"], "mode": "model", "cases": cases,
-               "all_cases_ready": all(c["ready"] for c in cases.values()), "planned": len(TEST),
+               "all_cases_ready": all(c["ready"] for c in cases.values()), "planned": len(config["adapters"]),
                "scored": sum(r["score"] is not None for _, _, r in episodes),
                "exported": export_rollouts(folder, accepted)}
     write_json(folder / "summary.json", summary)
@@ -135,6 +135,45 @@ def summarize_arm(folder, config, episodes):
                                               "gui_actions", "model_seconds", "episode_seconds", "generated_tokens")}
                           for r in rows]}
     return result
+
+
+def evaluate_groups(project, evidence, common, test_cases, name_of, factories, policy, arm_settings, activate, emit):
+    order = tuple(arm_settings)
+    require(common["adapters"] == [name_of(case) for case in test_cases] and len(order) > 1,
+            "Experimental arms or case order differ")
+    groups = {arm: evidence / arm for arm in order}
+    episodes = {arm: [] for arm in order}
+    for arm, folder in groups.items():
+        folder.mkdir(mode=0o700)
+        write_json(folder / "config.json", {**common, "arm": arm, "model_revision": REVISION, **arm_settings[arm]})
+    planned = len(test_cases) * len(order)
+    done = 0
+    emit(phase="rollout", step=0, of=planned, unit="episodes")
+    for i, case in enumerate(test_cases):
+        name = name_of(case)
+        directory = name.replace(":", "--") + "-01"
+        for arm in order[i % len(order):] + order[:i % len(order)]:
+            activate(arm)
+            with tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp") as temp:
+                scratch = Path(temp)
+                scratch.chmod(0o711)
+                report = bounded_episode(factories[name], project, scratch / directory, groups[arm] / directory,
+                                         reference=False, negative=False, max_steps=common["max_steps"],
+                                         time_limit=common["episode_seconds"], expected_initial=common["initial_sha256"][name],
+                                         split=common["split"], policy=policy)
+            episodes[arm].append((case, directory, report))
+            done += 1
+            print("site_episode " + json.dumps({"arm": arm, "site": case.name, **{k: report.get(k) for k in
+                  ("status", "score", "steps", "gui_actions", "seconds", "error_phase", "error_type",
+                   "diagnostic", "cleanup_complete")}}), flush=True)
+            emit(step=done, m={"native_scores": sum(r["status"] == "scored" for items in episodes.values()
+                                                   for _, _, r in items)})
+    emit(phase="export", step=0, of=len(order) + 1, unit="reports")
+    arms = {}
+    for step, arm in enumerate(order, 1):
+        arms[arm] = summarize_arm(groups[arm], common, episodes[arm], name_of)
+        emit(step=step)
+    return arms
 
 
 def run(project, output, evidence, config, emit, load_adapters, adapter_digests, calibration_initial_states):
@@ -198,40 +237,14 @@ def run(project, output, evidence, config, emit, load_adapters, adapter_digests,
               "episode_seconds": study["episode_seconds"], "max_new_tokens": study["model"]["max_new_tokens"],
               "adapter_source_sha256": {n: adapter_shas[n] for n in names},
               "initial_sha256": {n: initial[n] for n in names}, "reference_run": reference_run}
-    groups = {arm: evidence / arm for arm in ARMS}
-    episodes = {arm: [] for arm in ARMS}
-    for arm, group in groups.items():
-        group.mkdir(mode=0o700)
-        write_json(group / "config.json", {**common, "arm": arm, "model_revision": REVISION,
-                   "checkpoint_sha256": {"frozen": None, "source-only": source_checkpoint["sha256"],
-                                         "mixed": checksum}[arm]})
-    planned = len(TEST) * len(ARMS)
-    done = 0
-    emit(phase="rollout", step=0, of=planned, unit="episodes")
-    for i, case in enumerate(TEST):
-        name = selector(case)
-        directory = name.replace(":", "--") + "-01"
-        for arm in ARMS[i % len(ARMS):] + ARMS[:i % len(ARMS)]:
-            policy.model.lm_head = heads[arm]
-            with tempfile.TemporaryDirectory(prefix="hisg.", dir="/tmp") as temp:
-                scratch = Path(temp)
-                scratch.chmod(0o711)
-                report = bounded_episode(factories[name], project, scratch / directory, groups[arm] / directory,
-                                         reference=False, negative=False, max_steps=common["max_steps"],
-                                         time_limit=common["episode_seconds"], expected_initial=initial[name],
-                                         split=common["split"], policy=policy)
-            episodes[arm].append((case, directory, report))
-            done += 1
-            print("site_episode " + json.dumps({"arm": arm, "site": case.name, **{k: report.get(k) for k in
-                  ("status", "score", "steps", "gui_actions", "seconds", "error_phase", "error_type",
-                   "diagnostic", "cleanup_complete")}}), flush=True)
-            emit(step=done, m={"native_scores": sum(r["status"] == "scored" for items in episodes.values()
-                                                   for _, _, r in items)})
-    emit(phase="export", step=0, of=4, unit="reports")
-    arms = {}
-    for step, arm in enumerate(ARMS, 1):
-        arms[arm] = summarize_arm(groups[arm], common, episodes[arm])
-        emit(step=step)
+    arm_settings = {arm: {"checkpoint_sha256": value} for arm, value in (
+        ("frozen", None), ("source-only", source_checkpoint["sha256"]), ("mixed", checksum))}
+
+    def activate(arm):
+        policy.model.lm_head = heads[arm]
+
+    arms = evaluate_groups(project, evidence, common, TEST, selector, factories, policy, arm_settings,
+                           activate, emit)
     result = {"method": METHOD, "reference_run": reference_run, "source_checkpoint": source_checkpoint,
               "mixed_checkpoint_sha256": checksum, "training": settings, "arms": arms,
               "first_loss": losses[0], "last_loss": losses[-1]}
