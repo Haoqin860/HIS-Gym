@@ -6,9 +6,19 @@
       "unit": "checks"
     },
     {
+      "phase": "rollout",
+      "of": 27,
+      "unit": "episodes"
+    },
+    {
       "phase": "export",
-      "of": 1,
-      "unit": "file"
+      "of": 2,
+      "unit": "files"
     }
-  ]
+  ],
+  "brief": {
+    "healthy": "九个新请求分别执行正确保存、错误保存及复位重跑。",
+    "noise": "每案第二个回合的独立零分为预设负对照。",
+    "worth_a_flag": "新请求与来源混淆，未实际提交错误号码、原生保护回读失败或起态不一致。"
+  }
 }
