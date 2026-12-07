@@ -2,23 +2,28 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 2,
+      "of": 3,
       "unit": "checks"
     },
     {
+      "phase": "train",
+      "of": 26,
+      "unit": "steps"
+    },
+    {
       "phase": "rollout",
-      "of": 15,
+      "of": 10,
       "unit": "episodes"
     },
     {
       "phase": "export",
-      "of": 2,
-      "unit": "files"
+      "of": 3,
+      "unit": "reports"
     }
   ],
   "brief": {
-    "healthy": "五个新请求，各自执行正确保存、错误保存和复位正确保存。",
-    "noise": "每案第二轮是预设负对照。",
-    "worth_a_flag": "身份、写入、周边业务记录、复位或独立评分不符。"
+    "healthy": "四条训练示范、逐条留一诊断、十次同条件真实 GUI 回放。",
+    "noise": "加载权重有延迟，模型零分和无法匹配屏幕均按实记录。",
+    "worth_a_flag": "数据跨组、读回或清理失败、权重重载或中文渲染校验失败。"
   }
 }

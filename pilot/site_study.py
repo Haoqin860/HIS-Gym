@@ -10,17 +10,19 @@ import tempfile
 from uuid import UUID
 
 from . import training
+from .marley import CJK_FONT_SHA, GUI_REVISION
 from .marley_site import CASES, PROTOCOL
 from .model import MODEL, REVISION, QwenPolicy
 from .runner import bounded_episode, export_rollouts, write_json
 from .study import load_study, require, validate_checkpoint
 from tools.audit_gui_runs import audit_episode, audit_run, json_lines, protected_state, read_json
 from tools.build_seed_data import examples
+from tools.audit_marley_render import certify_render
 
 ARMS = ("frozen", "source-only", "mixed")
 SUPPORT = tuple(c for c in CASES if c.split == "support")
 TEST = tuple(c for c in CASES if c.split == "test")
-METHOD = "gui-site-mixture-v1"
+METHOD = "gui-site-mixture-cjk-v2"
 
 
 def selector(case):
@@ -59,6 +61,8 @@ def support_rows(reference, release, initial):
         require(metrics["independent_score"] == 1 and protected_state("marley_site", receipt) == "preserved"
                 and receipt["reason"] == "contact_corrected" and receipt["integrity"]["target_saved_by_role"]
                 and receipt["provenance"]["request_sha256"] == c.request_sha256
+                and receipt["provenance"]["gui_revision"] == GUI_REVISION
+                and receipt["provenance"]["staged_cjk_font_sha256"] == CJK_FONT_SHA
                 and receipt["provenance"]["request_split"] == "support", "Support scorer or task identity differs")
         trace = json_lines((folder / "steps.jsonl").read_bytes())
         require(len(trace) == episode["gui_actions"] + 1 and trace[-1]["action"]["type"] == "finish",
@@ -193,6 +197,7 @@ def run(project, output, evidence, config, emit, load_adapters, adapter_digests,
     adapter_shas = adapter_digests(modules, names)
     initial = calibration_initial_states(output, {"release": study["release"], "calibration_run": reference_run},
                                         factories, adapter_shas)
+    render = certify_render(project, output / reference_run, names)
     training.verify_full_seed(output, source_checkpoint, study["release"])
     original_training = read_json(output / source_checkpoint["run_id"] / "config.json")
     require(original_training["study_arm"] == "train-seed" and original_training["training"] == study["seed_training"]
@@ -205,7 +210,7 @@ def run(project, output, evidence, config, emit, load_adapters, adapter_digests,
     require({r["case_id"] for r in plan}.isdisjoint(c.case_id for c in TEST), "Test case in update plan")
     order_hash = digest([[r["reference_run"], r["case_id"], r["step"], r["image_sha256"], r["action"]]
                          for r in plan])
-    settings = {"method": METHOD, "protocol": PROTOCOL, "seed": study["seed"], "learning_rate": 0.001,
+    settings = {"method": METHOD, "protocol": PROTOCOL, "render_calibration": render, "seed": study["seed"], "learning_rate": 0.001,
                 "updates": len(plan), "source_updates": 28, "support_updates": 28,
                 "support_examples": len(support), "support_requests": len(SUPPORT), "support_sites": 1,
                 "update_order_sha256": order_hash, "model": MODEL, "revision": REVISION,

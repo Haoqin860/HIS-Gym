@@ -1,4 +1,5 @@
-<signal name="ready_cases" label="Calibrated requests" digits="0" />
-<signal name="independent_scores" label="Native scores" digits="0" />
-<signal name="exported_rollouts" label="Sealed rollouts" digits="0" />
-<view headline="ready_cases independent_scores"><stats of="ready_cases independent_scores exported_rollouts" /></view>
+<signal name="source_cv_matched" label="Source decisions matched" digits="0" />
+<signal name="native_scores" label="Native scores" digits="0" />
+<signal name="frozen_success" label="Frozen Qwen successes" digits="0" />
+<signal name="trained_readout_success" label="Trained GUI policy successes" digits="0" />
+<view headline="trained_readout_success native_scores"><stats of="frozen_success trained_readout_success source_cv_matched native_scores" /></view>
