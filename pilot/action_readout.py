@@ -187,22 +187,57 @@ class Readout:
                 classes=self.classes,
             )
         os.replace(temp, path)
-        with np.load(path, allow_pickle=False) as data:
+        checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+        loaded = self.load(path, checksum)
+        require(
+            loaded.labels == self.labels
+            and loaded.markers == self.markers
+            and all(
+                np.array_equal(getattr(loaded, k), getattr(self, k))
+                for k in ("mean", "weights", "screens", "classes")
+            ),
+            "Readout reload differs",
+        )
+        return loaded, checksum
+
+    @classmethod
+    def load(cls, path, expected_sha256):
+        path = Path(path)
+        require(
+            path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o077 == 0,
+            "Readout must be a private regular file",
+        )
+        contents = path.read_bytes()
+        require(
+            hashlib.sha256(contents).hexdigest() == expected_sha256, "Readout checkpoint digest differs"
+        )
+        with np.load(io.BytesIO(contents), allow_pickle=False) as data:
             require(
-                data["definition"].tobytes() == info
-                and all(
-                    np.array_equal(data[k], getattr(self, k))
-                    for k in ("mean", "weights", "screens", "classes")
-                ),
-                "Readout reload differs",
+                set(data.files) == {"definition", "mean", "weights", "screens", "classes"},
+                "Readout checkpoint contents differ",
             )
-            header = json.loads(data["definition"].tobytes())
-            loaded = Readout(
-                header["labels"],
-                header["markers"],
+            definition = json.loads(data["definition"].tobytes())
+            require(
+                set(definition) == {"labels", "markers", "grid"} and tuple(definition["grid"]) == GRID,
+                "Readout vocabulary format differs",
+            )
+            model = cls(
+                definition["labels"],
+                definition["markers"],
                 data["mean"],
                 data["weights"],
                 data["screens"],
                 data["classes"],
             )
-        return loaded, hashlib.sha256(path.read_bytes()).hexdigest()
+        require(
+            len(set(model.labels)) == len(model.labels) > 1
+            and len(model.markers) == 2
+            and model.mean.ndim == 1
+            and model.weights.shape == (model.mean.size + len(model.labels) + 2, len(model.labels))
+            and model.screens.shape == (len(model.classes), GRID[1], GRID[0])
+            and set(model.classes.tolist()) == set(range(len(model.labels)))
+            and np.isfinite(model.weights).all()
+            and np.isfinite(model.mean).all(),
+            "Invalid fitted readout dimensions or values",
+        )
+        return model

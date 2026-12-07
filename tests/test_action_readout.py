@@ -1,5 +1,6 @@
 """Regression checks for closed-vocabulary GUI imitation on synthetic, nonmedical pixels."""
 
+from pathlib import Path
 import tempfile
 import unittest
 
@@ -72,6 +73,9 @@ class ReadoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             restored, checksum = head.save_and_reload(directory)
             self.assertEqual(len(checksum), 64)
+            stored = Path(directory) / "action-readout.npz"
+            with self.assertRaises(ValueError):
+                Readout.load(stored, "0" * 64)
             a, label = restored.choose(
                 self.hidden[2], self.screens[2], "press/Ctrl+a", "Use the value [fresh] in the form."
             )
