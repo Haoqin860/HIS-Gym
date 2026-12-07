@@ -7,7 +7,7 @@
     },
     {
       "phase": "rollout",
-      "of": 15,
+      "of": 12,
       "unit": "episodes"
     },
     {
@@ -17,7 +17,7 @@
     }
   ],
   "brief": {
-    "healthy": "五个新请求，各自执行正确保存、错误保存和复位正确保存。",
+    "healthy": "Only four training-site requests at the compact native window. Each has positive, committed wrong-value and repeat controls.",
     "noise": "每案第二轮是预设负对照。",
     "worth_a_flag": "身份、写入、周边业务记录、复位或独立评分不符。"
   }
