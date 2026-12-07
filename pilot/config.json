@@ -3,11 +3,11 @@
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
   "adapters": [
-    "marley_compact:p02-j",
-    "marley_compact:p03-k",
-    "marley_compact:p04-l",
-    "marley_compact:p05-m",
-    "marley_compact:p06-n"
+    "marley_gallery:p02-j",
+    "marley_gallery:p03-k",
+    "marley_gallery:p04-l",
+    "marley_gallery:p05-m",
+    "marley_gallery:p06-n"
   ],
   "max_steps": 100,
   "episode_seconds": 420
