@@ -4,7 +4,7 @@ import io
 from pathlib import Path
 import sys
 
-from pilot.marley import CJK_FONT_SHA, GUI_REVISION
+from pilot.marley import CJK_FONT_SHA, GUI_REVISION, SCORE_REVISION, SCORE_SETTLE_SECONDS
 from tools.audit_gui_runs import audit_episode, json_lines, protected_state, read_json, require
 
 
@@ -53,9 +53,13 @@ def certify_render(project, folder, names):
             require(metrics["independent_score"] == reward and verifier["reason"] == expected_reason
                     and protected_state("marley", verifier) == "preserved"
                     and provenance["gui_revision"] == GUI_REVISION
-                    and provenance["staged_cjk_font_sha256"] == CJK_FONT_SHA,
+                    and provenance["staged_cjk_font_sha256"] == CJK_FONT_SHA
+                    and provenance.get("score_revision") == SCORE_REVISION
+                    and provenance.get("observation_delay_seconds") == SCORE_SETTLE_SECONDS
+                    and provenance.get("observed_delay_seconds", 0) >= SCORE_SETTLE_SECONDS,
                     "Reference font, role, native state or sealed score differs")
             verify_save_label(episode_root, project)
     return {"reference_run": folder.name, "cases": len(names), "controls": len(names)*3,
             "native_save_glyph_sha256": SAVE_LABEL_MASK, "font_sha256": CJK_FONT_SHA,
-            "gui_revision": GUI_REVISION}
+            "gui_revision": GUI_REVISION, "score_revision": SCORE_REVISION,
+            "observation_delay_seconds": SCORE_SETTLE_SECONDS}
