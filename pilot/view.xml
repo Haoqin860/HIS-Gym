@@ -1,4 +1,2 @@
-<signal name="ready_cases" label="Calibrated requests" digits="0" />
-<signal name="independent_scores" label="Native scores" digits="0" />
-<signal name="exported_rollouts" label="Sealed rollouts" digits="0" />
-<view headline="ready_cases independent_scores"><stats of="ready_cases independent_scores exported_rollouts" /></view>
+<signal name="sampled_episodes" label="Complete native timing series" digits="0" />
+<view headline="sampled_episodes"><stats of="sampled_episodes" /></view>

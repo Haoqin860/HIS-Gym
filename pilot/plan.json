@@ -2,23 +2,23 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 2,
-      "unit": "checks"
+      "of": 1,
+      "unit": "check"
     },
     {
       "phase": "rollout",
-      "of": 27,
+      "of": 5,
       "unit": "episodes"
     },
     {
       "phase": "export",
-      "of": 2,
-      "unit": "files"
+      "of": 1,
+      "unit": "report"
     }
   ],
   "brief": {
-    "healthy": "九个新请求分别执行正确保存、错误保存及复位重跑。",
-    "noise": "每案第二个回合的独立零分为预设负对照。",
-    "worth_a_flag": "新请求与来源混淆，未实际提交错误号码、原生保护回读失败或起态不一致。"
+    "healthy": "独立 P01 恢复后在固定时点只读采样。",
+    "noise": "未保存和错误输入是实验对照。",
+    "worth_a_flag": "无法复位、评分或核验保护状态。"
   }
 }

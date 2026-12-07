@@ -131,7 +131,7 @@ def main():
     training = config["mode"] in {"train", "continue_train"}
     readiness = config["mode"] == "study_preflight"
     reference = config["mode"] == "reference"
-    site_study = config["mode"] in {"site_transfer", "gallery_transfer"}
+    site_study = config["mode"] in {"site_transfer", "gallery_transfer", "commit_timing"}
     if not site_study and config["mode"] not in {"reference", "seed_data", "model", "train", "continue_train", "study_preflight"}:
         raise SystemExit("Unknown policy mode")
     budgets = [] if seed_data or training or readiness or site_study else [config["max_steps"], config["episode_seconds"]]
@@ -151,7 +151,9 @@ def main():
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
     if site_study:
-        if config["mode"] == "gallery_transfer":
+        if config["mode"] == "commit_timing":
+            from .commit_timing import run
+        elif config["mode"] == "gallery_transfer":
             from .gallery_study import run
         else:
             from .site_study import run
