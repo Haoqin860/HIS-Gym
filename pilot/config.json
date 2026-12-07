@@ -1,11 +1,12 @@
 {
-  "mode": "compact_transfer",
+  "mode": "dual_layout",
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
-  "checkpoint": {
+  "original_checkpoint": {
     "run_id": "2801b3dc-2ac4-49bf-a788-fca144957894",
     "sha256": "f522dfb5c72727f525e1545701c0bfeb41fb9f47c10929f11e983ead0dae1282"
   },
+  "standard_reference_run": "e884450b-99c5-4ec3-a899-4820509e363d",
   "compact_reference_run": "488318cf-1423-48ac-be9e-0696532f8089",
-  "standard_reference_run": "1d825cc4-069a-4acd-b6ae-8f2c9a355ee9"
+  "small_support_run": "bde0cccf-d412-4997-b9f5-23a79dd31da4"
 }

@@ -45,7 +45,7 @@ class Policy(QwenPolicy):
         return to_pixels(action, size)
 
 
-def cross_validate(rows, hidden, screens):
+def cross_validate(rows, hidden, screens, groups=None):
     import numpy as np
     from .action_readout import Readout, ground_pointer, symbol
 
@@ -57,7 +57,8 @@ def cross_validate(rows, hidden, screens):
         "shifted_clicks": 0,
         "shifted_clicks_localized": 0,
     }
-    group = [row["case_id"] for row in rows]
+    group = [row["case_id"] for row in rows] if groups is None else groups
+    require(len(group) == len(rows), "One source group is required per decision")
     for case in sorted(set(group)):
         train = [i for i, g in enumerate(group) if g != case]
         fold = Readout.fit([rows[i] for i in train], hidden[train], screens[train])
@@ -89,11 +90,11 @@ def cross_validate(rows, hidden, screens):
                 shifted[dy:, left_target : left_target + span] = screen[
                     : height - dy, left_source : left_source + span
                 ]
-                idx = fold.labels.index(symbol(expected))
-                located = [
-                    ground_pointer(shifted, frame, expected["x"], expected["y"])
-                    for frame in fold.screens[fold.classes == idx]
-                ]
+                expected_label = symbol(expected)
+                candidates = (fold.screens[fold.classes == fold.labels.index(expected_label)]
+                              if expected_label in fold.labels else ())
+                located = [ground_pointer(shifted, frame, expected["x"], expected["y"])
+                           for frame in candidates]
                 accepted = [p for p in located if p is not None]
                 target = [expected["x"] + dx * 999 / (width - 1), expected["y"] + dy * 999 / (height - 1)]
                 result["shifted_clicks"] += 1

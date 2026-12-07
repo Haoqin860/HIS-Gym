@@ -131,7 +131,7 @@ def main():
     training = config["mode"] in {"train", "continue_train"}
     readiness = config["mode"] == "study_preflight"
     reference = config["mode"] == "reference"
-    site_study = config["mode"] in {"site_transfer", "gallery_transfer", "action_readout", "action_readout_retest", "fixed_replay", "compact_transfer"}
+    site_study = config["mode"] in {"site_transfer", "gallery_transfer", "action_readout", "action_readout_retest", "fixed_replay", "compact_transfer", "dual_layout"}
     if not site_study and config["mode"] not in {"reference", "seed_data", "model", "train", "continue_train", "study_preflight"}:
         raise SystemExit("Unknown policy mode")
     budgets = [] if seed_data or training or readiness or site_study else [config["max_steps"], config["episode_seconds"]]
@@ -151,7 +151,9 @@ def main():
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
     if site_study:
-        if config["mode"] == "compact_transfer":
+        if config["mode"] == "dual_layout":
+            from .dual_study import run
+        elif config["mode"] == "compact_transfer":
             from .compact_study import run
         elif config["mode"] == "fixed_replay":
             from .replay_control import run

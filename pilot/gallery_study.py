@@ -30,8 +30,9 @@ def selector(case):
     return "marley_gallery:" + case.name
 
 
-def example_rows(folder, source, expected_initial):
-    directory = "marley_site--" + source.name + "-01"
+def example_rows(folder, source, expected_initial, namespace="marley_site"):
+    require(namespace in {"marley_site", "marley_compact_support"}, "Unsupported source task family")
+    directory = namespace + "--" + source.name + "-01"
     exports = [r for r in json_lines((folder / "rollouts.jsonl").read_bytes()) if r["episode"] == directory]
     require(len(exports) == 1 and exports[0]["source"] == "reference", "Source example export differs")
     run = folder / directory

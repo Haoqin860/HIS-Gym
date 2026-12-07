@@ -1,5 +1,5 @@
-<signal name="native_scores" label="Independent scores" digits="0" />
-<signal name="frozen_success" label="Frozen successes" digits="0" />
-<signal name="trained_readout_success" label="Trained successes" digits="0" />
-<signal name="fixed_replay_success" label="Replay successes" digits="0" />
-<view headline="native_scores trained_readout_success"><stats of="native_scores frozen_success trained_readout_success fixed_replay_success" /></view>
+<signal name="native_scores" label="Native evaluations" digits="0" />
+<signal name="source_cv_matched" label="Grouped development decisions matched" digits="0" />
+<signal name="trained_readout_success" label="Learned successes" digits="0" />
+<signal name="fixed_replay_success" label="Layout replay successes" digits="0" />
+<view headline="trained_readout_success fixed_replay_success"><stats of="source_cv_matched native_scores trained_readout_success fixed_replay_success" /></view>
