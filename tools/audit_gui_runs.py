@@ -44,7 +44,7 @@ def protected_state(adapter, receipt):
         flags = [checks.get("protected_records")]
         if "doctor_stage_read_only" in checks:
             flags.append(checks["doctor_stage_read_only"])
-    elif adapter in ("marley", "marley_site"):
+    elif adapter in ("marley", "marley_site", "marley_gallery"):
         flags = [checks.get(key) for key in (
             "target_immutable_fields_preserved", "linked_contact_and_phone_history_preserved",
             "protected_business_state_preserved",

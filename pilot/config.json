@@ -1,10 +1,14 @@
 {
-  "mode": "site_transfer",
+  "mode": "reference",
   "release": "his-gym-preflight-r81455a73371a9c08-20261201",
   "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
-  "reference_run": "a6e96d8c-ce7b-42ca-8e53-f7d4edbb38be",
-  "source_checkpoint": {
-    "run_id": "a2f3dd83-bd22-45ff-83c9-6c491391a391",
-    "sha256": "95dc5fd20abe403f5ec8cfef8a674a687b130e3c4740f904588bfeb59af5d2bf"
-  }
+  "adapters": [
+    "marley_gallery:p02-j",
+    "marley_gallery:p03-k",
+    "marley_gallery:p04-l",
+    "marley_gallery:p05-m",
+    "marley_gallery:p06-n"
+  ],
+  "max_steps": 100,
+  "episode_seconds": 420
 }

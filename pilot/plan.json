@@ -2,13 +2,8 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 3,
+      "of": 2,
       "unit": "checks"
-    },
-    {
-      "phase": "train",
-      "of": 56,
-      "unit": "updates"
     },
     {
       "phase": "rollout",
@@ -17,13 +12,13 @@
     },
     {
       "phase": "export",
-      "of": 4,
-      "unit": "reports"
+      "of": 2,
+      "unit": "files"
     }
   ],
   "brief": {
-    "healthy": "权重在同一张卡加载一次。训练后比较三个已固定模型，在五家医院交错重置并只经 GUI 操作。",
-    "noise": "正确终止但未写入会得零分。不同实验的用例总数不同。",
-    "worth_a_flag": "数据划分混淆、权重不可重载、环境失败、回合缺少原生评分或保护状态异常。"
+    "healthy": "五个新请求，各自执行正确保存、错误保存和复位正确保存。",
+    "noise": "每案第二轮是预设负对照。",
+    "worth_a_flag": "身份、写入、周边业务记录、复位或独立评分不符。"
   }
 }
