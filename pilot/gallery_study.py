@@ -14,6 +14,7 @@ from .site_study import METHOD as TRAIN_METHOD, SUPPORT, TEST as PREVIOUS_TEST, 
 from .study import load_study, require, validate_checkpoint
 from tools.audit_gui_runs import audit_episode, json_lines, protected_state, read_json
 from tools.build_seed_data import examples
+from tools.audit_marley_render import certify_render
 
 
 METHOD = "one-gui-example-v1"
@@ -160,6 +161,8 @@ def run(project, output, evidence, config, emit, load_adapters, adapter_digests,
             "calibration_runs": {source: support_run, **dict.fromkeys(selectors, test_run)}}, factories, shas)
     require(initial[source] not in [initial[n] for n in selectors]
             and len({initial[n] for n in selectors}) == len(CASES), "Support and test native states overlap")
+    source_render = certify_render(project, output / support_run, [source])
+    test_render = certify_render(project, output / test_run, selectors)
     source_rows, trace_hash = example_rows(output / support_run, SUPPORT_CASE, initial[source])
     emit(step=1)
     print(f"gallery_study={METHOD} source_episodes=1 arms={','.join(ARMS)} sites={len(CASES)} max_steps={BUDGET}", flush=True)
@@ -179,7 +182,8 @@ def run(project, output, evidence, config, emit, load_adapters, adapter_digests,
                       "show_demo": arm != "mixed-alone", "example": None if arm == "mixed-alone" else description}
                 for arm in ARMS}
     write_json(evidence / "config.json", {**config, "protocol": METHOD, "study_sha256": study_sha,
-                                         "comparison": settings, "example": description, "arms": policies})
+                                         "comparison": settings, "example": description, "arms": policies,
+                                         "source_render": source_render, "test_render": test_render})
     emit(step=3)
 
     def activate(arm):
