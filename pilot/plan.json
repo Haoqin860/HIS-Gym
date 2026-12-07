@@ -2,23 +2,23 @@
   "plan": [
     {
       "phase": "preflight",
-      "of": 2,
+      "of": 3,
       "unit": "checks"
     },
     {
       "phase": "rollout",
-      "of": 18,
+      "of": 20,
       "unit": "episodes"
     },
     {
       "phase": "export",
-      "of": 2,
-      "unit": "files"
+      "of": 5,
+      "unit": "reports"
     }
   ],
   "brief": {
-    "healthy": "六院原任务在可读字体环境下做三路校准；业务起态、角色和评分独立核对。",
-    "noise": "实提错误写入是每个案例的预定零分。",
-    "worth_a_flag": "旧起态漂移、字体凭证不符、正确动作无法提交、保护状态改变或缺少独立评分。"
+    "healthy": "四个模型在同一渲染、五院同一起态和 32 步预算下交错执行，共 20 回合。",
+    "noise": "独立零分有研究意义，需保留；权重载入是正常预检。",
+    "worth_a_flag": "各组训练谱系、可读字体/截图校准、原生核验、保护读回或清理不符。"
   }
 }
