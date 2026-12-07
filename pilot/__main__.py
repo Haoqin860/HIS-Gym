@@ -131,9 +131,10 @@ def main():
     training = config["mode"] in {"train", "continue_train"}
     readiness = config["mode"] == "study_preflight"
     reference = config["mode"] == "reference"
-    if config["mode"] not in {"reference", "seed_data", "model", "train", "continue_train", "study_preflight"}:
+    site_study = config["mode"] == "site_transfer"
+    if not site_study and config["mode"] not in {"reference", "seed_data", "model", "train", "continue_train", "study_preflight"}:
         raise SystemExit("Unknown policy mode")
-    budgets = [] if seed_data or training or readiness else [config["max_steps"], config["episode_seconds"]]
+    budgets = [] if seed_data or training or readiness or site_study else [config["max_steps"], config["episode_seconds"]]
     if config["mode"] == "model":
         budgets.append(config["attempts"])
     if training or config["mode"] == "model":
@@ -149,6 +150,12 @@ def main():
     evidence = output / run_id
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
+    if site_study:
+        from .site_study import run
+
+        if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
+            raise SystemExit("The site study release differs from the pinned snapshot")
+        return run(PROJECT, output, evidence, config, emit, load_adapters, adapter_digests, calibration_initial_states)
     checks = 1 if seed_data else 3 if training else 2
     emit(phase="preflight", step=0, of=checks, unit="checks")
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:

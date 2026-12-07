@@ -1,4 +1,6 @@
-<signal name="ready_cases" label="Calibrated requests" digits="0" />
-<signal name="independent_scores" label="Native scores" digits="0" />
-<signal name="exported_rollouts" label="Sealed rollouts" digits="0" />
-<view headline="ready_cases independent_scores"><stats of="ready_cases independent_scores exported_rollouts" /></view>
+<signal name="frozen_success" label="Frozen successes" digits="0" />
+<signal name="source_only_success" label="Source-only successes" digits="0" />
+<signal name="mixed_success" label="Mixed-site successes" digits="0" />
+<signal name="native_scores" label="Native scores" digits="0" />
+<signal name="loss" label="Action loss" />
+<view headline="mixed_success native_scores"><stats of="frozen_success source_only_success mixed_success native_scores" /><chart of="loss" phase="train" ghost="false" /></view>
