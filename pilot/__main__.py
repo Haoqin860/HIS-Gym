@@ -127,8 +127,8 @@ def main():
     run_id = os.environ.get("ORX_RUN_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
-    if config["mode"] in {"api_audit", "api_supplement", "api_marley", "api_followup", "api_reports"}:
-        from . import api_audit, api_followup, api_marley, api_reports, api_supplement
+    if config["mode"] in {"api_audit", "api_supplement", "api_marley", "api_followup", "api_reports", "api_marley_business"}:
+        from . import api_audit, api_followup, api_marley, api_marley_business, api_reports, api_supplement
 
         output = PROJECT / "his-gym-experiments" / "evidence"
         if not output.is_dir() or output.is_symlink():
@@ -136,7 +136,8 @@ def main():
         evidence = output / run_id
         evidence.mkdir(mode=0o700)
         audit = {"api_audit": api_audit, "api_supplement": api_supplement,
-                 "api_marley": api_marley, "api_followup": api_followup, "api_reports": api_reports}[config["mode"]]
+                 "api_marley": api_marley, "api_followup": api_followup, "api_reports": api_reports,
+                 "api_marley_business": api_marley_business}[config["mode"]]
         return audit.run(PROJECT, evidence, emit)
     seed_data = config["mode"] == "seed_data"
     training = config["mode"] in {"train", "continue_train"}

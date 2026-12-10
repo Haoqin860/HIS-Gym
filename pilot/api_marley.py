@@ -37,6 +37,16 @@ def runtime_worker():
         os.dup2(sink.fileno(), sys.stdout.fileno())
     req = json.load(sys.stdin)
     scope = json.loads(Path("/scope.json").read_text())
+    bank_path = Path("/workflow_bank.py")
+    bank = None
+    actors, native_roles = dict(ACTORS), dict(NATIVE_ROLES)
+    if bank_path.is_file():
+        spec = importlib.util.spec_from_file_location("workflow_bank", bank_path)
+        bank = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bank)
+        for role, native_role in bank.EXTRA_ROLES.items():
+            actors[role] = f"his500-{role}@example.invalid"
+            native_roles[role] = native_role
     phase = "restore"
 
     def serve(cfg, env, password, sql, reset, fingerprint, initial):
@@ -96,11 +106,11 @@ def runtime_worker():
         frappe.set_user("Administrator")
         frappe.flags.in_import = True
         creds = {}
-        for role, actor in ACTORS.items():
+        for role, actor in actors.items():
             key, secret = secrets.token_hex(12), secrets.token_hex(24)
             doc = frappe.get_doc({"doctype": "User", "email": actor, "first_name": "HIS Gym Validation",
                                   "enabled": 1, "send_welcome_email": 0, "api_key": key,
-                                  "api_secret": secret, "roles": [{"role": NATIVE_ROLES[role]}]})
+                                  "api_secret": secret, "roles": [{"role": native_roles[role]}]})
             doc.insert(ignore_permissions=True)
             creds[role] = f"token {key}:{secret}"
         frappe.db.commit()
@@ -116,7 +126,7 @@ def runtime_worker():
             return sql(statement, base.DB)
 
         api = API(creds, readback)
-        for role, actor in ACTORS.items():
+        for role, actor in actors.items():
             if api.request(role, "/api/method/frappe.auth.get_logged_user")["message"] != actor:
                 raise NativeFailure("original_native_session_not_attributed")
         emit(output, {"ready": True, "baseline": baseline})
@@ -126,7 +136,7 @@ def runtime_worker():
         if any("NULL" in value for value in protected.values()):
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
-        cases = business_cases(api, set(scope))
+        cases = (bank.measure(api, scope, actors, literal, NativeFailure) if bank else business_cases(api, set(scope)))
         for case in cases:
             if case["status"] == "api_pass":
                 intact = all(readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") == digest
@@ -160,8 +170,8 @@ class API:
         self.creds, self.sql = creds, sql
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def request(self, role, path, value=None):
-        request = urllib.request.Request(ORIGIN + path, method="GET" if value is None else "POST",
+    def request(self, role, path, value=None, method=None):
+        request = urllib.request.Request(ORIGIN + path, method=method or ("GET" if value is None else "POST"),
                                           data=None if value is None else json.dumps(value).encode(),
                                           headers={"Accept": "application/json", "Content-Type": "application/json",
                                                    "Authorization": self.creds[role]})
@@ -238,7 +248,7 @@ def business_cases(api, selected):
     return cases
 
 
-def run(project, evidence, tracking):
+def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", business_file=None):
     from . import marley
 
     case = marley._CONTACT_CASES["p01-contact"]
@@ -261,10 +271,12 @@ def run(project, evidence, tracking):
         **{Path(path): path for path in ("/usr", "/etc", "/lib", "/lib64", "/proc")},
         engine["engine"]: "/engine", engine["redis"]: "/runtime/redis-server",
         native: "/native_mysql_worker.py", cold: "/cold/input.gz", Path(__file__).resolve(): "/api_worker.py",
-        (DATA / "marley-api-scope.json").resolve(): "/scope.json",
+        scope_path.resolve(): "/scope.json",
         app["apps"]: "/apps", app["deps"]: "/deps", template / "bench/sites/assets": "/assets",
     }
-    scope = json.loads((DATA / "marley-api-scope.json").read_text())
+    if business_file:
+        mounts[business_file.resolve()] = "/workflow_bank.py"
+    scope = json.loads(scope_path.read_text())
     receipts = []
     with tempfile.TemporaryDirectory(prefix="his500m.", dir="/tmp") as scratch:
         work = Path(scratch)
@@ -296,7 +308,8 @@ def run(project, evidence, tracking):
             print("API_AUDIT " + json.dumps(record, ensure_ascii=False), flush=True)
             tracking(phase="eval", step=index, of=len(scope), m={"checked": index})
     passed = sum(rec["status"] == "api_pass" for rec in receipts)
-    summary = {"mode": "api_marley", "receipt_count": len(receipts), "api_passed": passed,
+    summary = {"mode": "api_marley_business" if business_file else "api_marley",
+               "receipt_count": len(receipts), "api_passed": passed,
                "fixture_sha256": case.fixture_sha256, "cleanup": not Path(scratch).exists(),
                "receipts": receipts}
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
