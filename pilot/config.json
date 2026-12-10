@@ -1,10 +1,1 @@
-{
-  "mode": "reference",
-  "release": "his-gym-preflight-r81455a73371a9c08-20261201",
-  "manifest_sha256": "81455a73371a9c08220b530427ccaa9de2dbfbd99dcc68dcb97e75758b6f96f4",
-  "adapters": [
-    "openhospital_dedup"
-  ],
-  "max_steps": 100,
-  "episode_seconds": 420
-}
+{"mode":"api_audit"}
