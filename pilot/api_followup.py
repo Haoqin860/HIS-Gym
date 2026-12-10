@@ -323,12 +323,14 @@ def injury(clone, role):
     eval_id = one_insert(clone, "gnuhealth_patient_evaluation",
                          "patient,evaluation_start,discharge_reason",
                          f"{clone.patient()},{START},'home'")
-    region = lookup(clone, "gnuhealth_operational_sector")
+    area = one_insert(clone, "gnuhealth_operational_area", "name", "'HIS500 Synthetic Area'")
+    region = one_insert(clone, "gnuhealth_operational_sector", "name,operational_area",
+                        f"'HIS500 Synthetic District',{area}")
     body = {"evaluation": eval_id, "code": "HIS500-ISS", "injury_date": rpc_date(2025, 5, 6),
             "injury_type": "accidental", "operational_sector": region, "disposition": "treated_sent",
             "place_occurrance": "school", "alcohol": "unknown", "drugs": "unknown"}
     before = Scope(table).read(clone)
-    unchanged = guard(clone)
+    unchanged = guard(clone, extra=(Scope("gnuhealth_operational_area"), Scope("gnuhealth_operational_sector")))
     record = new_row(clone, "gnuhealth.iss", role, body)
     rows = clone.rows(f"SELECT id,code,injury_date='{DATE}' AS date_ok,injury_type,operational_sector,"
                       f"disposition,place_occurrance,create_uid FROM {table} WHERE evaluation={eval_id}")
@@ -401,7 +403,7 @@ def attempt(clone, task, role, operation):
     return entry | {"status": "api_error", "diagnostic": diagnostic}
 
 
-def run(project, evidence, emit):
+def run(project, evidence, emit, work=WORK, mode="api_followup", runner=Path(__file__)):
     emit(phase="preflight", step=0, of=1, unit="clones")
     receipts = []
     with tempfile.TemporaryDirectory(prefix="his500g.", dir="/tmp") as scratch:
@@ -409,18 +411,18 @@ def run(project, evidence, emit):
         try:
             clone.reset()
             emit(phase="preflight", step=1, of=1, unit="clones")
-            for task, role, operation in WORK:
+            for task, role, operation in work:
                 row = attempt(clone, task, role, operation)
                 receipts.append(row)
                 print("API_AUDIT " + json.dumps(row, ensure_ascii=False), flush=True)
-                emit(phase="eval", step=len(receipts), of=len(WORK), unit="tasks",
+                emit(phase="eval", step=len(receipts), of=len(work), unit="tasks",
                      m={"checked": len(receipts), "api_passed": sum(r["status"] == "api_pass" for r in receipts)})
         finally:
             clone.close()
     if Path(scratch).exists():
         raise RuntimeError("private scratch was not removed")
-    summary = {"mode": "api_followup", "fixture_sha256": DUMP,
-               "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), "cleanup": True,
+    summary = {"mode": mode, "fixture_sha256": DUMP,
+               "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(), "cleanup": True,
                "receipt_count": len(receipts), "api_passed": sum(r["status"] == "api_pass" for r in receipts),
                "receipts": receipts}
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
