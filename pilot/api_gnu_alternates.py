@@ -8,6 +8,7 @@ from .api_supplement import new_row
 
 
 ALLERGY = "ALT-GH-ALLERGY-01"
+RECONCILE = "ALT-GH-ALLERGY-RECONCILE-01"
 PLAN = "ALT-GH-INPATIENT-PLAN-01"
 REACTION = "Synthetic reviewed reaction: skin rash only"
 NURSING_TEXT = "Goal 1: record mobility assistance at handoff.\nGoal 2: verify call bell access during rounds."
@@ -73,6 +74,44 @@ def register_allergy(clone, role):
             "distractors_patient_state_and_treatment_records_preserved": original()}
 
 
+def reconcile_allergy(clone, role):
+    table, model = "gnuhealth_patient_disease", "gnuhealth.patient.disease"
+    target, decoy = patient(clone, 1), patient(clone, 2)
+    institution = lookup(clone, "gnuhealth_institution")
+    code = one_insert(clone, "gnuhealth_pathology", "name,code,active",
+                      "'Synthetic reviewed allergen A','HIS500-RECONCILE-A',TRUE")
+    other = one_insert(clone, "gnuhealth_pathology", "name,code,active",
+                       "'Synthetic reviewed allergen B','HIS500-RECONCILE-B',TRUE")
+    for individual, condition in ((target, code), (target, other), (decoy, code)):
+        one_insert(clone, table, "patient,pathology,is_active,is_allergy,allergy_type,disease_severity,"
+                   "short_comment,institution,healthprof,diagnosed_date",
+                   f"{individual},{condition},TRUE,TRUE,'da','1_mi','Synthetic prior account',"
+                   f"{institution},{current_professional(clone, role)},'2026-12-03'")
+    domain = [["patient", "=", target], ["pathology", "=", code], ["is_allergy", "=", True], ["is_active", "=", True]]
+    fields = ["patient", "pathology", "is_active", "is_allergy", "allergy_type", "disease_severity", "short_comment"]
+    [before] = allergy_operation(clone, "native_original_allergy_search", lambda: clone.read(role, model, domain, fields))
+    if before != {"id": before["id"], "patient": target, "pathology": code, "is_active": True, "is_allergy": True,
+                  "allergy_type": "da", "disease_severity": "1_mi", "short_comment": "Synthetic prior account"}:
+        raise RPCFailure("original_allergy_mismatch")
+    record = before["id"]
+    protected = guard(clone, (Scope(table, f"id<>{record}"),
+                              Scope(table, f"id={record}", ("short_comment", "disease_severity", "write_uid", "write_date"))),
+                      (Scope("gnuhealth_pathology"), Scope("gnuhealth_pol")))
+    approved = {"disease_severity": "2_mo", "short_comment": REACTION}
+    expected = before | approved
+    allergy_operation(clone, "authored_allergy_correction", lambda: clone.rpc(
+        f"model.{model}.write", [[record], approved, {}], clone.session(role)))
+    visible = allergy_operation(clone, "native_corrected_allergy_read", lambda: clone.read(role, model, domain, fields))
+    persisted = clone.rows(f"SELECT id,{','.join(fields)},write_uid,write_date IS NOT NULL AS dated FROM {table} "
+                           f"WHERE patient={target} AND pathology={code} AND is_active AND is_allergy")
+    return {
+        "same_original_single_active_allergy_and_exact_reviewed_values": visible == [expected],
+        "independent_correction_attributed_to_authorized_clinician_with_native_time": persisted == [
+            expected | {"write_uid": uid(clone, role), "dated": True}],
+        "other_reactions_health_history_and_protected_state_unchanged": protected(),
+    }
+
+
 def write_ward_plan(clone, role):
     table, model = "gnuhealth_inpatient_registration", "gnuhealth.inpatient.registration"
     target, decoy, ward = patient(clone, 1), patient(clone, 2), lookup(clone, "gnuhealth_institution")
@@ -101,7 +140,7 @@ def write_ward_plan(clone, role):
             "other_stays_and_current_object_business_fields_preserved": original()}
 
 
-WORK = ((ALLERGY, "doctor", register_allergy),)
+WORK = ((RECONCILE, "doctor", reconcile_allergy),)
 
 
 def run(project, evidence, emit):
