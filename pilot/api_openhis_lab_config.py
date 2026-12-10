@@ -6,11 +6,13 @@ from . import api_openhis as core
 
 DEVICE = "OHX-6ec22a9efd44"
 SPECIMEN = "OHX-a413ff11b5f4"
-SOURCE = {"OH-COM-07-01": DEVICE}
+TUBES = "OHX-a8e6ff2047bc"
+SOURCE = {"OH-COM-07-01": TUBES}
 PROTECTED = ("adm_patient", "adm_encounter", "wkf_service_request", "wkf_service_request_detail",
              "cln_diagnostic_report", "cus_specimen_tube_merge")
-ROLE = {DEVICE: "检验设备岗", SPECIMEN: "检验主数据岗"}
-PERMISSION = {DEVICE: "Navigation.LabDevice", SPECIMEN: "Navigation.SpecimenDefinition"}
+ROLE = {DEVICE: "检验设备岗", SPECIMEN: "检验主数据岗", TUBES: "检验配置岗"}
+PERMISSION = {DEVICE: "Navigation.LabDevice", SPECIMEN: "Navigation.SpecimenDefinition",
+              TUBES: "Navigation.SpecimenTubeMerge"}
 
 
 class Technician:
@@ -138,6 +140,66 @@ def publish(actor):
     }
 
 
+def tube_merge(actor):
+    area, bindings = "specimenTubeMerge", "cus_specimen_tube_merge"
+    approved = ("[COM]肾功能组合", "[COM]血脂组合")
+    unrelated = "[COM]尿液常规"
+    registry = core.row(actor.sql, "wkf_activity_definition", "id,name,tenant_id",
+        "status_enum='ACTIVE' AND category_code='22' AND NOT is_deleted AND "
+        "name IN ('" + "','".join((*approved, unrelated)) + "')")
+    if len(registry) != 3 or {r["name"] for r in registry} != {*approved, unrelated}:
+        raise core.AuditFailure("approved_panel_and_incompatible_control_not_bound")
+    mapping = {r["name"]: str(r["id"]) for r in registry}
+    tenant_sql = str(int(registry[0]["tenant_id"])) if registry[0]["tenant_id"] is not None else "NULL"
+    device, tube = 851000000000000221, 851000000000000222
+    actor.sql("INSERT INTO adm_device(id,tenant_id,created_at,bus_no,name,model_number,status_enum) "
+              f"VALUES ({device},{tenant_sql},CURRENT_TIMESTAMP,'HIS500-CO-TUBE','Synthetic HIS500 Serum Rack',"
+              "'Synthetic rack model','ACTIVE')")
+    actor.sql("INSERT INTO adm_device_definition(id,tenant_id,created_at,bus_no,name,category_code,type_code,"
+              "purchase_unit_code,stock_unit_code,package_unit_code,status_enum,active_flag) "
+              f"SELECT {tube},tenant_id,CURRENT_TIMESTAMP,'HIS500-TUBE','Synthetic HIS500 Serum Tube',"
+              "category_code,type_code,purchase_unit_code,stock_unit_code,package_unit_code,'ACTIVE',TRUE "
+              "FROM adm_device_definition WHERE name='DX 模拟耗材闭环-COM' AND NOT is_deleted")
+    [consumable] = core.row(actor.sql, "adm_device_definition", "id,name,package_unit_code", f"id={tube}")
+    page = actor.post(area, "pageDevices", {"pageNo": 1, "pageSize": 50, "keyword": "Synthetic HIS500 Serum Rack"})
+    if str(device) not in {str(r["id"]) for r in page["content"]}:
+        raise core.AuditFailure("fixture_device_not_available_in_native_selector")
+    if actor.sql(f"SELECT count(*) FROM {bindings} WHERE device_id={device} AND NOT is_deleted") != "0":
+        raise core.AuditFailure("initial_tube_binding_not_empty")
+    options = actor.post(area, "unitOptionsByTarget", {"targetTable": "adm_device_definition", "targetId": str(tube)})
+    unit = consumable["package_unit_code"]
+    if not unit or str(unit) not in {str(r["value"]) for r in options["unitOptions"]}:
+        raise core.AuditFailure("approved_native_tube_unit_unavailable")
+    groups = [(t, "TRUE") for t in PROTECTED if t != bindings] + [
+        (bindings, f"device_id<>{device}"), ("adm_device", "TRUE"),
+        ("adm_device_definition", "TRUE"), ("wkf_activity_definition", "TRUE")]
+    start = core.protection(actor.sql, groups)
+    actor.post(area, "saveBindings", {"deviceId": str(device), "activityIds": [mapping[n] for n in approved],
+                                     "bindBloodCollectionFee": False,
+                                     "consumableLines": [{"targetId": str(tube), "unitCode": str(unit),
+                                                          "quantity": 1, "displayOrder": 1}]})
+    reply = actor.post(area, "getBindings", {"deviceId": str(device)})
+    stored = core.row(actor.sql, bindings, "target_id,target_table,quantity,unit_code,display_order,created_by",
+                      f"device_id={device} AND NOT is_deleted")
+    service = [r for r in stored if r["target_table"] == "wkf_activity_definition"]
+    materials = [r for r in stored if r["target_table"] == "adm_device_definition"]
+    native_materials = reply["consumableLines"]
+    return {
+        "exact_approved_activities_and_not_incompatible_specimen": len(stored) == 3 and len(service) == 2
+            and {str(r["target_id"]) for r in service} == {mapping[n] for n in approved}
+            and {str(r) for r in reply["activityIds"]} == {mapping[n] for n in approved}
+            and reply["bindBloodCollectionFee"] is False,
+        "one_native_serum_tube_with_exact_unit_and_quantity": len(materials) == len(native_materials) == 1
+            and materials[0]["target_id"] == tube and materials[0]["unit_code"] == unit
+            and materials[0]["quantity"] == 1 and materials[0]["display_order"] == 1
+            and str(native_materials[0]["targetId"]) == str(tube) and str(native_materials[0]["unitCode"]) == str(unit)
+            and native_materials[0]["quantity"] == 1,
+        "all_native_rows_attributed_to_scoped_technician": bool(stored)
+            and all(r["created_by"] == actor.actor for r in stored),
+        "other_device_bindings_existing_catalogues_patients_and_orders_preserved": start == core.protection(actor.sql, groups),
+    }
+
+
 def measure(clone, card, task, passwords, native_error):
     receipt = {"task": task, "role": ROLE[task]}
     stage = "bind_existing_technician_and_named_native_grant"
@@ -145,7 +207,7 @@ def measure(clone, card, task, passwords, native_error):
         actor = Technician(clone, card, passwords, PERMISSION[task])
         receipt |= {"private_target_grant_required": actor.granted, "actor_class": "medical_technician"}
         stage = "original_native_lab_configuration"
-        checks = (retirement if task == DEVICE else publish)(actor)
+        checks = {DEVICE: retirement, SPECIMEN: publish, TUBES: tube_merge}[task](actor)
         return receipt | {"status": "api_pass" if all(checks.values()) else "api_mismatch",
                           "business_api": True, "independent_sql": True, "checks": checks}
     except (core.AuditFailure, native_error, TypeError, ValueError, KeyError, OSError) as exc:
