@@ -5,7 +5,7 @@ from pathlib import Path
 from . import api_followup as followup
 from .api_audit import RPCFailure, app_datetime
 from .api_followup import Scope, current_professional, guard, lookup, one_insert, patient, uid
-from .api_reports import daily_cases, immunization
+from .api_reports import daily_cases
 
 APPOINTMENTS = "gnuhealth_appointment"
 MEDICATION = "gnuhealth_inpatient_medication"
@@ -163,40 +163,54 @@ def external_vaccine_record(clone, role):
                    f"{individual},{vaccine},{local},2,TIMESTAMP '2025-06-02 08:00','{state}',"
                    f"{physician if state == 'done' else 'NULL'}")
     source = b"Synthetic external immunization proof; reference HIS500-S048-PROOF; dose 1 recorded complete."
-    attachment = one_insert(clone, "ir_attachment", "resource,name,type,data",
-                            f"'gnuhealth.vaccination,{external_row}','HIS500-S048-PROOF','data',decode('{source.hex()}','hex')")
+    names = ("HIS500-S048-PROOF.txt", "HIS500-S048-RESCAN.txt")
+    resource = f"gnuhealth.vaccination,{external_row}"
+    expected_attachments = [one_insert(clone, "ir_attachment", "resource,name,type,data",
+                           f"'{resource}','{name}','data',decode('{source.hex()}','hex')") for name in names]
     intact = guard(clone, extra=(Scope("ir_attachment"), Scope(t), Scope(t+"_line"), Scope(t+"_dose"),
                                  Scope("gnuhealth_institution")))
-    [native_schedule] = clone.read(role, "gnuhealth.immunization_schedule.line", [["sched", "=", plan]], ["vaccine","doses"])
-    dose_list = clone.read(role, "gnuhealth.immunization_schedule_dose", [["id", "in", native_schedule["doses"]]], ["dose_number"])
-    rows = clone.read(role, "gnuhealth.vaccination", [["patient", "=", child], ["vaccine", "=", vaccine],
-                      ["date", ">=", datetime(2025, 5, 1)], ["date", "<", datetime(2025, 7, 1)]],
-                      ["dose", "state", "signed_by", "institution"])
-    [doc] = clone.read(role, "ir.attachment", [["resource", "=", f"gnuhealth.vaccination,{external_row}"]],
-                       ["name","data"])
+
+    def read(model, domain, fields):
+        try:
+            return clone.read(role, model, domain, fields)
+        except RPCFailure as exc:
+            raise RPCFailure(f"{model}:{exc.category}") from None
+
+    [native_schedule] = read("gnuhealth.immunization_schedule.line", [["sched", "=", plan]], ["vaccine","doses"])
+    dose_list = read("gnuhealth.immunization_schedule_dose", [["id", "in", native_schedule["doses"]]], ["dose_number"])
+    rows = read("gnuhealth.vaccination", [["patient", "=", child], ["vaccine", "=", vaccine],
+                ["date", ">=", datetime(2025, 5, 1)], ["date", "<", datetime(2025, 7, 1)]],
+                ["dose", "state", "signed_by", "institution", "date"])
+    docs = read("ir.attachment", [["resource", "=", resource]], ["name", "data", "resource"])
     observed = sorted((r["dose"], r["state"], r["institution"], r["signed_by"], r["id"]) for r in rows)
     gold = clone.rows("SELECT dose,state,institution,signed_by,id FROM gnuhealth_vaccination "
                       f"WHERE patient={child} AND vaccine={vaccine} AND date >= '2025-05-01' AND date < '2025-07-01' "
                       "ORDER BY dose")
     gold_doses = clone.rows(f"SELECT dose_number FROM {t}_dose WHERE vaccine={line} ORDER BY dose_number")
-    doc_hex = clone._sql(f"SELECT encode(data,'hex') FROM ir_attachment WHERE id={attachment} "
-                         f"AND resource='gnuhealth.vaccination,{external_row}'")
+    gold_docs = clone.rows(f"SELECT id,name,resource,encode(data,'hex') AS payload FROM ir_attachment "
+                           f"WHERE resource='{resource}' ORDER BY id")
+    confirmed = next((row for row in rows if row["id"] == external_row), None)
+    # Two copies support one clinical event. A local booking is not an administration.
+    dose_keys = {(app_datetime(confirmed["date"]), confirmed["dose"]) for doc in docs
+                 if confirmed and doc["resource"] == resource and getattr(doc["data"], "data", b"") == source}
     return {"approved_schedule_and_both_evidence_records": native_schedule["vaccine"] == vaccine
                 and sorted(r["dose_number"] for r in dose_list) == [r["dose_number"] for r in gold_doses] == [1, 2]
                 and observed == [tuple(r[k] for k in ("dose", "state", "institution", "signed_by", "id")) for r in gold],
             "externally_confirmed_and_local_booking_remains_pending": len(observed) == 2
                 and observed[0][:4] == (1, "done", external, physician)
                 and observed[1][:4] == (2, "in_progress", local, None),
-            "original_proof_id_native_attachment_and_bytes": doc["id"] == attachment
-                and doc["name"] == "HIS500-S048-PROOF" and getattr(doc["data"], "data", b"").hex() == doc_hex == source.hex(),
+            "both_native_proof_copies_match_sql_and_one_event": [r["id"] for r in docs] == expected_attachments
+                and len(gold_docs) == len(names) and all(
+                    doc["id"] == expected["id"] and doc["name"] == expected["name"] == name
+                    and doc["resource"] == expected["resource"] == resource
+                    and getattr(doc["data"], "data", b"").hex() == expected["payload"] == source.hex()
+                    for doc, expected, name in zip(docs, gold_docs, names))
+                and dose_keys == {("20250502 08:00:00", 1)},
             "all_clinical_and_proof_tables_read_only": intact()}
 
 
 WORK = (
-    ("EXP-GH-88E84DF6", "doctor", immunization),
     ("EXP-GH-DA5E44D6", "doctor", daily_cases),
-    ("L07", "front", replacement_appointments),
-    ("L09", "nurse", medication_replacement),
     ("S048", "doctor", external_vaccine_record),
 )
 

@@ -249,7 +249,7 @@ def daily_cases(clone, role):
     editable_output(clone, model)
     diagnosis = lookup(clone, "gnuhealth_pathology")
     decoy = lookup(clone, "gnuhealth_pathology", f"id<>{diagnosis}")
-    subgroup = one_insert(clone, "gnuhealth_ethnicity", "name", "'Synthetic report classification'")
+    subgroup = one_insert(clone, "gnuhealth_ethnicity", "code,name", "'HIS500-GROUP','Synthetic report classification'")
     for person in (1, 2, 3):
         clone._sql(f"UPDATE party_party SET ethnic_group={subgroup} WHERE id={party(clone, person)}")
         one_insert(clone, "gnuhealth_ses_assessment", "patient,ses,assessment_date,state",
