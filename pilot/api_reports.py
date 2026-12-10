@@ -4,6 +4,8 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
+import json
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
@@ -43,6 +45,25 @@ def report_document(clone, model, role, ids, data):
             b"ValueError:": "native_report_value_error",
         }
         matching = [(diagnostic.rfind(pattern), label) for pattern, label in signatures.items() if pattern in diagnostic]
+        if model == "gnuhealth.epidemics.report":
+            frames = ("get_context", "get_epi_by_day", "plot_cases_timeseries", "plot_deaths_timeseries",
+                      "plot_cases_ethnicity", "plot_cases_socioeconomics", "parse_compute_age", "convert", "render")
+            known_reasons = {
+                b"not enough values to unpack": "unpack_missing_values",
+                b"Invalid RGBA argument": "invalid_figure_color",
+                b"shape mismatch": "series_shape_mismatch",
+                b"NaN or Inf": "nonfinite_figure_value",
+                b"cannot convert float NaN to integer": "nonfinite_figure_value",
+                b"ConversionError": "figure_date_conversion",
+                b"invalid literal for int()": "unparseable_integer",
+                b"does not match format": "report_date_format",
+                b"need at least one array to stack": "empty_figure_series",
+            }
+            latest_trace = diagnostic[diagnostic.rfind(b"Traceback (most recent call last):"):]
+            print("API_DIAGNOSTIC " + json.dumps({"report": "epidemics", "frames": [f for f in frames
+                  if re.search(rb' in ' + f.encode() + rb'(?:\r?\n|$)', latest_trace)],
+                  "reason_markers": [label for token, label in known_reasons.items() if token in latest_trace]}),
+                  flush=True)
         raise RPCFailure(max(matching)[1] if matching else exc.category) from None
     fmt, binary, _, _ = result
     raw = binary.data
@@ -130,14 +151,17 @@ def institutional_summary(clone, role):
             "business_state_unchanged": unchanged()}
 
 
+def illustrations(cell, pictures):
+    for node in cell.findall(".//office:binary-data", NS):
+        yield b64decode(node.text)
+    for node in cell.findall(".//draw:image", NS):
+        name = unquote(node.attrib.get(HREF, "")).removeprefix("./")
+        if name in pictures:
+            yield pictures[name]
+
+
 def illustration(cell, pictures):
-    inline = cell.find(".//office:binary-data", NS)
-    if inline is not None:
-        return b64decode(inline.text)
-    embedded = cell.find(".//draw:image", NS)
-    if embedded is not None:
-        return pictures.get(embedded.attrib.get(HREF, "").removeprefix("./"))
-    return None
+    return next(illustrations(cell, pictures), None)
 
 
 def immunization(clone, role):
@@ -171,9 +195,15 @@ def immunization(clone, role):
     for cells in table_cells(table):
         if len(cells) != 4 or not report_text(cells[1]).isdigit():
             continue
-        image = illustration(cells[3], pictures)
+        assets = list(illustrations(cells[3], pictures))
+        known = {STATUS_ICONS[digest] for image in assets if (digest := sha256(image).hexdigest()) in STATUS_ICONS}
+        print("API_DIAGNOSTIC " + json.dumps({"report": "immunization", "status_assets": len(assets),
+              "image_elements": len(cells[3].findall(".//draw:image", NS)),
+              "only_matched_status": next(iter(known)) if len(known) == 1 else None,
+              "asset_shapes": [[int.from_bytes(image[16:20], "big"), int.from_bytes(image[20:24], "big")]
+                               for image in assets if image.startswith(b"\x89PNG\r\n\x1a\n")]}), flush=True)
         native.append((report_text(cells[0]), int(report_text(cells[1])), report_text(cells[2]).replace(" ", ""),
-                       STATUS_ICONS.get(sha256(image or b"").hexdigest())))
+                       next(iter(known)) if len(known) == 1 else None))
     [row] = clone.rows("SELECT t.name FROM gnuhealth_medicament m JOIN product_product p ON p.id=m.product "
                        f"JOIN product_template t ON t.id=p.template WHERE m.id={vaccine}")
     return {"dose_sequence_complete": len(expected) == 2 and [r[1] for r in native] == [r["dose"] for r in expected],
