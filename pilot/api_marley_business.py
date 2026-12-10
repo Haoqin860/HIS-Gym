@@ -252,7 +252,7 @@ WORK = {
     "EXP-MH-3BF9F828": ("clinical", assessment),
     "EXP-MH-772658CB": ("clinical", exercise),
     "EXP-MH-7AEDD921": ("clinical", procedure_template),
-    "EXP-MH-B2D4A6B7": ("clinical", therapy),
+    "EXP-MH-B2D4A6B7": ("config", therapy),
     "EXP-MH-9D2D5219": ("nurse", procedure_nursing_dispatch),
 }
 
