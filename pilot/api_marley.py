@@ -15,7 +15,7 @@ import urllib.request
 DATA = Path(__file__).with_name("data")
 ORIGIN = "http://127.0.0.1:8000"
 ACTORS = {"clinical": "his500-clinical@example.invalid", "config": "his500-config@example.invalid"}
-NATIVE_ROLES = {"clinical": "Healthcare Administrator", "config": "System Manager"}
+NATIVE_ROLES = {"clinical": ("Healthcare Administrator",), "config": ("System Manager",)}
 
 
 class NativeFailure(RuntimeError):
@@ -110,7 +110,7 @@ def runtime_worker():
             key, secret = secrets.token_hex(12), secrets.token_hex(24)
             doc = frappe.get_doc({"doctype": "User", "email": actor, "first_name": "HIS Gym Validation",
                                   "enabled": 1, "send_welcome_email": 0, "api_key": key,
-                                  "api_secret": secret, "roles": [{"role": native_roles[role]}]})
+                                  "api_secret": secret, "roles": [{"role": name} for name in native_roles[role]]})
             doc.insert(ignore_permissions=True)
             creds[role] = f"token {key}:{secret}"
         frappe.db.commit()

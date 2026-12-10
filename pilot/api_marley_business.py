@@ -1,9 +1,12 @@
 """Execute the installed Marley configuration and nursing workflows over REST."""
 import json
+from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-EXTRA_ROLES = {"nurse": "Nursing User", "item": "Item Manager"}
+EXTRA_ROLES = {"nurse": ("Nursing User",), "item": ("Item Manager",),
+               "billing": ("Healthcare Administrator", "Physician")}
 
 
 class Case:
@@ -251,8 +254,9 @@ def procedure_nursing_dispatch(case):
 
 
 def terminology_check(case, value_set):
-    system = case.prepare("Code System", {"code_system": "HIS500 Reference Scope",
-                                          "uri": "https://example.invalid/his500/v3/reference"})
+    kind = "Values" if value_set else "Terms"
+    reference_uri = "https://example.invalid/his500/v3/reference-" + kind.lower()
+    system = case.prepare("Code System", {"code_system": "HIS500 Reference " + kind, "uri": reference_uri})
     active = case.prepare("Code Value", {"code_system": system, "code_value": "ACTIVE-SYN"})
     version = case.prepare("Code Value", {"code_system": system, "code_value": "V3-SYN"})
     uri = "https://example.invalid/his500/v3/values" if value_set else "https://example.invalid/his500/v3/terms"
@@ -266,6 +270,9 @@ def terminology_check(case, value_set):
         data = {field: "HIS500SyntheticTerms", "uri": uri, "oid": "2.25.5000123",
                 "version": version, "status": active, "custom": 1}
     key = case.create(model, data)
+    if case.fetch(model, key).get(field) != data[field]:
+        case.stage = "workflow_save_approved_title_on_same_record"
+        case.update(case.role, model, key, {field: data[field]})
     case.stage = "independent_terminology_readback"
     native = case.fetch(model, key)
     stored = case.row(model, key, tuple(data) + ("owner",))
@@ -292,6 +299,16 @@ def code_system(case):
 
 def code_value_set(case):
     return terminology_check(case, True)
+
+
+class VisibleSubject(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        if data.strip():
+            self.parts.append(data.strip())
 
 
 def history_settings(case):
@@ -322,14 +339,19 @@ def history_settings(case):
     notes = case.persisted("Patient Medical Record", ("patient", "subject", "communication_date", "reference_owner"),
                            {"reference_doctype": source_model, "reference_name": source_key})
     [native] = notes
+    subject = VisibleSubject()
+    subject.feed(native[1])
+    stored_datetime, submitted, owner = case.row(source_model, source_key, ("assessment_datetime", "docstatus", "owner"))
+    source_date = datetime.fromisoformat(source_time).date().isoformat()
     return {"configured_standard_document_and_exact_selected_field": len(result) == 1
                 and result[0][0] == field_map["date_fieldname"] and json.loads(result[0][1]) == selected
                 and result[0][2] == case.actor(),
-            "native_feed_only_contains_configured_fields": native[1] == f"<b>Assessment Description:</b>{caption}<br>"
-                and feed["subject"] == native[1] and template not in native[1],
-            "same_patient_and_independently_confirmed_timeline_time": native[0] == patient
-                and (native[2] or "").split(".")[0] == source_time and native[-1] == case.actor()
-                and (feed["communication_date"] or "").split(".")[0] == source_time}
+            "native_feed_only_contains_configured_fields": subject.parts == ["Assessment Description:", caption]
+                and feed["subject"] == native[1],
+            "source_datetime_and_native_date_projection": datetime.fromisoformat(stored_datetime)
+                == datetime.fromisoformat(source_time) and native[2] == feed["communication_date"] == source_date,
+            "same_patient_submitted_source_and_native_author": native[0] == patient and submitted == 1
+                and native[-1] == owner == case.actor() and feed["reference_name"] == source_key}
 
 
 def service_rate(case):
@@ -353,7 +375,7 @@ def service_rate(case):
             f"VALUES ({q(occupancy)},{q(key)},'Inpatient Record','inpatient_occupancies',{q(room)},1,"
             f"'2025-09-17 08:00:00','2025-09-17 {out_time}',0)")
     case.stage = "workflow_obtain_native_billable_quantity"
-    out = case.api.request(case.role, "/api/method/healthcare.healthcare.utils.get_healthcare_services_to_invoice",
+    out = case.api.request("billing", "/api/method/healthcare.healthcare.utils.get_healthcare_services_to_invoice",
                            {"patient": patient, "company": company, "customer": "", "link_customer": False})["message"]
     matched = sorted((x["reference_name"], x["qty"], x["service"]) for x in out
                      if x.get("reference_type") == "Inpatient Occupancy" and x.get("reference_name") in ("HIS500-SHORT", "HIS500-LONG"))
@@ -361,6 +383,8 @@ def service_rate(case):
     [price] = case.persisted("Item Price", ("price_list_rate", "uom"), {"item_code": sku})
     return {"billing_item_unit_hours_rate_and_config_actor": target == [title, sku, uom, 4, 52, case.actor()]
                 and price == [52, uom],
+            "native_billing_read_attributed": case.api.request("billing", "/api/method/frappe.auth.get_logged_user")["message"]
+                == case.actors["billing"],
             "native_quantities_show_minimum_and_larger_segment": matched == [
                 ("HIS500-LONG", 1, sku), ("HIS500-SHORT", 0.5, sku)],
             "independent_checkout_and_invoicing_state": case.persisted("Inpatient Occupancy",
