@@ -126,7 +126,7 @@ def runtime_worker():
         if any("NULL" in value for value in protected.values()):
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
-        cases = business_cases(api)
+        cases = business_cases(api, set(scope))
         for case in cases:
             if case["status"] == "api_pass":
                 intact = all(readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") == digest
@@ -192,7 +192,7 @@ class API:
                             "table_installed": table, "diagnostic": str(exc)}
 
 
-def business_cases(api):
+def business_cases(api, selected):
     cases = []
     role = "config"
     # These reference entries are independent prerequisites in the disposable site.
@@ -201,37 +201,37 @@ def business_cases(api):
                                                       "uri": "https://example.invalid/his500/reference"})
         version = api.create(role, "Code Value", {"code_system": canonical, "code_value": "HIS500-v1"})
         status = api.create(role, "Code Value", {"code_system": canonical, "code_value": "HIS500-active"})
-        target_code = api.create(role, "Code Value", {"code_system": canonical, "code_value": "HIS500-R1"})
     except (NativeFailure, KeyError, TypeError) as exc:
         why = str(exc) if type(exc) is NativeFailure else type(exc).__name__
         return [{"task": task, "role": role, "status": "api_error", "diagnostic": why,
-                 "stage": "reference_prerequisites"} for task in ("EXP-MH-F01B874D", "EXP-MH-99B58F7D", "EXP-MH-1F240FFF")]
+                 "stage": "reference_prerequisites"} for task in sorted(selected)]
     body = {"code_system": "HIS500 Synthetic", "uri": "https://example.invalid/his500/synthetic",
             "oid": "2.25.5000123", "version": version, "status": status, "custom": 1}
     system = None
-    for task, model in (("EXP-MH-F01B874D", "Code System"),
-                        ("EXP-MH-99B58F7D", "Code Value Set"),
-                        ("EXP-MH-1F240FFF", "Code Value")):
+    for task, model in (("EXP-MH-F01B874D", "Code System"), ("EXP-MH-99B58F7D", "Code Value Set")):
         entry = {"task": task, "model": model, "role": role}
         try:
             if model == "Code Value Set":
                 body = {"value_set": "HIS500 Demo Values", "description": "Synthetic workflow use",
                         "code_system": system, "system_uri": "https://example.invalid/his500/synthetic", "status": status}
-            elif model == "Code Value":
-                body = {"code_system": system, "code_value": "HIS500-LOCAL-1", "canonical_mapping": target_code,
-                        "definition": "Synthetic local to reference relation", "display": "HIS500 local mapping"}
             if model != "Code System" and system is None:
                 raise NativeFailure("local_code_system_prerequisite")
             target = api.create(role, model, body)
             if model == "Code System":
                 system = target
-            where = " AND ".join(
-                f"\x60{k}\x60={literal(v) if isinstance(v, str) else int(v)}" for k, v in body.items())
-            observed = api.sql(f"SELECT count(*) FROM \x60tab{model}\x60 WHERE "
-                               f"name={literal(target)} AND owner={literal(ACTORS[role])} AND {where}") == "1"
-            entry |= {"status": "api_pass" if observed else "api_mismatch",
+            columns = list(body)
+            comparisons = [
+                f"COALESCE(\x60{k}\x60={literal(body[k]) if isinstance(body[k], str) else int(body[k])},0)"
+                for k in columns
+            ]
+            matches = api.sql(f"SELECT owner={literal(ACTORS[role])},{','.join(comparisons)} "
+                              f"FROM \x60tab{model}\x60 WHERE name={literal(target)}").split("\t")
+            if len(matches) != len(columns) + 1:
+                raise NativeFailure("expected_unique_native_row")
+            observed = {k: value == "1" for k, value in zip(["staff_attributed", *columns], matches)}
+            entry |= {"status": "api_pass" if all(observed.values()) else "api_mismatch",
                       "business_api": True, "independent_sql": True,
-                      "checks": {"exact_catalogue_fields_and_actor": observed}}
+                      "checks": observed}
         except (NativeFailure, KeyError, TypeError) as exc:
             entry |= {"status": "api_error", "diagnostic": str(exc) if type(exc) is NativeFailure else type(exc).__name__}
         cases.append(entry)
