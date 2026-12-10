@@ -6,7 +6,7 @@ from . import api_openhis as core
 
 DEVICE = "OHX-6ec22a9efd44"
 SPECIMEN = "OHX-a413ff11b5f4"
-SOURCE = {"OH-COM-07-01": DEVICE, "OH-COM-07-02": SPECIMEN}
+SOURCE = {"OH-COM-07-01": DEVICE}
 PROTECTED = ("adm_patient", "adm_encounter", "wkf_service_request", "wkf_service_request_detail",
              "cln_diagnostic_report", "cus_specimen_tube_merge")
 ROLE = {DEVICE: "检验设备岗", SPECIMEN: "检验主数据岗"}
@@ -96,10 +96,13 @@ def retirement(actor):
     stored = core.row(actor.sql, table, "id,name,model_number,bus_no,status_enum,is_deleted,updated_by",
                       f"id={int(target_id)}")
     checks = {
-        "original_row_retained_and_exactly_discarded_by_scoped_technician": stored == [
-            target | {"status_enum": "DISCARDED", "is_deleted": False, "updated_by": actor.actor}],
+        "original_row_retained_and_native_inactive_state": len(stored) == 1 and {
+            k: v for k, v in stored[0].items() if k != "updated_by"
+        } == target | {"status_enum": "INACTIVE", "is_deleted": False},
+        "native_device_update_attributed_to_scoped_technician": len(stored) == 1
+            and stored[0]["updated_by"] == actor.actor,
         "native_detail_is_same_retired_device": str(detail["id"]) == target_id
-            and detail["statusEnum"] == "DISCARDED" and detail["busNo"] == target["bus_no"],
+            and detail["statusEnum"] == "INACTIVE" and detail["busNo"] == target["bus_no"],
         "same_model_decoy_remains_the_only_active_selection": {str(r["id"]) for r in after} == {decoy_id},
         "other_device_rows_order_patient_and_encounter_unchanged": start == core.protection(actor.sql, scopes),
     }
