@@ -1,0 +1,82 @@
+"""Calibrate two alternate tasks in the installed GNU Health workflow."""
+from pathlib import Path
+
+from . import api_followup as followup
+from .api_audit import RPCFailure
+from .api_followup import Scope, current_professional, guard, lookup, one_insert, patient, rpc_date, uid
+from .api_supplement import new_row
+
+
+ALLERGY = "ALT-GH-ALLERGY-01"
+PLAN = "ALT-GH-INPATIENT-PLAN-01"
+REACTION = "Synthetic reviewed reaction: skin rash only"
+NURSING_TEXT = "Goal 1: record mobility assistance at handoff.\nGoal 2: verify call bell access during rounds."
+
+
+def register_allergy(clone, role):
+    table, model = "gnuhealth_patient_disease", "gnuhealth.patient.disease"
+    target, decoy = patient(clone, 1), patient(clone, 2)
+    institution = lookup(clone, "gnuhealth_institution")
+    code = one_insert(clone, "gnuhealth_pathology", "name,code,active",
+                      "'Synthetic approved allergen A','HIS500-ALT-A',TRUE")
+    other_code = one_insert(clone, "gnuhealth_pathology", "name,code,active",
+                            "'Synthetic similar allergen B','HIS500-ALT-B',TRUE")
+    for individual, condition in ((decoy, code), (target, other_code)):
+        one_insert(clone, table, "patient,pathology,is_active,is_allergy,allergy_type,disease_severity",
+                   f"{individual},{condition},TRUE,TRUE,'da','1_mi'")
+    native_codes = clone.read(role, "gnuhealth.pathology", [["id", "in", [code, other_code]]], ["code", "active"])
+    if len(native_codes) != 2 or {r["id"] for r in native_codes if r["active"] and r["code"] == "HIS500-ALT-A"} != {code}:
+        raise RPCFailure("the_native_allergen_dictionary_is_unavailable")
+    observation = f"patient={target} AND pathology={code}"
+    original = guard(clone, extra=(Scope(table, f"({observation}) IS NOT TRUE"), Scope("gnuhealth_pathology")))
+    if clone.rows(f"SELECT id FROM {table} WHERE {observation}"):
+        raise RPCFailure("target_reaction_already_present")
+    doctor = current_professional(clone, role)
+    data = {"patient": target, "pathology": code, "disease_severity": "2_mo", "allergy_type": "da",
+            "is_active": True, "is_allergy": True, "diagnosed_date": rpc_date(2026, 12, 4),
+            "short_comment": REACTION, "institution": institution, "healthprof": doctor}
+    result = new_row(clone, model, role, data)
+    fields = [key for key in data if key != "diagnosed_date"]
+    [visible] = clone.read(role, model, [["id", "=", result]], fields)
+    sql_fields = ",".join(fields)
+    stored = clone.rows(f"SELECT id,{sql_fields},diagnosed_date,create_uid FROM {table} WHERE {observation}")
+    return {"original_patient_and_exact_active_reaction_visible_in_native_record":
+                visible == {"id": result, **{key: data[key] for key in fields}},
+            "single_exact_record_with_date_and_independent_drug_allergy_attribution": stored == [
+                visible | {"diagnosed_date": "2026-12-04", "create_uid": uid(clone, role)}],
+            "distractors_patient_state_and_treatment_records_preserved": original()}
+
+
+def write_ward_plan(clone, role):
+    table, model = "gnuhealth_inpatient_registration", "gnuhealth.inpatient.registration"
+    target, decoy, ward = patient(clone, 1), patient(clone, 2), lookup(clone, "gnuhealth_institution")
+    for name, patient_id, state in (("HIS500-ALTPLAN-ORIGINAL", target, "hospitalized"),
+                                    ("HIS500-ALTPLAN-PAST", target, "done"),
+                                    ("HIS500-ALTPLAN-OTHER", decoy, "hospitalized")):
+        one_insert(clone, table, "name,patient,institution,state,admission_type,hospitalization_date,discharge_date,nursing_plan",
+                   f"'{name}',{patient_id},{ward},'{state}','e','2026-12-04 08:30:00','2026-12-06 10:00:00',"
+                   + ("NULL" if name.endswith("ORIGINAL") else "'Synthetic protected alternate plan'"))
+    candidates = clone.read(role, model, [["patient", "=", target], ["state", "=", "hospitalized"],
+                            ["name", "=", "HIS500-ALTPLAN-ORIGINAL"]], ["patient", "nursing_plan"])
+    if len(candidates) != 1 or candidates[0]["patient"] != target or candidates[0]["nursing_plan"]:
+        raise RPCFailure("no_unique_unplanned_current_stay")
+    episode = candidates[0]["id"]
+    original = guard(clone, (Scope(table, f"id<>{episode}"),
+                                    Scope(table, f"id={episode}", ("nursing_plan", "write_uid", "write_date"))))
+    clone.rpc(f"model.{model}.write", [[episode], {"nursing_plan": NURSING_TEXT}, {}], clone.session(role))
+    visible = clone.read("nurse", model, [["id", "=", episode]], ["patient", "nursing_plan", "state"])
+    stored = clone.rows(f"SELECT patient,nursing_plan,state,write_uid,write_date IS NOT NULL AS dated FROM {table} "
+                        f"WHERE id={episode}")
+    return {"both_approved_goals_readable_by_ward_nursing_role_in_same_stay": visible == [
+                {"id": episode, "patient": target, "nursing_plan": NURSING_TEXT, "state": "hospitalized"}],
+            "plan_write_attributed_to_clinician_with_native_time": stored == [
+                {"patient": target, "nursing_plan": NURSING_TEXT, "state": "hospitalized",
+                 "write_uid": uid(clone, role), "dated": True}],
+            "other_stays_and_current_object_business_fields_preserved": original()}
+
+
+WORK = ((ALLERGY, "doctor", register_allergy), (PLAN, "doctor", write_ward_plan))
+
+
+def run(project, evidence, emit):
+    return followup.run(project, evidence, emit, WORK, "api_gnu_alternates", Path(__file__))
