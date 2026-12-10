@@ -86,21 +86,33 @@ def verify_episode(clone, card, task, passwords, native_error):
         pending = core.row(sql, "med_medication_dispense", "patient_id,encounter_id,medication_id,quantity,unit_code,"
                            "status_enum,is_deleted,dispense_time,dispense_quantity,lot_number,"
                            "prepare_time,cashier_settlement_id", f"med_req_id={target}")
-        pending_check = False
+        queue_checks = {}
+        queue_diagnostic = "no_unique_queue_entry"
         if len(pending) == 1:
             [entry] = pending
-            identity = ("patient_id", "encounter_id", "medication_id", "quantity", "unit_code")
-            pending_check = (all(entry[k] == reference[k] for k in identity)
-                             and entry["status_enum"] == "PREPARATION" and entry["is_deleted"] is False
-                             and entry["dispense_time"] is None and entry["dispense_quantity"] in (None, 0)
-                             and entry["lot_number"] in (None, "") and entry["prepare_time"] is None
-                             and entry["cashier_settlement_id"] is None)
+            status = entry["status_enum"]
+            known = {"PREPARATION", "PREPARED", "IN_PROGRESS", "DISPENSED", "PENDING", "COMPLETED"}
+            queue_diagnostic = status if status in known else "missing" if status is None else "unclassified"
+            queue_checks = {
+                f"queue_matches_{key}": entry[key] == reference[key]
+                for key in ("patient_id", "encounter_id", "medication_id", "quantity", "unit_code")
+            }
+            queue_checks.update({
+                "queue_marked_preparation": status == "PREPARATION",
+                "queue_is_active": entry["is_deleted"] is False,
+                "no_actual_dispense_time": entry["dispense_time"] is None,
+                "no_actual_dispensed_quantity": entry["dispense_quantity"] in (None, 0),
+                "no_batch_selected": entry["lot_number"] in (None, ""),
+                "no_prepare_time": entry["prepare_time"] is None,
+                "no_cashier_settlement": entry["cashier_settlement_id"] is None,
+            })
         finished = core.protection(sql, protected)
         checks = {"same_original_patient_encounter_role_and_dose": core.row(sql, REQUEST, FIELDS, row_where) == current,
                   "native_signed_and_prescription_identifier_matches_sql": signed.get("success") is True and bool(number)
                   and end == {"status_enum": "ACTIVE", "prescription_no": number, "signed": True},
-                  "one_new_linked_queue_entry_unfilled_and_unsettled": pending_check,
-                  "old_prescription_billing_dispense_inventory_and_patient_preserved": archived_before == finished}
+                  "one_new_linked_queue_entry": len(pending) == 1,
+                  "old_prescription_billing_dispense_inventory_and_patient_preserved": archived_before == finished,
+                  **queue_checks}
         changed = {}
         for (table, predicate), before, after, fields in zip(protected, archived_before, finished, before_columns):
             if before != after:
@@ -109,7 +121,8 @@ def verify_episode(clone, card, task, passwords, native_error):
                                         if fields.get(key) != end_fields.get(key))
         return receipt | {"status": "api_pass" if all(checks.values()) else "api_mismatch",
                           "business_api": True, "independent_sql": True, "checks": checks,
-                          "protected_columns_changed": changed, "new_queue_rows": len(pending)}
+                          "protected_columns_changed": changed, "new_queue_rows": len(pending),
+                          "queue_state_class": queue_diagnostic}
     except (core.AuditFailure, native_error, KeyError, TypeError, ValueError, OSError) as exc:
         match = re.search(r"(?:HTTP |code=)([0-9]{3})$", str(exc)) if type(exc) is native_error else None
         diagnostic = str(exc) if type(exc) is core.AuditFailure else f"native_code_{match[1]}" if match else type(exc).__name__
