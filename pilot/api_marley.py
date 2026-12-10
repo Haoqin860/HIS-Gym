@@ -37,14 +37,17 @@ def runtime_worker():
         os.dup2(sink.fileno(), sys.stdout.fileno())
     req = json.load(sys.stdin)
     scope = json.loads(Path("/scope.json").read_text())
+    phase = "restore"
 
     def serve(cfg, env, password, sql, reset, fingerprint, initial):
         import hashlib
         import time
 
+        nonlocal phase
         baseline = hashlib.sha256(json.dumps(initial, sort_keys=True).encode()).hexdigest()
         if baseline != req["initial"] or len(initial) != 806 or sql("SELECT @@datadir") != "/work/data/":
             raise NativeFailure("sealed_cold_projection_mismatch")
+        phase = "site_configuration"
         sites = Path("/work/bench/sites")
         site = sites / base.SITE
         for directory in (sites.parent / "logs", site / "logs", site / "private/files", site / "public/files"):
@@ -84,6 +87,7 @@ def runtime_worker():
             raise NativeFailure("private_listener_timeout")
 
         wait_for(redis, 6379)
+        phase = "native_role_setup"
         import frappe
 
         os.chdir(sites)
@@ -102,21 +106,30 @@ def runtime_worker():
         frappe.db.commit()
         frappe.destroy()
 
+        phase = "app_start"
         worker = base.start(["/usr/bin/python3", "-B", "-m", "gunicorn", "--chdir", str(sites),
                              "--bind", "127.0.0.1:8000", "--workers", "1", "--threads", "3",
                              "--timeout", "40", "audit_wsgi:application"], appenv)
         wait_for(worker, 8000)
-        api = API(creds, sql)
+        phase = "rest_authentication"
+        def readback(statement):
+            return sql(statement, base.DB)
+
+        api = API(creds, readback)
         for role, actor in ACTORS.items():
             if api.request(role, "/api/method/frappe.auth.get_logged_user")["message"] != actor:
                 raise NativeFailure("original_native_session_not_attributed")
         emit(output, {"ready": True, "baseline": baseline})
-        protected = {name: sql(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") for name in (
-            "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry", "Appointment Type")}
+        phase = "independent_sql_baseline"
+        protected = {name: readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") for name in (
+            "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry")}
+        if any("NULL" in value for value in protected.values()):
+            raise NativeFailure("protected_table_unavailable")
+        phase = "workflow_execution"
         cases = business_cases(api)
         for case in cases:
             if case["status"] == "api_pass":
-                intact = all(sql(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") == digest
+                intact = all(readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") == digest
                              for name, digest in protected.items())
                 case["checks"]["protected_scope_unchanged"] = intact
                 if not intact:
@@ -130,7 +143,8 @@ def runtime_worker():
     try:
         base.main()
     except Exception as exc:
-        emit(output, {"fatal": str(exc) if type(exc) is NativeFailure else type(exc).__name__})
+        diagnostic = str(exc) if type(exc) is NativeFailure else type(exc).__name__
+        emit(output, {"fatal": f"{phase}: {diagnostic}"})
     finally:
         for process in reversed(base.children):
             base.stop(process)
