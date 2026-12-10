@@ -3,12 +3,13 @@ import json
 from pathlib import Path
 from urllib.parse import quote
 
-EXTRA_ROLES = {"nurse": "Nursing User"}
+EXTRA_ROLES = {"nurse": "Nursing User", "item": "Item Manager"}
 
 
 class Case:
     def __init__(self, api, actors, literal, error, role):
         self.api, self.actors, self.literal, self.error, self.role = api, actors, literal, error, role
+        self.stage = "initial_conditions"
 
     def lookup(self, model, condition="TRUE"):
         result = self.api.sql(f"SELECT name FROM `tab{model}` WHERE {condition} ORDER BY name LIMIT 1")
@@ -38,10 +39,12 @@ class Case:
             raise self.error("protected_child_table_unavailable")
         return result
 
-    def prepare(self, model, values):
-        return self.api.create("config", model, values)
+    def prepare(self, model, values, role="config"):
+        self.stage = "prepare_" + model.lower().replace(" ", "_")
+        return self.api.create(role, model, values)
 
     def create(self, model, values):
+        self.stage = "workflow_create"
         return self.api.create(self.role, model, values)
 
     def update(self, role, model, key, data):
@@ -149,7 +152,7 @@ def procedure_template(case):
     model = "Clinical Procedure Template"
     item_group, uom = case.item_group(), case.uom()
     supplies = case.prepare("Item", {"item_name": "HIS500 Synthetic Supplies", "item_code": "HIS500-PROC-SUPPLY",
-                                     "item_group": item_group, "stock_uom": uom, "is_stock_item": 1})
+                                     "item_group": item_group, "stock_uom": uom, "is_stock_item": 1}, role="item")
     target = case.create(model, {"template": "HIS500 Synthetic Procedure", "description": "Simulation only",
                                 "item_code": "HIS500-PROC-SERVICE", "item_group": item_group,
                                 "is_billable": 1, "consume_stock": 1, "rate": 54, "items": [
@@ -176,7 +179,7 @@ def therapy(case):
         title = f"HIS500 Therapy Type {index}"
         ref = case.prepare("Therapy Type", {"therapy_type": title, "item_name": title,
                                            "is_billable": 1, "rate": rate, "item_group": item_group,
-                                           "item_code": f"HIS500-THERAPY-{index}"})
+                                           "item_code": f"HIS500-THERAPY-{index}"}, role="clinical")
         definitions.append({"therapy_type": ref, "rate": rate, "no_of_sessions": sessions, "amount": rate * sessions})
     name = "HIS500 Synthetic Rehabilitation Plan"
     target = case.create(model, {"plan_name": name, "item_name": name, "item_group": item_group,
@@ -189,6 +192,60 @@ def therapy(case):
                 "therapy_types", target, fields) == [[i, *(d[f] for f in fields)] for i, d in enumerate(definitions, 1)]}
 
 
+def procedure_nursing_dispatch(case):
+    model = "Clinical Procedure"
+    patient = case.lookup("Patient", "status='Active'")
+    company = case.lookup("Company")
+    warehouse = case.lookup("Warehouse", f"is_group=0 AND company={case.literal(company)} AND disabled=0")
+    branches = []
+    for phase in ("Pre", "Post"):
+        key = activity(case, f"HIS500 {phase} Dispatch Control")
+        template = case.prepare("Nursing Checklist Template", {
+            "title": f"HIS500 {phase} Dispatch", "tasks": [
+                {"activity": key, "type": f"{phase}-Op", "role": "Nursing User",
+                 "task_duration": 300, "time_offset": -900, "mandatory": 1},
+            ]}, role="clinical")
+        branches.append((key, template))
+    template = case.prepare("Clinical Procedure Template", {
+        "template": "HIS500 Dispatch Procedure", "description": "Synthetic dispatch only",
+        "link_existing_item": 1, "item": case.lookup("Item", "disabled=0"),
+        "item_group": case.item_group(), "pre_op_nursing_checklist_template": branches[0][1],
+        "post_op_nursing_checklist_template": branches[1][1]}, role="clinical")
+    original_count = int(case.api.sql("SELECT COUNT(*) FROM `tabNursing Task`"))
+    case.stage = "workflow_create_procedure"
+    target = case.create(model, {"patient": patient, "procedure_template": template, "warehouse": warehouse,
+                                 "company": company, "start_date": "2034-07-07", "start_time": "09:30:00"})
+    filters = {"reference_doctype": model, "reference_name": target}
+    case.stage = "workflow_confirm_procedure"
+    case.update(case.role, model, target, {"docstatus": 1})
+    fields = ("name", "activity", "patient", "mandatory", "requested_start_time", "status", "owner")
+    before = case.persisted("Nursing Task", fields, filters)
+    if len(before) != 1 or before[0][1:4] != [branches[0][0], patient, 1]:
+        raise case.error("pre_event_nursing_order_not_dispatched")
+    pre_task = before[0][0]
+    case.stage = "workflow_finish_required_pre_event_task"
+    case.update(case.role, "Nursing Task", pre_task, {"status": "In Progress"})
+    case.update(case.role, "Nursing Task", pre_task, {"status": "Completed"})
+    case.stage = "workflow_start_and_complete_procedure"
+    for method in ("start_procedure", "complete_procedure"):
+        case.api.request(case.role, "/api/method/run_doc_method", {"method": method, "dt": model, "dn": target})
+    rows = {row[1]: row for row in case.persisted("Nursing Task", fields, filters)}
+    pre, post = (rows.get(key, []) for key, _ in branches)
+    terminal = case.row(model, target, ("patient", "procedure_template", "status", "docstatus", "owner", "modified"))
+    timing = case.api.sql("SELECT TIMESTAMPDIFF(SECOND, p.modified, n.requested_start_time) "
+                          "FROM `tabNursing Task` n JOIN `tabClinical Procedure` p ON n.reference_name=p.name "
+                          f"WHERE n.reference_doctype='Clinical Procedure' AND n.reference_name={case.literal(target)} "
+                          f"AND n.activity={case.literal(branches[1][0])}")
+    return {"exact_pre_order_before_planned_procedure": len(pre) == len(fields)
+                and pre[2:4] == [patient, 1] and (pre[4] or "").split(".")[0] == "2034-07-07 09:15:00"
+                and pre[5:] == ["Completed", case.actor()],
+            "exact_post_order_after_native_completion": len(post) == len(fields) and post[2:4] == [patient, 1]
+                and post[5:] == ["Requested", case.actor()] and timing.lstrip("-").isdecimal() and 895 <= int(timing) <= 905,
+            "two_orders_only_and_original_completed_procedure": len(rows) == 2
+                and int(case.api.sql("SELECT COUNT(*) FROM `tabNursing Task`")) == original_count + 2
+                and terminal[:5] == [patient, template, "Completed", 1, case.actor()]}
+
+
 WORK = {
     "EXP-MH-A0F8E546": ("clinical", nursing_template),
     "EXP-MH-D485A3DF": ("nurse", finish_nursing_task),
@@ -196,21 +253,25 @@ WORK = {
     "EXP-MH-772658CB": ("clinical", exercise),
     "EXP-MH-7AEDD921": ("clinical", procedure_template),
     "EXP-MH-B2D4A6B7": ("clinical", therapy),
+    "EXP-MH-9D2D5219": ("nurse", procedure_nursing_dispatch),
 }
 
 
 def measure(api, scope, actors, literal, error):
-    if scope.keys() != WORK.keys():
+    if not scope or not scope.keys() <= WORK.keys():
         raise error("workflow_scope_mismatch")
     results = []
-    for task, (role, operation) in WORK.items():
+    for task in scope:
+        role, operation = WORK[task]
         entry = {"task": task, "model": scope[task], "role": role}
+        case = Case(api, actors, literal, error, role)
         try:
-            checks = operation(Case(api, actors, literal, error, role))
+            checks = operation(case)
             entry |= {"status": "api_pass" if checks and all(v is True for v in checks.values()) else "api_mismatch",
                       "business_api": True, "independent_sql": True, "checks": checks}
         except (error, KeyError, TypeError, ValueError, OSError) as exc:
-            entry |= {"status": "api_error", "diagnostic": str(exc) if type(exc) is error else type(exc).__name__}
+            entry |= {"status": "api_error", "stage": case.stage,
+                      "diagnostic": str(exc) if type(exc) is error else type(exc).__name__}
         results.append(entry)
     return results
 
