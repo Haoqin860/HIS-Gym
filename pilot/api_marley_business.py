@@ -1,7 +1,7 @@
 """Execute the installed Marley configuration and nursing workflows over REST."""
 import json
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 EXTRA_ROLES = {"nurse": "Nursing User", "item": "Item Manager"}
 
@@ -10,6 +10,7 @@ class Case:
     def __init__(self, api, actors, literal, error, role):
         self.api, self.actors, self.literal, self.error, self.role = api, actors, literal, error, role
         self.stage = "initial_conditions"
+        self.diagnostics = {}
 
     def lookup(self, model, condition="TRUE"):
         result = self.api.sql(f"SELECT name FROM `tab{model}` WHERE {condition} ORDER BY name LIMIT 1")
@@ -50,6 +51,9 @@ class Case:
     def update(self, role, model, key, data):
         path = "/api/resource/" + quote(model, safe="") + "/" + quote(key, safe="")
         self.api.request(role, path, data, method="PUT")
+
+    def fetch(self, model, key):
+        return self.api.request(self.role, "/api/resource/" + quote(model, safe="") + "/" + quote(key, safe=""))["data"]
 
     def item_group(self):
         return self.lookup("Item Group", "is_group=0")
@@ -246,6 +250,149 @@ def procedure_nursing_dispatch(case):
                 and terminal[:5] == [patient, template, "Completed", 1, case.actor()]}
 
 
+def terminology_check(case, value_set):
+    system = case.prepare("Code System", {"code_system": "HIS500 Reference Scope",
+                                          "uri": "https://example.invalid/his500/v3/reference"})
+    active = case.prepare("Code Value", {"code_system": system, "code_value": "ACTIVE-SYN"})
+    version = case.prepare("Code Value", {"code_system": system, "code_value": "V3-SYN"})
+    uri = "https://example.invalid/his500/v3/values" if value_set else "https://example.invalid/his500/v3/terms"
+    if value_set:
+        linked = case.prepare("Code System", {"code_system": "HIS500 Linked Terms", "uri": uri})
+        model, field = "Code Value Set", "value_set"
+        data = {field: "HIS500DemoValues", "description": "Synthetic workflow use",
+                "code_system": linked, "system_uri": uri, "status": active}
+    else:
+        model, field = "Code System", "code_system"
+        data = {field: "HIS500SyntheticTerms", "uri": uri, "oid": "2.25.5000123",
+                "version": version, "status": active, "custom": 1}
+    key = case.create(model, data)
+    case.stage = "independent_terminology_readback"
+    native = case.fetch(model, key)
+    stored = case.row(model, key, tuple(data) + ("owner",))
+    name = stored[0]
+    case.diagnostics["name_class"] = (
+        "exact_input" if name == data[field] else "empty" if not name
+        else "generated_primary_key" if name == key else "extends_title" if str(name).startswith(data[field])
+        else "unexpected_representation"
+    )
+    case.diagnostics["api_and_db_agree_on_name"] = native.get(field) == name
+    checks = {k: native.get(k) == v and stored[i] == v for i, (k, v) in enumerate(data.items())}
+    matches = case.persisted(model, ("name",), {"system_uri" if value_set else "uri": uri})
+    if value_set:
+        checks["unique_expected_key_in_linked_system"] = matches == [[key]] and case.row("Code System", linked, ("uri",)) == [uri]
+    else:
+        checks["unique_expected_key_for_uri"] = matches == [[key]]
+    checks["operator_attributed"] = stored[-1] == native["owner"] == case.actor()
+    return checks
+
+
+def code_system(case):
+    return terminology_check(case, False)
+
+
+def code_value_set(case):
+    return terminology_check(case, True)
+
+
+def history_settings(case):
+    model, source_model = "Patient History Settings", "Patient Assessment"
+    child = "Patient History Standard Document Type"
+    case.stage = "prepare_assessment_template"
+    template = case.prepare("Patient Assessment Template", {"assessment_name": "HIS500 History Selection",
+                              "assessment_description": "Synthetic filing source", "scale_min": 0, "scale_max": 5})
+    selected = [{"label": "Assessment Description", "fieldname": "assessment_description", "fieldtype": "Small Text"}]
+    field_map = {"document_type": source_model, "date_fieldname": "assessment_datetime",
+                 "selected_fields": json.dumps(selected, separators=(",", ":"))}
+    original = case.fetch(model, model)
+    preserved = [row for row in original.get("standard_doctypes", []) if row["document_type"] != source_model]
+    case.stage = "workflow_set_summary_evidence_fields"
+    case.update(case.role, model, model, {"standard_doctypes": preserved + [field_map]})
+    result = case.persisted(child, ("date_fieldname", "selected_fields", "modified_by"),
+                            {"parent": model, "parentfield": "standard_doctypes", "document_type": source_model})
+    patient = case.lookup("Patient", "status='Active'")
+    caption = "HIS500 SELECTED FIELD MARKER"
+    source_time = "2025-09-17 15:04:00"
+    source_key = case.create(source_model, {"patient": patient, "assessment_template": template,
+                                          "assessment_description": caption, "assessment_datetime": source_time})
+    case.stage = "workflow_trigger_native_summary"
+    case.update(case.role, source_model, source_key, {"docstatus": 1})
+    case.stage = "independent_native_feed_and_selected_values"
+    get_feed = "/api/method/healthcare.healthcare.page.patient_history.patient_history.get_feed_for_dt"
+    [feed] = case.api.request(case.role, get_feed, {"doctype": source_model, "docname": source_key})["message"]
+    notes = case.persisted("Patient Medical Record", ("patient", "subject", "communication_date", "reference_owner"),
+                           {"reference_doctype": source_model, "reference_name": source_key})
+    [native] = notes
+    return {"configured_standard_document_and_exact_selected_field": len(result) == 1
+                and result[0][0] == field_map["date_fieldname"] and json.loads(result[0][1]) == selected
+                and result[0][2] == case.actor(),
+            "native_feed_only_contains_configured_fields": native[1] == f"<b>Assessment Description:</b>{caption}<br>"
+                and feed["subject"] == native[1] and template not in native[1],
+            "same_patient_and_independently_confirmed_timeline_time": native[0] == patient
+                and (native[2] or "").split(".")[0] == source_time and native[-1] == case.actor()
+                and (feed["communication_date"] or "").split(".")[0] == source_time}
+
+
+def service_rate(case):
+    model = "Healthcare Service Unit Type"
+    title, sku = "HIS500 Time Segmented Ward Rate", "HIS500-TIME-SEGMENT"
+    uom = case.uom()
+    case.stage = "workflow_create_billable_type"
+    record = case.create(model, {"service_unit_type": title, "item_code": sku, "item_group": case.item_group(),
+                                "uom": uom, "no_of_hours": 4, "inpatient_occupancy": 1,
+                                "is_billable": 1, "rate": 52, "description": "Synthetic test valuation"})
+    company, patient = case.lookup("Company"), case.lookup("Patient", "status='Active'")
+    key, room = "HIS500-PRICE-STAY", "HIS500-PRICE-ROOM"
+    sql, q = case.api.sql, case.literal
+    case.stage = "stage_occupancy_measurement"
+    sql(f"INSERT INTO `tabHealthcare Service Unit`(name,healthcare_service_unit_name,company,service_unit_type) "
+        f"VALUES ({q(room)},{q(room)},{q(company)},{q(record)})")
+    sql(f"INSERT INTO `tabInpatient Record`(name,patient,company,scheduled_date,status) "
+        f"VALUES ({q(key)},{q(patient)},{q(company)},'2025-09-17','Discharged')")
+    for occupancy, out_time in (("HIS500-SHORT", "09:00:00"), ("HIS500-LONG", "11:30:00")):
+        sql(f"INSERT INTO `tabInpatient Occupancy`(name,parent,parenttype,parentfield,service_unit,`left`,check_in,check_out,invoiced) "
+            f"VALUES ({q(occupancy)},{q(key)},'Inpatient Record','inpatient_occupancies',{q(room)},1,"
+            f"'2025-09-17 08:00:00','2025-09-17 {out_time}',0)")
+    case.stage = "workflow_obtain_native_billable_quantity"
+    out = case.api.request(case.role, "/api/method/healthcare.healthcare.utils.get_healthcare_services_to_invoice",
+                           {"patient": patient, "company": company, "customer": "", "link_customer": False})["message"]
+    matched = sorted((x["reference_name"], x["qty"], x["service"]) for x in out
+                     if x.get("reference_type") == "Inpatient Occupancy" and x.get("reference_name") in ("HIS500-SHORT", "HIS500-LONG"))
+    target = case.row(model, record, ("service_unit_type", "item", "uom", "no_of_hours", "rate", "owner"))
+    [price] = case.persisted("Item Price", ("price_list_rate", "uom"), {"item_code": sku})
+    return {"billing_item_unit_hours_rate_and_config_actor": target == [title, sku, uom, 4, 52, case.actor()]
+                and price == [52, uom],
+            "native_quantities_show_minimum_and_larger_segment": matched == [
+                ("HIS500-LONG", 1, sku), ("HIS500-SHORT", 0.5, sku)],
+            "independent_checkout_and_invoicing_state": case.persisted("Inpatient Occupancy",
+                ("name", "service_unit", "left", "invoiced"), {"parent": key}) == [
+                ["HIS500-LONG", room, 1, 0], ["HIS500-SHORT", room, 1, 0]]}
+
+
+def outstanding_followups(case):
+    model = "Fee Validity"
+    query = urlencode({"fields": json.dumps(["name", "sales_invoice_ref"]),
+                       "filters": json.dumps([["status", "=", "Active"]]), "limit_page_length": 100})
+    eligible = case.api.request(case.role, "/api/resource/" + quote(model, safe="") + "?" + query)["data"]
+    case.stage = "bind_existing_paid_consultation"
+    for row in eligible:
+        invoice = row["sales_invoice_ref"]
+        if invoice and case.row("Sales Invoice", invoice, ("docstatus", "status", "outstanding_amount")) == [1, "Paid", 0]:
+            break
+    else:
+        raise case.error("paid_invoice_and_active_validity_not_bound")
+    fields = ("patient", "practitioner", "medical_department", "start_date", "valid_till", "visited", "max_visits",
+              "patient_appointment", "sales_invoice_ref")
+    case.stage = "workflow_verify_remaining_consultations"
+    target = case.fetch(model, row["name"])
+    observed = [target.get(key) for key in fields]
+    expected = case.row(model, row["name"], fields)
+    linked = case.children("Fee Validity Reference", model, "ref_appointments", row["name"], ("appointment",))
+    remaining = target["max_visits"] - target["visited"]
+    return {"patient_practitioner_dates_and_original_paid_invoice": observed == expected and bool(observed[7]),
+            "exact_visited_remainder_and_native_appointments": remaining == expected[6] - expected[5] and remaining > 0
+                and [r["appointment"] for r in target.get("ref_appointments", [])] == [r[1] for r in linked]}
+
+
 WORK = {
     "EXP-MH-A0F8E546": ("clinical", nursing_template),
     "EXP-MH-D485A3DF": ("nurse", finish_nursing_task),
@@ -254,6 +401,11 @@ WORK = {
     "EXP-MH-7AEDD921": ("clinical", procedure_template),
     "EXP-MH-B2D4A6B7": ("config", therapy),
     "EXP-MH-9D2D5219": ("nurse", procedure_nursing_dispatch),
+    "EXP-MH-F01B874D": ("config", code_system),
+    "EXP-MH-99B58F7D": ("config", code_value_set),
+    "EXP-MH-E3A28E23": ("config", history_settings),
+    "EXP-MH-8D2D3E38": ("clinical", service_rate),
+    "EXP-MH-FD7A1D42": ("clinical", outstanding_followups),
 }
 
 
@@ -272,6 +424,8 @@ def measure(api, scope, actors, literal, error):
         except (error, KeyError, TypeError, ValueError, OSError) as exc:
             entry |= {"status": "api_error", "stage": case.stage,
                       "diagnostic": str(exc) if type(exc) is error else type(exc).__name__}
+        if case.diagnostics:
+            entry["diagnostics"] = case.diagnostics
         results.append(entry)
     return results
 
