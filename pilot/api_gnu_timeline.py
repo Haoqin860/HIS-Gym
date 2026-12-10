@@ -5,7 +5,6 @@ from pathlib import Path
 from . import api_followup as followup
 from .api_audit import RPCFailure, app_datetime
 from .api_followup import Scope, current_professional, guard, lookup, one_insert, patient, uid
-from .api_reports import daily_cases
 
 APPOINTMENTS = "gnuhealth_appointment"
 MEDICATION = "gnuhealth_inpatient_medication"
@@ -176,7 +175,7 @@ def external_vaccine_record(clone, role):
         except RPCFailure as exc:
             raise RPCFailure(f"{model}:{exc.category}") from None
 
-    [native_schedule] = read("gnuhealth.immunization_schedule.line", [["sched", "=", plan]], ["vaccine","doses"])
+    [native_schedule] = read("gnuhealth.immunization_schedule_line", [["sched", "=", plan]], ["vaccine","doses"])
     dose_list = read("gnuhealth.immunization_schedule_dose", [["id", "in", native_schedule["doses"]]], ["dose_number"])
     rows = read("gnuhealth.vaccination", [["patient", "=", child], ["vaccine", "=", vaccine],
                 ["date", ">=", datetime(2025, 5, 1)], ["date", "<", datetime(2025, 7, 1)]],
@@ -210,7 +209,6 @@ def external_vaccine_record(clone, role):
 
 
 WORK = (
-    ("EXP-GH-DA5E44D6", "doctor", daily_cases),
     ("S048", "doctor", external_vaccine_record),
 )
 
