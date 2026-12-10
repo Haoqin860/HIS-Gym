@@ -269,10 +269,19 @@ def terminology_check(case, value_set):
         model, field = "Code System", "code_system"
         data = {field: "HIS500SyntheticTerms", "uri": uri, "oid": "2.25.5000123",
                 "version": version, "status": active, "custom": 1}
-    key = case.create(model, data)
+    key = original_key = case.create(model, data)
     if case.fetch(model, key).get(field) != data[field]:
-        case.stage = "workflow_save_approved_title_on_same_record"
-        case.update(case.role, model, key, {field: data[field]})
+        if value_set:
+            case.stage = "workflow_native_rename_without_merge"
+            resolved = case.api.request(case.role, "/api/method/frappe.client.rename_doc", {
+                "doctype": model, "old_name": key, "new_name": data[field], "merge": False,
+            })["message"]
+            if resolved != data[field]:
+                raise case.error("native_rename_returned_unexpected_identity")
+            key = resolved
+        else:
+            case.stage = "workflow_save_approved_title_on_same_record"
+            case.update(case.role, model, key, {field: data[field]})
     case.stage = "independent_terminology_readback"
     native = case.fetch(model, key)
     stored = case.row(model, key, tuple(data) + ("owner",))
@@ -287,6 +296,8 @@ def terminology_check(case, value_set):
     matches = case.persisted(model, ("name",), {"system_uri" if value_set else "uri": uri})
     if value_set:
         checks["unique_expected_key_in_linked_system"] = matches == [[key]] and case.row("Code System", linked, ("uri",)) == [uri]
+        checks["no_second_generated_key_after_native_rename"] = key == original_key or not case.persisted(
+            model, ("name",), {"name": original_key})
     else:
         checks["unique_expected_key_for_uri"] = matches == [[key]]
     checks["operator_attributed"] = stored[-1] == native["owner"] == case.actor()
