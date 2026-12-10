@@ -205,14 +205,14 @@ def business_cases(api, selected):
         why = str(exc) if type(exc) is NativeFailure else type(exc).__name__
         return [{"task": task, "role": role, "status": "api_error", "diagnostic": why,
                  "stage": "reference_prerequisites"} for task in sorted(selected)]
-    body = {"code_system": "HIS500 Synthetic", "uri": "https://example.invalid/his500/synthetic",
+    body = {"code_system": "HIS500SyntheticTerms", "uri": "https://example.invalid/his500/synthetic",
             "oid": "2.25.5000123", "version": version, "status": status, "custom": 1}
     system = None
     for task, model in (("EXP-MH-F01B874D", "Code System"), ("EXP-MH-99B58F7D", "Code Value Set")):
         entry = {"task": task, "model": model, "role": role}
         try:
             if model == "Code Value Set":
-                body = {"value_set": "HIS500 Demo Values", "description": "Synthetic workflow use",
+                body = {"value_set": "HIS500DemoValues", "description": "Synthetic workflow use",
                         "code_system": system, "system_uri": "https://example.invalid/his500/synthetic", "status": status}
             if model != "Code System" and system is None:
                 raise NativeFailure("local_code_system_prerequisite")
