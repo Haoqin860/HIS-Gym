@@ -13,6 +13,23 @@ REACTION = "Synthetic reviewed reaction: skin rash only"
 NURSING_TEXT = "Goal 1: record mobility assistance at handoff.\nGoal 2: verify call bell access during rounds."
 
 
+def allergy_operation(clone, stage, operation):
+    logpath = clone.service / "services.log"
+    offset = logpath.stat().st_size
+    try:
+        return operation()
+    except RPCFailure as exc:
+        with logpath.open("rb") as log:
+            log.seek(max(offset, logpath.stat().st_size - 12000))
+            tail = log.read(12000).splitlines()
+        causes = ("IntegrityError", "ForeignKeyViolation", "NotNullViolation", "CheckViolation",
+                  "UniqueViolation", "TypeError", "ValueError", "AccessError", "UserError",
+                  "AttributeError", "MissingReferenceError", "KeyError", "ValidationError")
+        cause = next((name for line in reversed(tail) for name in causes
+                      if name.encode() + b":" in line), "")
+        raise RPCFailure("_".join(filter(None, (stage, exc.category, cause)))) from None
+
+
 def register_allergy(clone, role):
     table, model = "gnuhealth_patient_disease", "gnuhealth.patient.disease"
     target, decoy = patient(clone, 1), patient(clone, 2)
@@ -27,7 +44,8 @@ def register_allergy(clone, role):
     for individual, condition in ((decoy, code), (target, other_code)):
         one_insert(clone, table, "patient,pathology,is_active,is_allergy,allergy_type,disease_severity",
                    f"{individual},{condition},TRUE,TRUE,'da','1_mi'")
-    native_codes = clone.read(role, "gnuhealth.pathology", [["id", "in", [code, other_code]]], ["code", "active"])
+    native_codes = allergy_operation(clone, "allergen_dictionary_read", lambda: clone.read(
+        role, "gnuhealth.pathology", [["id", "in", [code, other_code]]], ["code", "active"]))
     if len(native_codes) != 2 or {r["id"] for r in native_codes if r["active"] and r["code"] == "HIS500-ALT-A"} != {code}:
         raise RPCFailure("the_native_allergen_dictionary_is_unavailable")
     observation = f"patient={target} AND pathology={code}"
@@ -40,9 +58,9 @@ def register_allergy(clone, role):
     data = {"patient": target, "pathology": code, "disease_severity": "2_mo", "allergy_type": "da",
             "is_active": True, "is_allergy": True, "diagnosed_date": rpc_date(2026, 12, 4),
             "short_comment": REACTION, "institution": institution, "healthprof": doctor}
-    result = new_row(clone, model, role, data)
+    result = allergy_operation(clone, "allergy_native_create", lambda: new_row(clone, model, role, data))
     fields = [key for key in data if key != "diagnosed_date"]
-    [visible] = clone.read(role, model, [["id", "=", result]], fields)
+    [visible] = allergy_operation(clone, "saved_allergy_readback", lambda: clone.read(role, model, [["id", "=", result]], fields))
     sql_fields = ",".join(fields)
     stored = clone.rows(f"SELECT id,{sql_fields},diagnosed_date,create_uid FROM {table} WHERE {observation}")
     return {"original_patient_and_exact_active_reaction_visible_in_native_record":
