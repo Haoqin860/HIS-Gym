@@ -317,7 +317,8 @@ def history_settings(case):
     case.stage = "prepare_assessment_template"
     template = case.prepare("Patient Assessment Template", {"assessment_name": "HIS500 History Selection",
                               "assessment_description": "Synthetic filing source", "scale_min": 0, "scale_max": 5})
-    selected = [{"label": "Assessment Description", "fieldname": "assessment_description", "fieldtype": "Small Text"}]
+    label = "HIS500 Selected Summary Field"
+    selected = [{"label": label, "fieldname": "assessment_description", "fieldtype": "Small Text"}]
     field_map = {"document_type": source_model, "date_fieldname": "assessment_datetime",
                  "selected_fields": json.dumps(selected, separators=(",", ":"))}
     original = case.fetch(model, model)
@@ -341,13 +342,21 @@ def history_settings(case):
     [native] = notes
     subject = VisibleSubject()
     subject.feed(native[1])
-    stored_datetime, submitted, owner = case.row(source_model, source_key, ("assessment_datetime", "docstatus", "owner"))
+    subject.close()
+    stored_datetime, submitted, owner, entered, omitted = case.row(
+        source_model, source_key, ("assessment_datetime", "docstatus", "owner", "assessment_description", "assessment_template"))
     source_date = datetime.fromisoformat(source_time).date().isoformat()
+    exact_native_subject = "".join(subject.parts) == label + ":" + caption
+    case.diagnostics |= {"api_db_subject_equal": feed["subject"] == native[1],
+                         "configured_label_in_native_summary": any(label in text for text in subject.parts),
+                         "selected_value_in_native_summary": any(caption in text for text in subject.parts),
+                         "omitted_value_in_native_summary": any(template in text for text in subject.parts),
+                         "native_subject_text_exact": exact_native_subject}
     return {"configured_standard_document_and_exact_selected_field": len(result) == 1
                 and result[0][0] == field_map["date_fieldname"] and json.loads(result[0][1]) == selected
                 and result[0][2] == case.actor(),
-            "native_feed_only_contains_configured_fields": subject.parts == ["Assessment Description:", caption]
-                and feed["subject"] == native[1],
+            "native_feed_only_contains_configured_fields": exact_native_subject and feed["subject"] == native[1]
+                and entered == caption and omitted == template and template not in native[1],
             "source_datetime_and_native_date_projection": datetime.fromisoformat(stored_datetime)
                 == datetime.fromisoformat(source_time) and native[2] == feed["communication_date"] == source_date,
             "same_patient_submitted_source_and_native_author": native[0] == patient and submitted == 1
