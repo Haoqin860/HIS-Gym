@@ -48,7 +48,8 @@ def verify_episode(clone, card, task, passwords, native_error):
             raise core.AuditFailure("original_prescription_binding_mismatch")
         core.activate_encounter(sql, encounter, patient, "AMB")
         scope = [("adm_patient", "TRUE"), ("adm_encounter", "TRUE"), ("med_medication_dispense", "TRUE"),
-                 ("fin_payment_rec_detail", "TRUE"), ("wkf_inventory_item", "TRUE")]
+                 ("fin_payment_rec_detail", "TRUE"), ("fin_cashier_settlement", "TRUE"),
+                 ("wkf_inventory_item", "TRUE")]
         archived_before = core.protection(sql, scope + [(REQUEST, "TRUE")])
         for index, step in enumerate(steps[:-2], 1):
             stage = f"native_auth_{index}"
@@ -84,28 +85,40 @@ def verify_episode(clone, card, task, passwords, native_error):
         [end] = core.row(sql, REQUEST, "status_enum,prescription_no,req_authored_time IS NOT NULL AS signed", row_where)
         number = signed["prescriptionNoByMedicationRequestId"].get(str(target))
         pending = core.row(sql, "med_medication_dispense", "patient_id,encounter_id,medication_id,quantity,unit_code,"
-                           "status_enum,is_deleted,dispense_time,dispense_quantity,lot_number,"
-                           "prepare_time,cashier_settlement_id", f"med_req_id={target}")
+                           "status_enum,is_deleted,dispense_time,dispense_quantity,lot_number,location_id,"
+                           "trace_no,prepare_time,preparer_id,practitioner_id,cashier_settlement_id", f"med_req_id={target}")
         queue_checks = {}
         queue_diagnostic = "no_unique_queue_entry"
         if len(pending) == 1:
             [entry] = pending
             status = entry["status_enum"]
-            known = {"PREPARATION", "PREPARED", "IN_PROGRESS", "DISPENSED", "PENDING", "COMPLETED"}
+            known = {"DRAFT", "PREPARATION", "PREPARED", "IN_PROGRESS", "COMPLETED", "SUMMARIZED",
+                     "PART_COMPLETED", "ON_HOLD", "STOPPED", "DECLINED", "PENDING_REFUND",
+                     "PART_REFUND", "REFUNDED", "CANCELLED", "UNKNOWN"}
             queue_diagnostic = status if status in known else "missing" if status is None else "unclassified"
             queue_checks = {
                 f"queue_matches_{key}": entry[key] == reference[key]
                 for key in ("patient_id", "encounter_id", "medication_id", "quantity", "unit_code")
             }
             queue_checks.update({
-                "queue_marked_preparation": status == "PREPARATION",
+                "queue_is_native_unprepared_state": status in ("DRAFT", "PREPARATION"),
                 "queue_is_active": entry["is_deleted"] is False,
                 "no_actual_dispense_time": entry["dispense_time"] is None,
                 "no_actual_dispensed_quantity": entry["dispense_quantity"] in (None, 0),
-                "no_batch_selected": entry["lot_number"] in (None, ""),
                 "no_prepare_time": entry["prepare_time"] is None,
+                "no_actual_preparer_dispenser_or_trace": entry["preparer_id"] is None
+                    and entry["practitioner_id"] is None and entry["trace_no"] in (None, ""),
                 "no_cashier_settlement": entry["cashier_settlement_id"] is None,
             })
+            # Native signing may preselect a stock lot. Its existence does not record a dispensing transaction.
+            lot = entry["lot_number"]
+            if lot:
+                hex_lot = lot.encode().hex()
+                lot_scope = ("NOT is_deleted AND item_id=" + str(int(reference["medication_id"])) +
+                             " AND location_id=" + str(int(entry["location_id"])) +
+                             f" AND lot_number=convert_from(decode('{hex_lot}','hex'),'UTF8')")
+                queue_checks["native_preselected_lot_matches_same_inventory"] = sql(
+                    f"SELECT EXISTS (SELECT 1 FROM wkf_inventory_item WHERE {lot_scope})") == "t"
         finished = core.protection(sql, protected)
         checks = {"same_original_patient_encounter_role_and_dose": core.row(sql, REQUEST, FIELDS, row_where) == current,
                   "native_signed_and_prescription_identifier_matches_sql": signed.get("success") is True and bool(number)
