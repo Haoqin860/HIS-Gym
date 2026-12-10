@@ -44,18 +44,18 @@ def runner(project):
     return native
 
 
-def cards(source):
+def cards(source, selected=CASES):
     sealed(source, CARD_SHA)
     rows = {}
     with source.open(encoding="utf-8") as stream:
         for line in stream:
             card = json.loads(line)
             key = card["task_id"]
-            if key in CASES:
+            if key in selected:
                 if key in rows:
                     raise AuditFailure("case_binding_not_unique")
                 rows[key] = card
-    if rows.keys() != CASES.keys():
+    if rows.keys() != selected.keys():
         raise AuditFailure("case_binding_unavailable")
     return rows
 
@@ -178,9 +178,9 @@ def measure(clone, card, task, passwords, error):
         return receipt | {"status": "api_error", "stage": stage, "diagnostic": diagnostic}
 
 
-def run(project, evidence, emit):
+def run(project, evidence, emit, selected=CASES, evaluate=measure, mode="api_openhis"):
     native = runner(project)
-    source = cards(native.DX / "training" / "DX训练卡总汇.jsonl")
+    source = cards(native.DX / "training" / "DX训练卡总汇.jsonl", selected)
     sealed(native.DX / "systems" / "openhis" / "com.jar", JAVA_SHA)
     receipts = []
     emit(phase="preflight", step=0, of=2, unit="steps")
@@ -197,15 +197,16 @@ def run(project, evidence, emit):
             emit(phase="preflight", step=1, of=2, unit="steps")
             clone.serve_db("com", "baseline")
             emit(phase="preflight", step=2, of=2, unit="steps")
-            for key, task in CASES.items():
-                receipt = measure(clone, source[key], task, passwords, native.common.Failure)
+            for key, task in selected.items():
+                receipt = evaluate(clone, source[key], task, passwords, native.common.Failure)
                 receipts.append(receipt)
                 print("API_AUDIT " + json.dumps(receipt, ensure_ascii=False), flush=True)
-                emit(phase="eval", step=len(receipts), of=len(CASES), unit="tasks", m={"checked": len(receipts)})
+                emit(phase="eval", step=len(receipts), of=len(selected), unit="tasks", m={"checked": len(receipts)})
         finally:
             clone.close()
     passed = sum(r["status"] == "api_pass" for r in receipts)
-    summary = {"mode": "api_openhis", "runner_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
+    summary = {"mode": mode, "runner_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
+               "case_verifier_sha256": sha256(Path(sys.modules[evaluate.__module__].__file__).read_bytes()).hexdigest(),
                "fixture_sha256": DUMP_SHA, "card_sha256": CARD_SHA, "native_java_sha256": JAVA_SHA,
                "cleanup": not Path(scratch).exists(), "receipt_count": len(receipts), "api_passed": passed,
                "receipts": receipts}
