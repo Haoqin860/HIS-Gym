@@ -70,7 +70,8 @@ def verify_episode(clone, card, task, passwords, native_error):
         [state] = core.row(sql, REQUEST, "status_enum,prescription_no", row_where)
         if current != [reference] or state != {"status_enum": "DRAFT", "prescription_no": None}:
             raise core.AuditFailure("independent_native_draft_mismatch")
-        protected = scope + [(REQUEST, f"id<>{target}")]
+        protected = [(table, f"med_req_id<>{target}" if table == "med_medication_dispense" else predicate)
+                     for table, predicate in scope] + [(REQUEST, f"id<>{target}")]
         if archived_before != core.protection(sql, protected):
             raise core.AuditFailure("draft_setup_touched_protected_records")
         before_columns = [column_digests(sql, *projection) for projection in protected]
@@ -82,10 +83,23 @@ def verify_episode(clone, card, task, passwords, native_error):
         stage = "independent_terminal_readback"
         [end] = core.row(sql, REQUEST, "status_enum,prescription_no,req_authored_time IS NOT NULL AS signed", row_where)
         number = signed["prescriptionNoByMedicationRequestId"].get(str(target))
+        pending = core.row(sql, "med_medication_dispense", "patient_id,encounter_id,medication_id,quantity,unit_code,"
+                           "status_enum,is_deleted,dispense_time,dispense_quantity,lot_number,"
+                           "prepare_time,cashier_settlement_id", f"med_req_id={target}")
+        pending_check = False
+        if len(pending) == 1:
+            [entry] = pending
+            identity = ("patient_id", "encounter_id", "medication_id", "quantity", "unit_code")
+            pending_check = (all(entry[k] == reference[k] for k in identity)
+                             and entry["status_enum"] == "PREPARATION" and entry["is_deleted"] is False
+                             and entry["dispense_time"] is None and entry["dispense_quantity"] in (None, 0)
+                             and entry["lot_number"] in (None, "") and entry["prepare_time"] is None
+                             and entry["cashier_settlement_id"] is None)
         finished = core.protection(sql, protected)
         checks = {"same_original_patient_encounter_role_and_dose": core.row(sql, REQUEST, FIELDS, row_where) == current,
                   "native_signed_and_prescription_identifier_matches_sql": signed.get("success") is True and bool(number)
                   and end == {"status_enum": "ACTIVE", "prescription_no": number, "signed": True},
+                  "one_new_linked_queue_entry_unfilled_and_unsettled": pending_check,
                   "old_prescription_billing_dispense_inventory_and_patient_preserved": archived_before == finished}
         changed = {}
         for (table, predicate), before, after, fields in zip(protected, archived_before, finished, before_columns):
@@ -95,7 +109,7 @@ def verify_episode(clone, card, task, passwords, native_error):
                                         if fields.get(key) != end_fields.get(key))
         return receipt | {"status": "api_pass" if all(checks.values()) else "api_mismatch",
                           "business_api": True, "independent_sql": True, "checks": checks,
-                          "protected_columns_changed": changed}
+                          "protected_columns_changed": changed, "new_queue_rows": len(pending)}
     except (core.AuditFailure, native_error, KeyError, TypeError, ValueError, OSError) as exc:
         match = re.search(r"(?:HTTP |code=)([0-9]{3})$", str(exc)) if type(exc) is native_error else None
         diagnostic = str(exc) if type(exc) is core.AuditFailure else f"native_code_{match[1]}" if match else type(exc).__name__
