@@ -1,5 +1,6 @@
 """Provision a same-role draft through OpenHIS and independently verify signing."""
 from copy import deepcopy
+import json
 import re
 
 from . import api_openhis as core
@@ -7,6 +8,14 @@ from . import api_openhis as core
 SOURCE = {"OH-COM-05-01": "UT-7D1BE9AC63D3"}
 REQUEST = "med_medication_request"
 FIELDS = "patient_id,encounter_id,medication_id,quantity,unit_code,dose,dose_unit_code,method_code,rate_code,requester_id"
+
+
+def column_digests(sql, table, predicate):
+    value = sql(f"SELECT coalesce(json_object_agg(key, digest),'{{}}') FROM ("
+                f"SELECT j.key,md5(string_agg(jsonb_build_array(t.id,j.value)::text,'|' ORDER BY t.id)) AS digest "
+                f"FROM {table} t CROSS JOIN LATERAL jsonb_each(to_jsonb(t)) j "
+                f"WHERE {predicate} GROUP BY j.key) columns")
+    return json.loads(value)
 
 
 def verify_episode(clone, card, task, passwords, native_error):
@@ -64,6 +73,7 @@ def verify_episode(clone, card, task, passwords, native_error):
         protected = scope + [(REQUEST, f"id<>{target}")]
         if archived_before != core.protection(sql, protected):
             raise core.AuditFailure("draft_setup_touched_protected_records")
+        before_columns = [column_digests(sql, *projection) for projection in protected]
 
         stage = "native_sign_exact_draft"
         [sign_target] = steps[-1]["body"]["signTargets"]
@@ -72,12 +82,20 @@ def verify_episode(clone, card, task, passwords, native_error):
         stage = "independent_terminal_readback"
         [end] = core.row(sql, REQUEST, "status_enum,prescription_no,req_authored_time IS NOT NULL AS signed", row_where)
         number = signed["prescriptionNoByMedicationRequestId"].get(str(target))
+        finished = core.protection(sql, protected)
         checks = {"same_original_patient_encounter_role_and_dose": core.row(sql, REQUEST, FIELDS, row_where) == current,
                   "native_signed_and_prescription_identifier_matches_sql": signed.get("success") is True and bool(number)
                   and end == {"status_enum": "ACTIVE", "prescription_no": number, "signed": True},
-                  "old_prescription_billing_dispense_inventory_and_patient_preserved": archived_before == core.protection(sql, protected)}
+                  "old_prescription_billing_dispense_inventory_and_patient_preserved": archived_before == finished}
+        changed = {}
+        for (table, predicate), before, after, fields in zip(protected, archived_before, finished, before_columns):
+            if before != after:
+                end_fields = column_digests(sql, table, predicate)
+                changed[table] = sorted(key for key in fields.keys() | end_fields.keys()
+                                        if fields.get(key) != end_fields.get(key))
         return receipt | {"status": "api_pass" if all(checks.values()) else "api_mismatch",
-                          "business_api": True, "independent_sql": True, "checks": checks}
+                          "business_api": True, "independent_sql": True, "checks": checks,
+                          "protected_columns_changed": changed}
     except (core.AuditFailure, native_error, KeyError, TypeError, ValueError, OSError) as exc:
         match = re.search(r"(?:HTTP |code=)([0-9]{3})$", str(exc)) if type(exc) is native_error else None
         diagnostic = str(exc) if type(exc) is core.AuditFailure else f"native_code_{match[1]}" if match else type(exc).__name__
