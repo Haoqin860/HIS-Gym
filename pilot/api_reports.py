@@ -197,8 +197,14 @@ def immunization(clone, role):
             continue
         assets = list(illustrations(cells[3], pictures))
         known = {STATUS_ICONS[digest] for image in assets if (digest := sha256(image).hexdigest()) in STATUS_ICONS}
+        status_label = report_text(cells[3]).casefold()
+        status_by_label = {"ok": True, "given": True, "missing": False, "not given": False}.get(status_label)
+        if status_by_label is not None:
+            known.add(status_by_label)
         print("API_DIAGNOSTIC " + json.dumps({"report": "immunization", "status_assets": len(assets),
               "image_elements": len(cells[3].findall(".//draw:image", NS)),
+              "status_text_class": ("given" if status_by_label is True else "missing" if status_by_label is False
+                                    else "unrecognized" if status_label else "empty"),
               "only_matched_status": next(iter(known)) if len(known) == 1 else None,
               "asset_shapes": [[int.from_bytes(image[16:20], "big"), int.from_bytes(image[20:24], "big")]
                                for image in assets if image.startswith(b"\x89PNG\r\n\x1a\n")]}), flush=True)
@@ -243,6 +249,11 @@ def daily_cases(clone, role):
     editable_output(clone, model)
     diagnosis = lookup(clone, "gnuhealth_pathology")
     decoy = lookup(clone, "gnuhealth_pathology", f"id<>{diagnosis}")
+    subgroup = one_insert(clone, "gnuhealth_ethnicity", "name", "'Synthetic report classification'")
+    for person in (1, 2, 3):
+        clone._sql(f"UPDATE party_party SET ethnic_group={subgroup} WHERE id={party(clone, person)}")
+        one_insert(clone, "gnuhealth_ses_assessment", "patient,ses,assessment_date,state",
+                   f"{patient(clone, person)},'2',TIMESTAMP '2025-06-01 09:00:00','done'")
     for who, dx, date in ((1, diagnosis, "01"), (2, diagnosis, "01"), (3, diagnosis, "03"),
                           (1, diagnosis, "04"), (2, decoy, "02")):
         one_insert(clone, "gnuhealth_patient_disease", "patient,pathology,diagnosed_date,lab_confirmed",
