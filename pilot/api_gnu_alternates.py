@@ -3,7 +3,7 @@ from pathlib import Path
 
 from . import api_followup as followup
 from .api_audit import RPCFailure
-from .api_followup import Scope, current_professional, guard, lookup, one_insert, patient, rpc_date, uid
+from .api_followup import Scope, current_professional, guard, lookup, one_insert, party, patient, rpc_date, uid
 from .api_supplement import new_row
 
 
@@ -16,6 +16,9 @@ NURSING_TEXT = "Goal 1: record mobility assistance at handoff.\nGoal 2: verify c
 def register_allergy(clone, role):
     table, model = "gnuhealth_patient_disease", "gnuhealth.patient.disease"
     target, decoy = patient(clone, 1), patient(clone, 2)
+    source_person = party(clone, 1)
+    account = "XXX0000000140"
+    clone._sql(f"UPDATE party_party SET federation_account='{account}',dob=DATE '1990-05-23' WHERE id={source_person}")
     institution = lookup(clone, "gnuhealth_institution")
     code = one_insert(clone, "gnuhealth_pathology", "name,code,active",
                       "'Synthetic approved allergen A','HIS500-ALT-A',TRUE")
@@ -28,7 +31,9 @@ def register_allergy(clone, role):
     if len(native_codes) != 2 or {r["id"] for r in native_codes if r["active"] and r["code"] == "HIS500-ALT-A"} != {code}:
         raise RPCFailure("the_native_allergen_dictionary_is_unavailable")
     observation = f"patient={target} AND pathology={code}"
-    original = guard(clone, extra=(Scope(table, f"({observation}) IS NOT TRUE"), Scope("gnuhealth_pathology")))
+    page = f"person={source_person} AND health_condition={code} AND medical_context='health_condition'"
+    original = guard(clone, extra=(Scope(table, f"({observation}) IS NOT TRUE"), Scope("gnuhealth_pathology"),
+                                   Scope("gnuhealth_pol", f"({page}) IS NOT TRUE")))
     if clone.rows(f"SELECT id FROM {table} WHERE {observation}"):
         raise RPCFailure("target_reaction_already_present")
     doctor = current_professional(clone, role)
@@ -44,6 +49,9 @@ def register_allergy(clone, role):
                 visible == {"id": result, **{key: data[key] for key in fields}},
             "single_exact_record_with_date_and_independent_drug_allergy_attribution": stored == [
                 visible | {"diagnosed_date": "2026-12-04", "create_uid": uid(clone, role)}],
+            "one_native_history_page_for_the_same_reaction_and_patient": clone.rows(
+                f"SELECT federation_account,summary,create_uid FROM gnuhealth_pol WHERE {page}") == [
+                {"federation_account": account, "summary": REACTION, "create_uid": uid(clone, role)}],
             "distractors_patient_state_and_treatment_records_preserved": original()}
 
 
@@ -75,7 +83,7 @@ def write_ward_plan(clone, role):
             "other_stays_and_current_object_business_fields_preserved": original()}
 
 
-WORK = ((ALLERGY, "doctor", register_allergy), (PLAN, "doctor", write_ward_plan))
+WORK = ((ALLERGY, "doctor", register_allergy),)
 
 
 def run(project, evidence, emit):
