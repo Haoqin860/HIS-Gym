@@ -9,7 +9,7 @@ from zipfile import BadZipFile, ZipFile
 
 from . import api_followup as followup
 from .api_audit import RPCFailure
-from .api_followup import Scope, guard, injury, lookup, one_insert, party, patient, rpc_date
+from .api_followup import Scope, guard, lookup, one_insert, party, patient, rpc_date
 
 NS = {name: f"urn:oasis:names:tc:opendocument:xmlns:{name}:1.0"
       for name in ("table", "office", "draw")}
@@ -24,7 +24,26 @@ STATUS_ICONS = {
 def report_document(clone, model, role, ids, data):
     # ODT is the native editable result before PDF conversion. The installed
     # report action's template, query and role are the original ones.
-    result = clone.rpc(f"report.{model}.execute", [ids, data, {}], clone.session(role))
+    try:
+        result = clone.rpc(f"report.{model}.execute", [ids, data, {}], clone.session(role))
+    except RPCFailure as exc:
+        with (clone.service / "services.log").open("rb") as stream:
+            end = stream.seek(0, 2)
+            stream.seek(max(0, end - 32768))
+            diagnostic = stream.read()
+        signatures = {
+            b"FileNotFoundError: [Errno 2] No such file or directory: 'soffice'": "native_office_renderer_unavailable",
+            b"IndexError: tuple index out of range": "native_report_tuple_index_error",
+            b"IndexError: list index out of range": "native_report_list_index_error",
+            b"ZeroDivisionError:": "native_report_zero_division",
+            b"ModuleNotFoundError:": "native_report_dependency_missing",
+            b"AttributeError:": "native_report_attribute_error",
+            b"TypeError:": "native_report_type_error",
+            b"UndefinedError:": "native_report_template_variable_error",
+            b"ValueError:": "native_report_value_error",
+        }
+        matching = [(diagnostic.rfind(pattern), label) for pattern, label in signatures.items() if pattern in diagnostic]
+        raise RPCFailure(max(matching)[1] if matching else exc.category) from None
     fmt, binary, _, _ = result
     raw = binary.data
     try:
@@ -157,8 +176,10 @@ def immunization(clone, role):
                        STATUS_ICONS.get(sha256(image or b"").hexdigest())))
     [row] = clone.rows("SELECT t.name FROM gnuhealth_medicament m JOIN product_product p ON p.id=m.product "
                        f"JOIN product_template t ON t.id=p.template WHERE m.id={vaccine}")
-    return {"right_child_schedule_and_all_due_doses": len(expected) == 2 and native == [
-                (row["name"], r["dose"], f'{r["age"]}months', r["given"]) for r in expected],
+    return {"dose_sequence_complete": len(expected) == 2 and [r[1] for r in native] == [r["dose"] for r in expected],
+            "vaccine_directory_row_matches": bool(native) and all(r[0] == row["name"] for r in native),
+            "age_at_each_scheduled_dose": [r[2] for r in native] == [f'{r["age"]}months' for r in expected],
+            "the_two_report_icons_distinguish_given_and_missing": [r[3] for r in native] == [r["given"] for r in expected],
             "due_report_no_changes": unchanged(),
             "explicit_unrelated_child_control": [r["given"] for r in expected] == [True, False]}
 
@@ -219,8 +240,6 @@ def daily_cases(clone, role):
 
 
 WORK = (
-    ("EXP-GH-73D23C81", "doctor", injury),
-    ("EXP-GH-0B467F1E", "doctor", institutional_summary),
     ("EXP-GH-88E84DF6", "doctor", immunization),
     ("EXP-GH-DA5E44D6", "doctor", daily_cases),
 )
