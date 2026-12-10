@@ -181,7 +181,7 @@ def main():
         return 0
     names = config["adapters"]
     modules, adapters = load_adapters(names)
-    uses_openhospital = any(name in modules for name in ("openhospital", "openhospital_identity"))
+    uses_openhospital = any(name in modules for name in ("openhospital", "openhospital_identity", "openhospital_dedup"))
     if uses_openhospital and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 
