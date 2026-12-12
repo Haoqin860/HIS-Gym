@@ -110,6 +110,8 @@ def runtime_worker():
         reader = "census" if hasattr(bank, "CENSUS") else "patient"
         if getattr(bank, "VERSION", "") == "marley-drug-v1":
             reader = "pharmacy"
+        if getattr(bank, "VERSION", "") == "marley-purchase-v1":
+            reader = "purchase"
         if hasattr(bank, "prepare_roles"):
             phase = reader + "_reader_setup"
             bank.prepare_roles(frappe)
@@ -307,7 +309,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
     }
     if business_file:
         mounts[business_file.resolve()] = "/workflow_bank.py"
-        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_drug.py", "api_marley_census.py", "api_marley_window.py", "api_marley_identity.py"}:
+        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_purchase.py", "api_marley_drug.py", "api_marley_census.py", "api_marley_window.py", "api_marley_identity.py"}:
             mounts[Path(__file__).with_name("api_marley_sites.py").resolve()] = "/period_common.py"
         if business_file.name == "api_marley_identity.py":
             mounts[Path(__file__).with_name("s017_scorer.py").resolve()] = "/s017_scorer.py"
@@ -352,7 +354,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
         summary.update(site="h30/" + case.hospital, setup_sha256=results[0]["setup_sha256"])
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     tracking(phase="export", step=1, of=1, m={"checked": len(receipts), "api_passed": passed})
-    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_drug.py", "api_marley_census.py", "api_marley_window.py", "api_marley_identity.py"}:
+    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_purchase.py", "api_marley_drug.py", "api_marley_census.py", "api_marley_window.py", "api_marley_identity.py"}:
         return summary
 
 
