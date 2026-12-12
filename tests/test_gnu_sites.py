@@ -24,13 +24,14 @@ class Fixture:
         self.db.row_factory = sqlite3.Row
         self.db.create_function("to_char", 2, lambda t, _: t.replace("-", ""))
         self.db.executescript("""
-          CREATE TABLE party_party(id INTEGER PRIMARY KEY,code,name,is_person,is_patient,gender,active);
-          CREATE TABLE gnuhealth_patient(id INTEGER PRIMARY KEY,party,active,create_date,write_date);
-          CREATE TABLE gnuhealth_specialty(id INTEGER PRIMARY KEY,code,name);
+          CREATE TABLE party_party(id INTEGER PRIMARY KEY,code TEXT NOT NULL,name,is_person,is_patient,gender,active);
+          CREATE TABLE gnuhealth_patient(id INTEGER PRIMARY KEY,party INTEGER NOT NULL,active,create_date,write_date);
+          CREATE TABLE gnuhealth_specialty(id INTEGER PRIMARY KEY,code TEXT NOT NULL,name TEXT NOT NULL);
           CREATE TABLE gnuhealth_healthprofessional(id INTEGER PRIMARY KEY);
           INSERT INTO gnuhealth_healthprofessional VALUES(11);
-          CREATE TABLE gnuhealth_patient_evaluation(id INTEGER PRIMARY KEY,code,patient,
-          evaluation_start,evaluation_endtime,evaluation_type,state,specialty,healthprof,systolic,
+          CREATE TABLE gnuhealth_patient_evaluation(id INTEGER PRIMARY KEY,code,patient INTEGER NOT NULL,
+          evaluation_start TEXT NOT NULL,evaluation_endtime,evaluation_type,state,
+          discharge_reason TEXT NOT NULL,specialty,healthprof,systolic,
           diastolic,bpm,respiratory_rate,osat,temperature);
         """)
         script = g.fixture(n)
@@ -97,6 +98,17 @@ class TestGNU(unittest.TestCase):
         for n in [0, 7, "1", True]:
             with self.assertRaises(ValueError):
                 g.fixture(n)
+
+    def test_required_disposition_for_every_visit(self):
+        for n in range(1, 7):
+            c = Fixture(n)
+            self.addCleanup(c.db.close)
+            visits = c.view[g.EVALUATION]
+            self.assertEqual(len(visits), 7)
+            self.assertEqual({row["discharge_reason"] for row in visits}, {"home"})
+            self.assertEqual(sum(row["state"] == "in_progress" for row in visits), 1)
+            with self.assertRaises(sqlite3.IntegrityError):
+                c.db.execute("UPDATE gnuhealth_patient_evaluation SET discharge_reason = NULL")
 
     def test_positive_and_mutated_reads(self):
         for n in range(1, 7):

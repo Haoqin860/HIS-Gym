@@ -66,13 +66,14 @@ class SiteClone(Clone):
         self.stage = "restore"
 
     def prepare_fixture(self):
-        self.stage = "seed"
+        self.stage = "seed_records"
         self._sql(fixture(self.n))
+        self.stage = "check_seed_and_actor"
         p = self.prefix
         counts = self._sql(f"""SELECT
           (SELECT count(*) FROM gnuhealth_patient a JOIN party_party b ON a.party=b.id
            WHERE b.code LIKE '{p}%'),
-          (SELECT count(*) FROM gnuhealth_patient_evaluation WHERE code LIKE '{p}%'),
+          (SELECT count(*) FROM gnuhealth_patient_evaluation WHERE code LIKE '{p}%' AND discharge_reason='home'),
           (SELECT count(*) FROM gnuhealth_specialty WHERE code LIKE '{p}%'),
           (SELECT count(*) FROM res_user WHERE active AND login='{self.logins[0]}')""")
         if counts != "5|7|3|1":
