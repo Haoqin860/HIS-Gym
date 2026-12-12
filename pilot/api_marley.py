@@ -44,6 +44,8 @@ def runtime_worker():
         spec = importlib.util.spec_from_file_location("workflow_bank", bank_path)
         bank = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bank)
+        if hasattr(bank, "seed_matrix"):
+            actors, native_roles = {}, {}
         for role, native_role in bank.EXTRA_ROLES.items():
             actors[role] = f"his500-{role}@example.invalid"
             native_roles[role] = native_role
@@ -113,6 +115,9 @@ def runtime_worker():
                                   "api_secret": secret, "roles": [{"role": name} for name in native_roles[role]]})
             doc.insert(ignore_permissions=True)
             creds[role] = f"token {key}:{secret}"
+        if hasattr(bank, "seed_matrix"):
+            phase = "seed_synthetic_readonly_inputs"
+            bank.seed_matrix(frappe, req["site"])
         if hasattr(bank, "seed_finance"):
             phase = "synthetic_finance_fixture"
             bank.seed_finance(frappe)
@@ -143,13 +148,12 @@ def runtime_worker():
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
         cases = (bank.measure(api, scope, actors, literal, NativeFailure) if bank else business_cases(api, set(scope)))
+        intact = all(readback(f"CHECKSUM TABLE `tab{name}` EXTENDED") == digest
+                     for name, digest in protected.items())
         for case in cases:
-            if case["status"] == "api_pass":
-                intact = all(readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") == digest
-                             for name, digest in protected.items())
-                case["checks"]["protected_scope_unchanged"] = intact
-                if not intact:
-                    case["status"] = "api_mismatch"
+            case.setdefault("checks", {})["protected_scope_unchanged"] = intact
+            if not intact and case["status"] == "api_pass":
+                case["status"] = "api_mismatch"
             emit(output, case)
         for task, model in sorted(scope.items()):
             if task not in {c["task"] for c in cases}:
@@ -254,10 +258,10 @@ def business_cases(api, selected):
     return cases
 
 
-def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", business_file=None):
+def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", business_file=None, *, site_key="p01-contact"):
     from . import marley
 
-    case = marley._CONTACT_CASES["p01-contact"]
+    case = marley._CONTACT_CASES[site_key]
     sibling = project.parent / "yangwang"
     release = sibling / "five-his-six-profiles-expansion-20261125"
     cold = release / "runtime/marley-w2/operator-private/fixtures" / case.hospital / "g01-existing-blank-uid-native-v2/native.sql.gz"
@@ -296,7 +300,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
                     "--tmpfs", "/tmp", "--bind", scratch, "/work", "--chdir", "/work", "--",
                     "/usr/bin/python3", "-Bu", "/api_worker.py"]
         tracking(phase="preflight", step=0, of=1, unit="clones")
-        request = {"initial": case.baseline_sha256, "encryption_key": json.loads(site.read_text())["encryption_key"]}
+        request = {"site": case.hospital, "initial": case.baseline_sha256, "encryption_key": json.loads(site.read_text())["encryption_key"]}
         output = subprocess.run(command, input=json.dumps(request), text=True, encoding="utf-8",
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=work, timeout=240)
         if output.returncode:
@@ -311,6 +315,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
         if {r["task"] for r in receipts} != scope.keys() or len(receipts) != len(scope):
             raise RuntimeError("Marley API manifest and receipts disagree")
         for index, record in enumerate(receipts, 1):
+            record["site"] = "h30/" + case.hospital
             print("API_AUDIT " + json.dumps(record, ensure_ascii=False), flush=True)
             tracking(phase="eval", step=index, of=len(scope), m={"checked": index})
     passed = sum(rec["status"] == "api_pass" for rec in receipts)
@@ -320,6 +325,8 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
                "receipts": receipts}
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     tracking(phase="export", step=1, of=1, m={"checked": len(receipts), "api_passed": passed})
+    if business_file and business_file.name == "api_marley_sites.py":
+        return summary
 
 
 if __name__ == "__main__":
