@@ -130,7 +130,14 @@ def runtime_worker():
             grants = bank.verify_roles(frappe, actors)
         if hasattr(bank, "seed_matrix"):
             phase = "seed_synthetic_readonly_inputs"
-            bank.seed_matrix(frappe, req["site"])
+            if getattr(bank, "VERSION", "") == "marley-purchase-v1":
+                def set_seed_phase(label):
+                    nonlocal phase
+                    phase = label
+
+                bank.seed_matrix(frappe, req["site"], phase=set_seed_phase)
+            else:
+                bank.seed_matrix(frappe, req["site"])
         if hasattr(bank, "seed_finance"):
             phase = "synthetic_finance_fixture"
             bank.seed_finance(frappe)

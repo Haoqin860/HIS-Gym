@@ -16,16 +16,17 @@ class Rehearsal:
         self.verified_grants = {"purchase_reader": "reader"}
         self.db = sqlite3.connect(":memory:")
         self.calls = []
-        self.rows = {kind: {} for kind in purchase.FIELDS}
+        schema = {**purchase.FIELDS, purchase.GROUP: purchase.GROUP_FIELDS}
+        self.rows = {kind: {} for kind in schema}
         self.intact = True
-        for model, fields in purchase.FIELDS.items():
+        for model, fields in schema.items():
             cols = ",".join(f"`{f}`" for f in fields)
             self.db.execute(f"CREATE TABLE `tab{model}` ({cols})")
         for model, key, data in purchase.fixture(site):
-            if model not in purchase.FIELDS:
+            if model not in schema:
                 continue
             row = {"name": key, **data}
-            values = [row[f] for f in purchase.FIELDS[model]]
+            values = [row[f] for f in schema[model]]
             slots = ",".join("?" for _ in values)
             self.db.execute(f"INSERT INTO `tab{model}` VALUES({slots})", values)
             self.rows[model][key] = row
@@ -73,7 +74,9 @@ class TestPurchasing(unittest.TestCase):
         self.addCleanup(api.db.close)
         frappe = Mock()
         frappe.db.exists.return_value = False
-        frappe.db.get_value.return_value = "fixture"
+        frappe.db.get_value.side_effect = lambda model, *args, **kw: (
+            None if model == purchase.GROUP else "fixture"
+        )
         purchase.seed_matrix(frappe, site)
         self.assertEqual(frappe.get_doc.call_count, len(list(purchase.fixture(site))))
         return api
@@ -103,9 +106,57 @@ class TestPurchasing(unittest.TestCase):
             self.assertTrue(result["read_only_grants_verified"])
             self.assertEqual(sum(k.endswith("_rejected") for k in result["checks"]), 16)
             self.assertTrue(result["checks"]["reverse_order_accepted"])
-            self.assertEqual(a.calls, ["api"] * 18 + ["sql"] * 8)
+            self.assertTrue(result["checks"]["supplier_tree_and_leaf_links_verified"])
+            self.assertEqual(a.calls, ["api"] * 18 + ["sql"] * 9)
         self.assertEqual(len(pins), 6)
         self.assertEqual(len(set(purchase.EXTRA_TABLES)), 16)
+
+    def test_prerequisites_and_private_supplier_group(self):
+        site = "H30-MARLEY-P01"
+        frappe = Mock()
+        frappe.db.exists.return_value = False
+        frappe.db.get_value.return_value = "existing"
+        with self.assertRaisesRegex(ValueError, "expected_empty_supplier_tree"):
+            purchase.seed_matrix(frappe, site)
+        frappe.get_doc.assert_not_called()
+        for missing in ("Company", "Item Group"):
+
+            def get(model, *args, missing=missing, **kwargs):
+                return None if model in (purchase.GROUP, missing) else "fixture"
+
+            frappe.db.get_value.side_effect = get
+            with self.assertRaisesRegex(ValueError, "purchase_prerequisites"):
+                purchase.seed_matrix(frappe, site)
+            frappe.get_doc.assert_not_called()
+        frappe.db.get_value.side_effect = lambda model, *args, **kw: (
+            None if model == purchase.GROUP else "fixture"
+        )
+        phases = []
+        purchase.seed_matrix(frappe, site, phase=phases.append)
+        self.assertEqual(phases[0], "purchase_prerequisites")
+        self.assertEqual(phases[-1], "purchase_fixture_commit")
+        self.assertEqual(phases.count("purchase_seed_supplier_group"), 2)
+        inserted = [call.args[0] for call in frappe.get_doc.call_args_list]
+        root, leaf = [x for x in inserted if x["doctype"] == purchase.GROUP]
+        self.assertEqual(
+            (root["lft"], leaf["lft"], leaf["rgt"], root["rgt"]), (1, 2, 3, 4)
+        )
+        self.assertEqual(leaf["parent_supplier_group"], root["name"])
+        self.assertEqual(
+            [x["supplier_group"] for x in inserted if x["doctype"] == purchase.SUP],
+            [leaf["name"]] * 2,
+        )
+
+    def test_supplier_tree_and_wrong_supplier_leaf_are_rejected(self):
+        for sql in (
+            "UPDATE `tabSupplier Group` SET rgt=5 WHERE is_group=0",
+            "DELETE FROM `tabSupplier Group` WHERE is_group=1",
+            "UPDATE `tabSupplier` SET supplier_group='wrong'",
+        ):
+            a = self.instance()
+            a.db.execute(sql)
+            self.assertNotEqual(self.measure(a)["status"], "api_pass")
+            self.assertNotIn("wrong", json.dumps(self.measure(a)))
 
     def test_unobserved_corrupt_and_displaced_rows_never_pass(self):
         for case in (

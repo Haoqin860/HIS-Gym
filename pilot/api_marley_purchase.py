@@ -24,6 +24,15 @@ ROLE = "Benchmark Procurement Reader"
 EXTRA_ROLES = {"purchase": (ROLE,)}
 
 SITE = None
+GROUP = "Supplier Group"
+GROUP_FIELDS = (
+    "name",
+    "supplier_group_name",
+    "is_group",
+    "parent_supplier_group",
+    "lft",
+    "rgt",
+)
 PO, PR, PI, SUP = "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Supplier"
 HEADS = (SUP, PO, PR, PI)
 CHILD = {model: model + " Item" for model in (PO, PR, PI)}
@@ -42,7 +51,7 @@ LINE = (
     "conversion_factor",
 )
 FIELDS = {
-    SUP: ("name", "supplier_name", "disabled"),
+    SUP: ("name", "supplier_name", "supplier_group", "disabled"),
     PO: HEAD,
     PR: HEAD + ("is_return",),
     PI: HEAD + ("is_return", "bill_no"),
@@ -59,7 +68,7 @@ EXTRA_TABLES = (
     "Bin",
     "Company",
     "Account",
-    "Supplier Group",
+    GROUP,
     "Item Group",
 )
 
@@ -98,7 +107,7 @@ def verify_roles(frappe, actors):
         )
         or any(
             frappe.has_permission(model, op, user=actor)
-            for model in (*HEADS, "Patient", "Item", "UOM")
+            for model in (*HEADS, GROUP, "Patient", "Item", "UOM")
             for op in ("write", "create", "delete", "submit", "cancel", "amend")
         )
     ):
@@ -136,6 +145,32 @@ def fixture(site):
             "is_group": 0,
         },
     )
+    # The sealed sites have no supplier tree. Install an isolated two-node
+    # nested set in the disposable restore without moving any existing nodes.
+    root, leaf = p + "Suppliers", p + "Supplies"
+    yield (
+        GROUP,
+        root,
+        {
+            "supplier_group_name": root,
+            "is_group": 1,
+            "parent_supplier_group": None,
+            "lft": 1,
+            "rgt": 4,
+        },
+    )
+    yield (
+        GROUP,
+        leaf,
+        {
+            "supplier_group_name": leaf,
+            "is_group": 0,
+            "parent_supplier_group": root,
+            "old_parent": root,
+            "lft": 2,
+            "rgt": 3,
+        },
+    )
     suppliers = (p + "S-28", p + "S-82")
     for i, supplier in enumerate(suppliers):
         yield (
@@ -144,6 +179,7 @@ def fixture(site):
             {
                 "supplier_name": p + ("Supply 28", "Supply 82")[i],
                 "supplier_type": "Company",
+                "supplier_group": leaf,
                 "disabled": 0,
             },
         )
@@ -309,7 +345,7 @@ def setup_digest(site):
         VERSION,
         site,
         RULES,
-        "first_company_currency_item_leaf_and_supplier_group",
+        "first_company_currency_item_leaf_empty_supplier_tree_v1",
         target(site),
         list(fixture(site)),
     ]
@@ -318,7 +354,7 @@ def setup_digest(site):
     ).hexdigest()
 
 
-def seed_matrix(frappe, site):
+def seed_matrix(frappe, site, *, phase=None):
     global SITE
     common.PREFIX = prefix(site)
     SITE = site
@@ -326,26 +362,31 @@ def seed_matrix(frappe, site):
     def first(model, **filters):
         return frappe.db.get_value(model, filters, "name", order_by="name asc")
 
+    if phase:
+        phase("purchase_prerequisites")
     company = first("Company")
     group = first("Item Group", is_group=0)
-    suppliers = first("Supplier Group", is_group=0) or first("Supplier Group")
-    if not company or not group or not suppliers:
+    if first(GROUP):
+        raise ValueError("expected_empty_supplier_tree")
+    if not company or not group:
         raise ValueError("purchase_prerequisites")
     currency = frappe.db.get_value("Company", company, "default_currency")
     if not currency:
         raise ValueError("purchase_currency_prerequisite")
     for model, key, data in fixture(site):
+        if phase:
+            phase("purchase_seed_" + model.lower().replace(" ", "_"))
         if frappe.db.exists(model, key):
             raise ValueError("existing_purchase_key")
         if model == "Item":
             data["item_group"] = group
-        if model == SUP:
-            data["supplier_group"] = suppliers
         if model in CHILD:
             data.update(company=company, currency=currency)
         if model == "Account":
             data.update(company=company, account_currency=currency)
         frappe.get_doc(dict(doctype=model, name=key, **data)).db_insert()
+    if phase:
+        phase("purchase_fixture_commit")
 
 
 def project(model, row):
@@ -409,6 +450,16 @@ def readback(c):
         for row in c.sql(model, fields, extra):
             add(truth[model], model, dict(zip(fields, row, strict=True)))
     return truth
+
+
+def verified_groups(c, site):
+    """Only the independent observer reads the two setup records."""
+    expected = []
+    for model, key, values in fixture(site):
+        if model == GROUP:
+            item = {"name": key, **values}
+            expected.append([item[k] for k in GROUP_FIELDS])
+    return len(expected) == 2 and same(c.sql(GROUP, GROUP_FIELDS), sorted(expected))
 
 
 def installed(site, truth):
@@ -659,6 +710,8 @@ def check(c):
     tables = business_read(c)
     truth = readback(c)
     c.stage = "installed_purchase_history"
+    if not verified_groups(c, SITE):
+        raise c.error("unexpected_supplier_tree")
     if not installed(SITE, truth):
         raise c.error("unexpected_purchase_input")
     ref = joined_answer(c, target(SITE))
@@ -667,6 +720,7 @@ def check(c):
         **controls(tables, ref),
         "api_headers_children_and_sql_match": same(tables, truth),
         "installed_history_verified": True,
+        "supplier_tree_and_leaf_links_verified": True,
         "protected_before_and_after": before and c.api.unchanged(),
     }
 
