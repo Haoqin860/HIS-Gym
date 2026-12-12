@@ -99,7 +99,7 @@ def bounded_episode(factory, root, scratch, evidence, **options):
 
 
 def run_episode(factory, root, scratch, evidence, *, reference, negative, max_steps, time_limit,
-                policy=None, expected_initial=None, split="calibration"):
+                policy=None, expected_initial=None, split="calibration", benchmark_selector=None):
     evidence.mkdir(mode=0o700)
     scratch.mkdir(mode=0o700)
     report = {
@@ -224,6 +224,11 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
 
         phase = "score"
         result = validate_score(adapter.score(answers))
+        if benchmark_selector is not None and result["score"] is not None:
+            if not reference:
+                raise EpisodeError("Reference observations requested in a policy episode")
+            from .observations import observe
+            result["benchmark_observations"] = observe(benchmark_selector, adapter, answers, result)
         write_json(evidence / "verifier.json", result)
         report["score"] = result["score"]
         if result["score"] is not None:

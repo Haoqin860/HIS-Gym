@@ -1,1 +1,4 @@
-{"mode":"api_openhis_lab_config"}
+{
+  "benchmark": "reference-v1",
+  "registry_sha256": "7d390de497c726cfadfc2dabe6788a7204ecfa67f3749743808923deb6db7700"
+}

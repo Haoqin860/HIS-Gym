@@ -53,15 +53,30 @@ def load_adapters(selectors):
     return modules, factories
 
 
+# Runtime assets, not every file with a matching product prefix. In particular
+# API-only checks may ship beside a GUI adapter without changing its calibration.
+GUI_RESOURCES = {
+    "gnuhealth": ("gnuhealth-server.py",),
+    "marley": (),
+    "marley_note": (),
+    "openhospital": ("openhospital-SwingView.java", "openhospital-swing-view.jar"),
+    "openhospital_identity": ("openhospital_identity-SwingView.java", "openhospital_identity-swing-view.jar"),
+    "openhospital_dedup": (),  # shared jars and sources declared in PROVENANCE_FILES
+}
+
+
 def adapter_digests(modules, selectors):
     module_pins = {}
     for name, module in modules.items():
         source = Path(module.__file__)
-        resources = sorted(source.with_name("data").glob(f"{name}-*"))
+        if name not in GUI_RESOURCES:
+            raise ValueError(f"Undeclared GUI dependencies for {name}")
+        resources = [source.with_name("data") / path for path in GUI_RESOURCES[name]]
         dependencies = [source.parent / name for name in getattr(module, "PROVENANCE_FILES", ())]
-        if any(not item.resolve().is_relative_to(source.parent.resolve()) for item in dependencies):
-            raise ValueError("Adapter dependency escapes source directory")
         files = [source, *resources, *dependencies]
+        if any(item.is_symlink() or not item.is_file() or
+               not item.resolve().is_relative_to(source.parent.resolve()) for item in files):
+            raise ValueError("Missing or unsafe GUI dependency")
         if len({item.name for item in files}) != len(files):
             raise ValueError("Adapter provenance filenames collide")
         encoded = json.dumps({item.name: hashlib.sha256(item.read_bytes()).hexdigest()
@@ -90,6 +105,7 @@ def calibration_initial_states(output, config, adapters, provenance):
         parent = runs[run_id].get(name, {})
         fingerprint = parent.get("initial_sha256")
         if (parent.get("ready") is not True or parent.get("scores") != [1, 0, 1]
+                or not all(type(score) is int for score in parent["scores"])
                 or parent.get("adapter_sha256") != provenance[name]
                 or parent.get("case_id") != adapters[name].case_id
                 or not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)):
@@ -123,7 +139,13 @@ def write_seed_evidence(output, evidence, config, cohort_bytes):
 
 
 def main():
-    config = resolve_study_config(json.loads(Path(__file__).with_name("config.json").read_text()))
+    requested = json.loads(Path(__file__).with_name("config.json").read_text())
+    registry = None
+    if "benchmark" in requested:
+        from . import benchmark
+        config, registry = benchmark.resolve(requested)
+    else:
+        config = resolve_study_config(requested)
     run_id = os.environ.get("ORX_RUN_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
@@ -167,10 +189,12 @@ def main():
     evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
     checks = 1 if seed_data else 3 if training else 2
-    emit(phase="preflight", step=0, of=checks, unit="checks")
+    emit(phase="preflight", step=0, of=checks, unit="checks",
+         **({"m": {"matched_cases": 0}} if registry is not None else {}))
     if hashlib.sha256(manifest.read_bytes()).hexdigest() != config["manifest_sha256"]:
         raise SystemExit("The release manifest differs from the pinned snapshot")
-    emit(step=1)
+    if registry is None:
+        emit(step=1)
     if readiness:
         from tools.check_study_ready import check
 
@@ -198,6 +222,14 @@ def main():
         return 0
     names = config["adapters"]
     modules, adapters = load_adapters(names)
+    provenance = adapter_digests(modules, names)
+    parents = {}
+    if registry is not None:
+        parents = calibration_initial_states(output, config, adapters, provenance)
+        benchmark.verify_pins(registry, parents, provenance)
+        emit(step=1, m={"matched_cases": len(parents)})
+        if "gnuhealth" in modules:
+            modules["gnuhealth"].prepare_runtime(PROJECT)
     uses_openhospital = any(name in modules for name in ("openhospital", "openhospital_identity", "openhospital_dedup"))
     if uses_openhospital and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
@@ -211,10 +243,13 @@ def main():
         if cache.resolve() != cache or cache.stat().st_uid != os.geteuid() or cache.stat().st_mode & 0o077:
             raise SystemExit("Invalid OpenHospital host-local runtime directory")
         os.environ[app.RUNTIME_ENV] = str(app.prepare_gui_runtime(PROJECT, cache))
-    provenance = adapter_digests(modules, names)
     common_code = [Path(__file__).with_name(name) for name in (
         "__main__.py", "model.py", "runner.py", "study.py", "training.py",
     )]
+    if registry is not None:
+        from . import observations, rubric
+        from tools import audit_gui_runs
+        common_code.extend(Path(module.__file__) for module in (benchmark, audit_gui_runs, observations, rubric))
     contract = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in common_code}
     write_json(evidence / "config.json", {
         **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance,
@@ -225,7 +260,6 @@ def main():
 
     policy = None
     controls = [False, True, False] if reference else [False] * config["attempts"]
-    parents = {}
     if not reference:
         from .model import QwenPolicy
 
@@ -244,7 +278,7 @@ def main():
 
     def collect(name, index, directory, report):
         nonlocal done, scored, independently_scored, successes
-        if reference and index == 1:
+        if reference and index == 1 and registry is None:
             first[name] = report["initial_sha256"]
         attempts[name].append((directory, report))
         safe = {k: report[k] for k in ("status", "score", "steps", "seconds", "stop_reason", "error_phase",
@@ -273,6 +307,7 @@ def main():
                 if reference and index > 1 and attempts[name][-1][1]["status"] != "scored":
                     receipt = {
                         "case_id": factory.case_id, "mode": "reference", "negative_control": negative,
+                        "split": config.get("split", "calibration"),
                         "status": "skipped_after_unscorable", "score": None, "steps": 0,
                         "initial_sha256": None, "cleanup_complete": False, "seconds": 0,
                     }
@@ -284,7 +319,8 @@ def main():
                 args = (factory, PROJECT, scratch / directory, evidence / directory)
                 opts = dict(reference=reference, negative=negative, max_steps=config["max_steps"],
                             time_limit=config["episode_seconds"], policy=policy,
-                            expected_initial=first.get(name), split=config.get("split", "calibration"))
+                            expected_initial=first.get(name), split=config.get("split", "calibration"),
+                            benchmark_selector=name if registry is not None else None)
                 if pool is None:
                     collect(name, index, directory, bounded_episode(*args, **opts))
                 else:
@@ -310,7 +346,7 @@ def main():
         if ready:
             accepted.extend(cases)
     feedback_rollout = config.get("study_arm") == "feedback-rollout"
-    emit(phase="export", step=0, of=3 if feedback_rollout else 2, unit="files")
+    emit(phase="export", step=0, of=3 if feedback_rollout or registry is not None else 2, unit="files")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
     emit(step=1)
@@ -321,6 +357,12 @@ def main():
     emit(step=2, m={"ready_cases": sum(c["ready"] for c in summary["cases"].values()),
                     "exported_rollouts": summary["exported"]})
     print("PILOT_SUMMARY " + json.dumps(summary, ensure_ascii=False), flush=True)
+    if registry is not None:
+        report = benchmark.audit(evidence, registry)
+        write_json(evidence / "benchmark-audit.json", report)
+        emit(step=3, m=report["metrics"])
+        print("BENCHMARK_AUDIT " + json.dumps(report["metrics"]), flush=True)
+        return 0 if summary["all_cases_ready"] and report["qualified"] else 1
     if feedback_rollout:
         from .feedback import select_feedback
 

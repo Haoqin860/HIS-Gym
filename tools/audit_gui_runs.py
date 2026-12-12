@@ -39,17 +39,31 @@ def require(condition, issue):
 
 def protected_state(adapter, receipt):
     """Report only protected-state observations provided by this adapter."""
+    if adapter != "gnuhealth:no-show":
+        adapter = adapter.partition(":")[0]
     checks = receipt.get("integrity", {})
-    if adapter == "gnuhealth":
+    if not isinstance(checks, dict):
+        return "unknown"
+    if adapter in ("gnuhealth", "gnuhealth:no-show"):
         flags = [checks.get("protected_records")]
-        if "doctor_stage_read_only" in checks:
-            flags.append(checks["doctor_stage_read_only"])
+        if adapter == "gnuhealth":
+            flags.append(checks.get("doctor_stage_read_only"))
+    elif adapter == "marley_note":
+        flags = [checks.get("protected_business_state_preserved")]
+    elif adapter == "openhospital_dedup":
+        flags = [checks.get("business_and_other_audit_preserved")]
+    elif adapter == "openhospital_identity":
+        flags = [checks.get("protected_state_intact"), checks.get("other_session_audit_rows_unchanged")]
+        changed = checks.get("collateral_tables")
+        flags.append(not changed if isinstance(changed, list) else None)
     elif adapter == "marley":
         flags = [checks.get(key) for key in (
             "target_immutable_fields_preserved", "linked_contact_and_phone_history_preserved",
             "protected_business_state_preserved",
         )]
     elif adapter == "openhospital":
+        # Unique target/actor are checked by the task verifier. The historical
+        # protection contract covers collateral fields, rows and tables.
         flags = [checks.get("other_patient_rows_unchanged")]
         for key in ("collateral_fields", "collateral_tables"):
             changed = checks.get(key)
@@ -87,7 +101,8 @@ def audit_episode(folder, episode, export):
     reward = receipt.get("score")
     require(reward is None or type(reward) is int and reward in (0, 1), "invalid independent score")
     if episode["status"] == "scored":
-        require(reward is not None and reward == episode["score"], "independent score differs")
+        require(type(episode["score"]) is int and reward is not None and reward == episode["score"],
+                "independent score differs")
         require(episode["gui_actions"] == actions, "scored episode GUI action count differs")
         if "terminal_sha256" in episode:
             expected_frames = {f"terminal-{int(path.stem.removeprefix('stage-')):02d}.png"
@@ -150,7 +165,7 @@ def audit_run(run):
                 "run_id": run.name, "adapter": selector, "trial": trial,
                 "split": split,
                 "episode_seconds": episode["seconds"],
-                "protected_state": protected_state(selector.partition(":")[0], receipt),
+                "protected_state": protected_state(selector, receipt),
                 **{key: episode.get(key) for key in (
                     "mode", "case_id", "negative_control", "status", "stop_reason", "score", "steps",
                     "gui_actions", "restore_seconds", "cleanup_complete", "model_seconds",
