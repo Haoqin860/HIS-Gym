@@ -7,7 +7,8 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 from pilot import api_oh_census as c
 
@@ -49,6 +50,55 @@ class LocalCensus(unittest.TestCase):
             tuple("NULL" if v is None else str(v) for v in r) for r in db.execute(query)
         ]
         self.db = db
+
+    def test_synthetic_patients_have_all_primitive_fields(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TABLE oh_patient(
+            PAT_ID INTEGER PRIMARY KEY, PAT_FNAME TEXT, PAT_SNAME TEXT, PAT_NAME TEXT,
+            PAT_SEX TEXT, PAT_CITY TEXT, PAT_AGE INTEGER,
+            PAT_MOTH CHAR(1), PAT_FATH CHAR(1), PAT_ESTA CHAR(1), PAT_PTOGE CHAR(1)
+        )""")
+        db.execute("INSERT INTO oh_patient(PAT_ID) VALUES (3)")
+        self.reader._sql = db.execute
+        self.reader.observe = lambda q: [[str(x) for x in r] for r in db.execute(q)]
+        self.reader.seed_patients()
+        # The observer only checks the new charts. Existing rows stay unchanged.
+        flags = db.execute(
+            "SELECT PAT_MOTH,PAT_FATH,PAT_ESTA,PAT_PTOGE FROM oh_patient ORDER BY PAT_ID"
+        ).fetchall()
+        self.assertEqual(flags, [(None,) * 4] + [("N",) * 4] * 9)
+        for field in c.PATIENT_FLAGS:
+            db.execute("DELETE FROM oh_patient WHERE PAT_ID != 3")
+            db.execute(f"""CREATE TRIGGER nullable AFTER INSERT ON oh_patient
+                           BEGIN UPDATE oh_patient SET {field}=NULL WHERE PAT_ID=NEW.PAT_ID; END""")
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                self.reader.seed_patients()
+            db.execute("DROP TRIGGER nullable")
+
+    def test_diagnostic_is_bounded_to_this_get(self):
+        with tempfile.TemporaryDirectory() as path:
+            self.reader.session = Path(path)
+            log = self.reader.session / "api.log"
+            log.write_bytes(b"stale: cannot set char field")
+            self.reader.origin = "http://127.0.0.1"
+            self.reader.token = "private"
+            self.reader.client = Mock()
+            for body, expected in (
+                (b"PRIVATE TEST VALUE", "unclassified"),
+                (b"DateTimeParseException SECRET", "date_binding"),
+                (
+                    b"PropertyAccessException Null value was assigned to a property SECRET",
+                    "primitive_null",
+                ),
+            ):
+                self.reader.client.open.side_effect = HTTPError(
+                    "local", 500, "private", {}, io.BytesIO(body)
+                )
+                with self.assertRaises(HTTPError):
+                    self.reader.http("/admissions?paged=false")
+                self.assertEqual(self.reader.read_error, expected)
+            self.assertEqual(self.reader.client.open.call_count, 3)
 
     def test_real_oracle_queries_and_full_controls(self):
         self.assertEqual(self.reader.ledger(), self.rows)

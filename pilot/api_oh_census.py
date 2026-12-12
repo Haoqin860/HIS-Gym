@@ -62,6 +62,11 @@ HISTORY = (
 )
 HANDOFF = {"82001": A, "82002": B}
 NAMESAKES = {"81001", "81005"}
+# These nullable SQL columns map to primitive char fields of Patient in the
+# pinned WAR. Admission eagerly joins Patient. Avoid SQL NULL on entity load.
+# The flags describe synthetic profiles only and never enter either score.
+PATIENT_FLAGS = ("PAT_MOTH", "PAT_FATH", "PAT_ESTA", "PAT_PTOGE")
+PROFILE_VALUE = "N"
 
 
 def require(ok):
@@ -72,7 +77,18 @@ def require(ok):
 def setup_digest():
     return oh.digest(
         oh.projection_bytes(
-            [VERSION, SITE, DEMO, HISTORY, HANDOFF, sorted(NAMESAKES), WAR_PIN, RSC_PIN]
+            [
+                VERSION,
+                SITE,
+                DEMO,
+                HISTORY,
+                HANDOFF,
+                sorted(NAMESAKES),
+                PATIENT_FLAGS,
+                PROFILE_VALUE,
+                WAR_PIN,
+                RSC_PIN,
+            ]
         )
     )
 
@@ -231,6 +247,50 @@ def evaluate(task, rows, ref, ledger):
         score = scorer(case, DEMO, ref)
         checks[key] = score == expected_scores[key]
     return checks
+
+
+def classify_read_error(blob):
+    # Diagnostics are fixed labels, never exception messages, SQL or response data.
+    categories = (
+        (
+            "primitive_null",
+            (
+                b"null value was assigned to a property",
+                b"cannot set char field",
+            ),
+        ),
+        (
+            "date_binding",
+            (
+                b"datetimeparseexception",
+                b"methodargumenttypemismatchexception",
+                b"datetimeformatexception",
+            ),
+        ),
+        (
+            "entity_access",
+            (
+                b"propertyaccessexception",
+                b"entitynotfoundexception",
+                b"lazyinitializationexception",
+            ),
+        ),
+        (
+            "dto_mapping",
+            (b"org.modelmapper.mappingexception", b"modelmapper mapping errors"),
+        ),
+        ("json_write", (b"httpmessagenotwritableexception", b"jsonmappingexception")),
+        (
+            "database_query",
+            (b"sqlgrammarexception", b"sqlexception", b"jdbc exception"),
+        ),
+        ("native_null", (b"nullpointerexception",)),
+    )
+    lower = blob.lower()
+    return next(
+        (name for name, markers in categories if any(m in lower for m in markers)),
+        "unclassified",
+    )
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -433,26 +493,36 @@ class Reader(oh.Adapter):
             == [["admissions.read"]]
         )
 
-    def seed(self):
-        self.stage = "setup_wards"
-        self._sql(
-            "INSERT INTO oh_ward (WRD_ID_A,WRD_NAME,WRD_NBEDS,WRD_NQUA_NURS,WRD_NDOC,WRD_IS_PHARMACY)"
-            f" VALUES ('{A}','Census A',18,4,2,0),('{B}','Census B',18,4,2,0);"
-        )
+    def seed_patients(self):
         self.stage = "setup_patients"
         patients = sorted({r[1] for r in HISTORY})
+        columns = ",".join(PATIENT_FLAGS)
+        values = oh.sql_strings([PROFILE_VALUE] * len(PATIENT_FLAGS))
         for p in patients:
             tag = "Twin" if p in NAMESAKES else "Chart" + p
             self._sql(
-                "INSERT INTO oh_patient (PAT_ID,PAT_FNAME,PAT_SNAME,PAT_NAME,PAT_SEX,PAT_CITY,PAT_AGE)"
-                f" VALUES ({p},'{tag}','Synthetic','{tag} Synthetic','F','Test',35);"
+                f"INSERT INTO oh_patient (PAT_ID,PAT_FNAME,PAT_SNAME,PAT_NAME,PAT_SEX,PAT_CITY,PAT_AGE,{columns})"
+                f" VALUES ({p},'{tag}','Synthetic','{tag} Synthetic','F','Test',35,{values});"
             )
+        installed = self.observe(
+            f"SELECT PAT_ID,{columns} FROM oh_patient WHERE PAT_ID IN ({','.join(patients)}) ORDER BY PAT_ID"
+        )
+        flags = [PROFILE_VALUE] * len(PATIENT_FLAGS)
+        require(installed == [[patient, *flags] for patient in patients])
         require(
             self.observe(
                 "SELECT COUNT(*),COUNT(DISTINCT PAT_NAME) FROM oh_patient WHERE PAT_ID IN (81001,81005)"
             )
             == [["2", "1"]]
         )
+
+    def seed(self):
+        self.stage = "setup_wards"
+        self._sql(
+            "INSERT INTO oh_ward (WRD_ID_A,WRD_NAME,WRD_NBEDS,WRD_NQUA_NURS,WRD_NDOC,WRD_IS_PHARMACY)"
+            f" VALUES ('{A}','Census A',18,4,2,0),('{B}','Census B',18,4,2,0);"
+        )
+        self.seed_patients()
         self.stage = "fixture_author"
         self._sql(
             "INSERT INTO oh_user (US_ID_A,US_UG_ID_A,US_PASSWD,US_DESC,US_ACTIVE) "
@@ -596,9 +666,27 @@ class Reader(oh.Adapter):
             data=None if credentials is None else json.dumps(credentials).encode(),
             headers=headers,
         )
-        with self.client.open(req, timeout=30) as reply:
-            require(reply.status == 200)
-            return json.load(reply)
+        # Use only the new log tail for this GET and discard it during cleanup.
+        service_log = self.session / "api.log"
+        admission_read = path.startswith("/admissions")
+        mark = service_log.stat().st_size if admission_read else None
+        try:
+            with self.client.open(req, timeout=30) as reply:
+                require(reply.status == 200)
+                return json.load(reply)
+        except error.HTTPError as exc:
+            if admission_read:
+                self.read_error = "unclassified"
+                try:
+                    with service_log.open("rb") as stream:
+                        stream.seek(mark)
+                        self.read_error = classify_read_error(
+                            stream.read(131072) + b"\n" + exc.read(16384)
+                        )
+                except OSError:
+                    pass
+            exc.close()
+            raise
 
     def read(self):
         self.stage = "admissions_range"
@@ -705,6 +793,8 @@ def run(project, evidence, tracking):
             }
             if isinstance(exc, error.HTTPError):
                 diag["http_status"] = exc.code
+                if hasattr(reader, "read_error"):
+                    diag["category"] = reader.read_error
             print("SITE_FAILURE", json.dumps(diag), flush=True)
             raise RuntimeError("site verification stopped") from None
     require([r["task"] for r in receipts] == list(RULES))
