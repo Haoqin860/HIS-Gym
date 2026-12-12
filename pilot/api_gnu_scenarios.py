@@ -503,7 +503,10 @@ def run_grid(
     mode,
     execute,
     protected_tables,
+    review_rule_pins=None,
 ):
+    if review_rule_pins is not None and set(review_rule_pins) != set(tasks):
+        raise ValueError("review_rule_scope")
     completion = {5: "all_five", 6: "all_six"}[len(sites)]
     expected = len(tasks) * len(sites)
     tracking(
@@ -521,6 +524,7 @@ def run_grid(
                 "gui": False,
                 "synthetic_setup": True,
                 "protected_tables_per_task": len(protected_tables),
+                **({"review_rule_sha256": review_rule_pins} if review_rule_pins else {}),
             }
         ),
         flush=True,
