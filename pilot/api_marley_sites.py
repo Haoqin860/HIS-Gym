@@ -579,6 +579,8 @@ def run(project, evidence, tracking, *, bank=None):
                 "site_configuration",
                 "native_role_setup",
                 "patient_reader_setup",
+                "census_reader_setup",
+                "census_reader_permissions",
                 "patient_reader_permissions",
                 "seed_synthetic_readonly_inputs",
                 "app_start",
