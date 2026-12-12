@@ -1,4 +1,4 @@
-"""Check whether adding only provider read access clears the Bahmni P01 session gate.
+"""Repeat the Bahmni P01 read-only visit lookup on the other five sites.
 
 The G02 archive supplies a known local outpatient visit type and location.
 Only the new, synthetic UT-3972D48426CE lookup is evaluated here.
@@ -18,13 +18,16 @@ from . import mrs_link_worker as worker
 from .opd_review import LINK, RULES, handoff, link_tests
 
 MODE = "api_mrs_link"
-VERSION = "mrs-link-bahmni-reader-v1"
-SITES = ("H30-BAHMNI-P01",)
+VERSION = "mrs-link-bahmni-rest-v1"
+SITES = tuple(f"H30-BAHMNI-P{i:02}" for i in range(2, 7))
 RELEASE = "his-gym-preflight-r81455a73371a9c08-20261201"
 ROOT = Path(__file__).parent.resolve()
 PINS = json.loads((ROOT / "data/visit-assets.json").read_bytes())
 RULE = RULES[LINK]
-STAGES = ("inputs", "launch", "database", "application", *worker.STAGES, "verification")
+STAGES = (
+    "inputs", "launch", "database", "application", "modules", "web_context",
+    "session_ready", *worker.STAGES, "verification",
+)
 GOOD = handoff("a", "b", "c")
 CHECKS = set(link_tests(GOOD, GOOD, handoff("t", "d", "e"), handoff("f", "b", "c"))) | {
     "all_three_chains_match_sql",
@@ -289,6 +292,17 @@ def phase(work):
         stage = (work / "phase").read_text()
         if stage in worker.STAGES:
             return stage
+    # Only expose lifecycle transitions. These observations never count as
+    # authentication or scoring evidence, which come from the worker receipt.
+    try:
+        if json.loads((work / "readiness.json").read_bytes()).get("authenticated") is True:
+            return "session_ready"
+    except (OSError, ValueError, AttributeError):
+        pass
+    if any(work.glob("tomcat/work/Catalina/*/openmrs")):
+        return "web_context"
+    if (work / "tomcat/logs").is_dir():
+        return "modules"
     if (work / "tomcat").is_dir():
         return "application"
     if (work / "data").is_dir():

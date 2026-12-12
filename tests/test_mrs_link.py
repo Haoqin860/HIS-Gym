@@ -46,7 +46,7 @@ def receipt():
 class VisitLinks(unittest.TestCase):
     def test_schema_and_identity_perturbations(self):
         data = w.fixture(bank.SITES[0])
-        other = w.fixture("H30-BAHMNI-P02")
+        other = w.fixture("H30-BAHMNI-P01")
         self.assertFalse(set(data["visits"]) & set(other["visits"]))
         self.assertEqual(
             len({bank.canonical(w.fixture(k)) for k in bank.PINS["sites"]}), 12
@@ -167,7 +167,10 @@ class VisitLinks(unittest.TestCase):
                 bank.validate(r)
 
     def test_single_extra_read_and_safe_diagnostics(self):
-        self.assertEqual(bank.SITES, ("H30-BAHMNI-P01",))
+        self.assertEqual(bank.SITES, tuple(f"H30-BAHMNI-P{i:02}" for i in range(2, 7)))
+        all_sites = ("H30-BAHMNI-P01", *bank.SITES)
+        for key in ("g02-visit-review.sql.gz", "native-files.tar.gz", "template", "driver"):
+            self.assertEqual(len({bank.PINS["sites"][site][key] for site in all_sites}), 6)
         self.assertEqual(len(w.PRIVILEGES), 11)
         self.assertIn("Get Providers", w.PRIVILEGES)
         self.assertTrue(all(x.startswith("Get ") for x in w.PRIVILEGES))
@@ -229,10 +232,34 @@ class VisitLinks(unittest.TestCase):
         ):
             self.assertEqual(bank.run(None, Path(folder), lambda **k: signals.append(k)), 0)
         stages = [r for r in signals if r["phase"] == "eval"]
-        self.assertEqual([r["step"] for r in stages], [0, 1, 15, 16])
-        self.assertTrue(all("m" not in r for r in stages[:-1]))
-        self.assertEqual(stages[-1]["m"], {"checked": 1, "api_passed": 1, "site_errors": 0})
+        self.assertEqual(len(bank.STAGES), 19)
+        self.assertEqual([r["step"] for r in stages],
+                         [0] + [i * 19 + n for i in range(5) for n in (1, 18, 19)])
+        self.assertTrue(all(r["of"] == 95 for r in stages))
+        self.assertEqual(
+            [r["m"] for r in stages if "m" in r],
+            [{"checked": n, "api_passed": n, "site_errors": 0} for n in range(1, 6)],
+        )
         self.assertEqual(stages[-1]["m"], signals[-1]["m"])
+
+    def test_cold_start_progress_uses_observations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            self.assertEqual(bank.phase(work), "launch")
+            for folder, stage in (
+                ("data", "database"), ("tomcat", "application"),
+                ("tomcat/logs", "modules"),
+                ("tomcat/work/Catalina/localhost/openmrs", "web_context"),
+            ):
+                (work / folder).mkdir(parents=True)
+                self.assertEqual(bank.phase(work), stage)
+            for raw in ("{", "{}", "null", '{"authenticated":1}', '{"authenticated":false}'):
+                (work / "readiness.json").write_text(raw)
+                self.assertEqual(bank.phase(work), "web_context")
+            (work / "readiness.json").write_text('{"authenticated":true}')
+            self.assertEqual(bank.phase(work), "session_ready")
+            (work / "phase").write_text("actor_check")
+            self.assertEqual(bank.phase(work), "actor_check")
 
     def test_container_uses_read_only_proc_and_drops_privileges(self):
         args = bank.isolated_args(Path("/operator"))
