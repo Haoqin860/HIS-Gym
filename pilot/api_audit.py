@@ -63,6 +63,12 @@ class RPCFailure(RuntimeError):
 
 
 class Clone(Adapter):
+    expected_digest = DUMP
+    logins = tuple(ROLES.values())
+
+    def prepare_fixture(self):
+        self._sql((DATA / "api-audit-fixture.sql").read_text())
+
     def reset(self):
         runtime = _cached_runtime(self.root)
         self.work.chmod(0o711)
@@ -71,7 +77,7 @@ class Clone(Adapter):
         self.log = (self.service / "services.log").open("wb")
         dump = self.service / "input.dump"
         shutil.copyfile(self.dump, dump)
-        if hashlib.sha256(dump.read_bytes()).hexdigest() != DUMP:
+        if hashlib.sha256(dump.read_bytes()).hexdigest() != self.expected_digest:
             raise GNUHealthError("fixture_digest_mismatch")
         dump.chmod(0o400)
         self._assign(dump)
@@ -86,7 +92,7 @@ class Clone(Adapter):
         self._command([self.pg_bin / "pg_restore", "--no-owner", "--no-acl", "--exit-on-error",
                        "-d", DB, dump], timeout=180)
         dump.unlink()
-        self._sql((DATA / "api-audit-fixture.sql").read_text())
+        self.prepare_fixture()
         config = self.service / "trytond.conf"
         config.write_text(f"[database]\nuri=postgresql:///\npath={self.service}\nlist=False\n"
                           "[bus]\nallow_subscribe=False\n")
@@ -98,7 +104,7 @@ class Clone(Adapter):
         self.sock = self.service / "rpc.sock"
         ready = self.service / "ready"
         self.sessions = {}
-        self.secrets = {login: secrets.token_urlsafe(30) for login in ROLES.values()}
+        self.secrets = {login: secrets.token_urlsafe(30) for login in self.logins}
         env = self.env | {
             "LD_LIBRARY_PATH": str(runtime / "lib"),
             "PYTHONPATH": str(runtime / "site-packages"),
