@@ -349,10 +349,10 @@ WORK = dict(
 )
 
 
-def attempt(c, site, task, check, baseline):
+def attempt(c, site, task, check, baseline, *, roles=WORKFLOWS):
     if c.protected() != baseline:
         raise RuntimeError("untrusted_start")
-    role = WORKFLOWS[task]
+    role = roles[task]
     record = {
         "task": task,
         "site": site,
@@ -406,13 +406,25 @@ def attempt(c, site, task, check, baseline):
     return record
 
 
-def one_site(project, evidence, site):
+def one_site(
+    project,
+    evidence,
+    site,
+    *,
+    factory=Scenario,
+    work=WORK,
+    roles=WORKFLOWS,
+    setup=fixture,
+    mode=MODE,
+):
     with tempfile.TemporaryDirectory(prefix="hbg.", dir="/tmp") as scratch:
-        c = Scenario(project, Path(scratch), site)
+        c = factory(project, Path(scratch), site)
         try:
             c.reset()
             baseline = c.protected()
-            rows = [attempt(c, site, k, fn, baseline) for k, fn in WORK.items()]
+            rows = [
+                attempt(c, site, k, fn, baseline, roles=roles) for k, fn in work.items()
+            ]
         except Exception as exc:  # noqa: BLE001 - avoid leaking native error payloads
             print(
                 "SITE_FAILURE",
@@ -432,10 +444,10 @@ def one_site(project, evidence, site):
     digest = write(
         folder / "summary.json",
         {
-            "mode": MODE,
+            "mode": mode,
             "site": site,
             "fixture_sha256": c.expected_digest,
-            "setup_sha256": sha256(fixture(c.n).encode()).hexdigest(),
+            "setup_sha256": sha256(setup(c.n).encode()).hexdigest(),
             "cleanup": True,
             "receipt_count": len(rows),
             "api_passed": passed,
@@ -466,7 +478,33 @@ def run(project, evidence, tracking):
         or len(ACTORS) != 4
     ):
         raise ValueError("invalid_grid")
-    expected = len(WORK) * len(SITES)
+    return run_grid(
+        project,
+        evidence,
+        tracking,
+        sites=SITES,
+        tasks=WORK,
+        version=VERSION,
+        mode=MODE,
+        execute=one_site,
+        protected_tables=TABLES,
+    )
+
+
+def run_grid(
+    project,
+    evidence,
+    tracking,
+    *,
+    sites,
+    tasks,
+    version,
+    mode,
+    execute,
+    protected_tables,
+):
+    completion = {5: "all_five", 6: "all_six"}[len(sites)]
+    expected = len(tasks) * len(sites)
     tracking(
         phase="preflight", step=1, of=1, unit="grid", m={"planned_cells": expected}
     )
@@ -474,31 +512,36 @@ def run(project, evidence, tracking):
         "SITE_CONFIG",
         json.dumps(
             {
-                "version": VERSION,
-                "tasks": list(WORK),
-                "sites": len(SITES),
+                "version": version,
+                "tasks": list(tasks),
+                "sites": len(sites),
                 "read_only": True,
                 "least_privilege_validated": False,
                 "gui": False,
                 "synthetic_setup": True,
-                "protected_tables_per_task": len(TABLES),
+                "protected_tables_per_task": len(protected_tables),
             }
         ),
         flush=True,
     )
-    tracking(phase="eval", step=0, of=len(SITES), unit="sites")
+    tracking(phase="eval", step=0, of=len(sites), unit="sites")
     rows = []
-    for n, site in enumerate(SITES, 1):
-        rows.extend(one_site(project, evidence, site))
+    for n, site in enumerate(sites, 1):
+        batch = execute(project, evidence, site)
+        if [row["task"] for row in batch] != list(tasks) or any(
+            row["site"] != site for row in batch
+        ):
+            raise RuntimeError("grid_mismatch")
+        rows.extend(batch)
         counts = Counter(x["task"] for x in rows if x["status"] == "api_pass")
         metrics = {"checked": len(rows), "api_passed": sum(counts.values())}
-        tracking(phase="eval", step=n, of=len(SITES), unit="sites", m=metrics)
+        tracking(phase="eval", step=n, of=len(sites), unit="sites", m=metrics)
     summary = dict(
         **metrics,
-        all_five=sum(n == len(SITES) for n in counts.values()),
-        sites=len(SITES),
+        **{completion: sum(n == len(sites) for n in counts.values())},
+        sites=len(sites),
         per_task=dict(counts),
-        mode=MODE,
+        mode=mode,
         all_clean=True,
     )
     write(evidence / "summary.json", dict(**summary, receipts=rows))
@@ -508,6 +551,6 @@ def run(project, evidence, tracking):
         step=1,
         of=1,
         unit="summary",
-        m=dict(**metrics, all_five=summary["all_five"]),
+        m={**metrics, completion: summary[completion]},
     )
     return 0 if len(rows) == sum(counts.values()) == expected else 1

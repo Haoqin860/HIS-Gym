@@ -55,6 +55,7 @@ def fixture(n):
 
 
 class SiteClone(Clone):
+    protected_tables = TABLES
     logins = (ROLES[ROLE],)
 
     def __init__(self, project, work, site):
@@ -101,10 +102,10 @@ class SiteClone(Clone):
         # A single statement per boundary keeps all table snapshots consistent.
         parts = [
             f"(SELECT md5(coalesce(string_agg(to_jsonb(t)::text, '|' ORDER BY id),'')) FROM {table} t)"
-            for table in TABLES
+            for table in self.protected_tables
         ]
         sig = self._sql("SELECT " + ",".join(parts)).split("|")
-        if len(sig) != len(TABLES) or not all(re.fullmatch("[a-f0-9]{32}", x) for x in sig):
+        if len(sig) != len(self.protected_tables) or not all(re.fullmatch("[a-f0-9]{32}", x) for x in sig):
             raise RuntimeError("missing_table")
         return sig
 
