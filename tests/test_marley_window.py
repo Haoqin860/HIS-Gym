@@ -2,6 +2,7 @@
 
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlparse
 
 from test_marley_sites import Double, Failure
@@ -20,7 +21,10 @@ class Paged(Double):
         url = urlparse(path)
         if unquote(url.path).startswith("/api/resource/Vital Signs/"):
             assert role == "nurse"
-            return {"data": data}
+            return {"data": {k: v for k, v in data.items() if v is not None}}
+        if unquote(url.path) == "/api/resource/Vital Signs":
+            assert role == "nurse"
+            return {"data": data[::-1]}
         assert role == "schedule" and unquote(url.path) == "/api/resource/Patient Appointment"
         q = parse_qs(url.query)
         assert q["order_by"] == ["appointment_time asc, name asc"] and q[
@@ -33,10 +37,70 @@ class Paged(Double):
 
 
 def measure(api):
-    return window.measure(api, window.WORK, {}, repr, Failure)
+    # Keep the parent controls covered locally. The field audit uses only WORK.
+    both = {**window.WORK, window.PREVIEW: ("schedule", window.preview)}
+    return window.common.measure(
+        api,
+        both,
+        {},
+        repr,
+        Failure,
+        work=both,
+        roles={**window.EXTRA_ROLES, "schedule": ("Physician",)},
+    )
 
 
 class Windows(unittest.TestCase):
+    def test_explicit_null_is_required_and_scoped_to_the_vital_case(self):
+        api = Paged()
+        self.addCleanup(api.conn.close)
+        window.seed_matrix(api, "H30-MARLEY-P01")
+        api.freeze()
+
+        def run():
+            return window.measure(api, window.WORK, {}, repr, Failure)
+
+        gold = run()
+        self.assertEqual([r["task"] for r in gold], [window.VITAL])
+        self.assertEqual(gold[0]["status"], "api_pass")
+        self.assertEqual(api.offsets, [])
+        self.assertEqual(set(window.EXTRA_ROLES), {"nurse"})
+        original = api.request
+        for kind in (
+            "missing",
+            "blank",
+            "zero",
+            "duplicated",
+            "unknown",
+            "wrong_detail",
+            "omitted_zero",
+        ):
+
+            def changed(role, path, kind=kind):
+                response = original(role, path)
+                row = response["data"]
+                if isinstance(row, list):
+                    target = next(r for r in row if r["name"] == window.name("M0"))
+                    if kind == "missing":
+                        del target["pulse"]
+                    if kind == "blank":
+                        target["pulse"] = ""
+                    if kind == "zero":
+                        target["pulse"] = "0 bpm"
+                    if kind == "duplicated":
+                        row[0] = row[1].copy()
+                    if kind == "unknown":
+                        target["name"] = "outside"
+                elif row["name"] == window.name("M0"):
+                    if kind == "wrong_detail":
+                        row["pulse"] = "75 bpm"
+                    if kind == "omitted_zero":
+                        del row["respiratory_rate"]
+                return response
+
+            with self.subTest(kind=kind), patch.object(api, "request", changed):
+                self.assertNotEqual(run()[0]["status"], "api_pass")
+
     def test_six_rosters_foils_and_omitted_page(self):
         dates = set()
         for i in range(1, 7):

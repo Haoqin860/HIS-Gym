@@ -18,9 +18,9 @@ else:
     import period_common as common
 
 
-VERSION = "marley-window-v1"
+VERSION = "marley-vital-v2"
 SCOPE = "marley-window-scope.json"
-EXTRA_ROLES = {"nurse": ("Nursing User",), "schedule": ("Physician",)}
+EXTRA_ROLES = {"nurse": ("Nursing User",)}
 EXTRA_TABLES = ("Vital Signs",)
 VITAL = "UT-388BA2202412"
 PREVIEW = "UT-493B23155A77"
@@ -195,9 +195,18 @@ def vital_grade(row, expected):
 
 def vital(c):
     docs = [c.fetch("Vital Signs", key("M" + str(i))) for i in range(3)]
-    got = [[doc.get(field) for field in VITAL_FIELDS] for doc in docs]
+    # Serialization of a single Frappe document omits null fields. Ask for
+    # the complete column set with the same actor, before any SQL observation.
+    listed = c.select("Vital Signs", VITAL_FIELDS, [])
+    if len(listed) != 3 or not all(set(VITAL_FIELDS) <= row.keys() for row in listed):
+        raise c.error("incomplete_measurement_columns")
+    index = {r["name"]: r for r in listed}
+    if len(index) != 3 or set(index) != {doc["name"] for doc in docs}:
+        raise c.error("measurement_identifiers")
+    got = [[index[doc["name"]][field] for field in VITAL_FIELDS] for doc in docs]
+    detail = [[doc.get(field) for field in VITAL_FIELDS] for doc in docs]
     original = c.sql("Vital Signs", VITAL_FIELDS)
-    for row in original + got:
+    for row in original + got + detail:
         row[3] = as_time(row[3])
     gold = next((r for r in original if r[1:5] == [name("A"), day(), clock(start()), 1]), None)
     if (
@@ -224,8 +233,16 @@ def vital(c):
         and {doc["patient_name"] for doc in docs} == {name("Twin")},
         "explicit_zero_and_sql_null": gold[7] == "0 /min"
         and idx == 5 + site_number() % 2
-        and MEASURES[idx - 5] in docs[0]
+        and MEASURES[idx - 5] in index[target[0]]
         and target[idx] is None,
+        "all_requested_columns_explicit": all(
+            field in row for row in listed for field in VITAL_FIELDS
+        ),
+        "detail_list_and_sql_agree": detail == got and sorted(got) == original,
+        "explicit_zero_in_both_reads": docs[0].get("respiratory_rate")
+        == target[7]
+        == "0 /min",
+        "fixture_missing_column_matches": idx == 5 + site_number() % 2,
         "wrong_group_rejected": not vital_grade(twin, gold)["exact_group_patient_and_clock"],
         "zero_imputation_rejected": not change(idx, "0 " + UNITS[idx - 5])[
             "missing_and_literal_zero"
@@ -362,7 +379,7 @@ def preview(c):
     }
 
 
-WORK = {VITAL: ("nurse", vital), PREVIEW: ("schedule", preview)}
+WORK = {VITAL: ("nurse", vital)}
 
 
 def measure(api, scope, actors, literal, error):
