@@ -616,6 +616,6 @@ def run(project, evidence, tracking, *, bank=None):
     )
     print("SITE_SUMMARY", json.dumps(summary), flush=True)
     tracking(
-        phase="export", step=1, of=1, unit="summary", m={"all_six": summary["all_six"]}
+        phase="export", step=1, of=1, unit="summary", m={k: summary[k] for k in ("checked", "api_passed", "all_six")}
     )
     return 0 if summary["api_passed"] == planned else 1
