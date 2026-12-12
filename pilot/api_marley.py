@@ -113,6 +113,9 @@ def runtime_worker():
                                   "api_secret": secret, "roles": [{"role": name} for name in native_roles[role]]})
             doc.insert(ignore_permissions=True)
             creds[role] = f"token {key}:{secret}"
+        if hasattr(bank, "seed_finance"):
+            phase = "synthetic_finance_fixture"
+            bank.seed_finance(frappe)
         frappe.db.commit()
         frappe.destroy()
 
@@ -132,7 +135,10 @@ def runtime_worker():
         emit(output, {"ready": True, "baseline": baseline})
         phase = "independent_sql_baseline"
         protected = {name: readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") for name in (
-            "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry")}
+            "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry", "Sales Invoice Item",
+            "Patient Appointment", "Inpatient Record", "Fee Validity", "Fee Validity Reference",
+            "Payment Entry", "Payment Entry Reference", "Customer", "Healthcare Practitioner",
+            "Medical Department", "GL Entry", "Payment Ledger Entry")}
         if any("NULL" in value for value in protected.values()):
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
@@ -308,7 +314,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
             print("API_AUDIT " + json.dumps(record, ensure_ascii=False), flush=True)
             tracking(phase="eval", step=index, of=len(scope), m={"checked": index})
     passed = sum(rec["status"] == "api_pass" for rec in receipts)
-    summary = {"mode": "api_marley_business" if business_file else "api_marley",
+    summary = {"mode": business_file.stem if business_file else "api_marley",
                "receipt_count": len(receipts), "api_passed": passed,
                "fixture_sha256": case.fixture_sha256, "cleanup": not Path(scratch).exists(),
                "receipts": receipts}
