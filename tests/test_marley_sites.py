@@ -20,9 +20,7 @@ class Double:
         self.db = self
         self.tabs = defaultdict(dict)
         self.conn = sqlite3.connect(":memory:")
-        self.conn.create_function(
-            "JSON_ARRAY", -1, lambda *vals: json.dumps(list(vals))
-        )
+        self.conn.create_function("JSON_ARRAY", -1, lambda *vals: json.dumps(list(vals)))
 
     def exists(self, kind, key):
         return key in self.tabs[kind]
@@ -43,15 +41,11 @@ class Double:
         for model, table in self.tabs.items():
             first = next(iter(table.values()))
             self.conn.execute(
-                f'CREATE TABLE "tab{model}" ('
-                + ",".join('"' + k + '"' for k in first)
-                + ")"
+                f'CREATE TABLE "tab{model}" (' + ",".join('"' + k + '"' for k in first) + ")"
             )
             for row in table.values():
                 self.conn.execute(
-                    f'INSERT INTO "tab{model}" VALUES ('
-                    + ",".join("?" * len(first))
-                    + ")",
+                    f'INSERT INTO "tab{model}" VALUES (' + ",".join("?" * len(first)) + ")",
                     [row.get(k) for k in first],
                 )
         self.conn.commit()
@@ -96,9 +90,7 @@ class Sites(unittest.TestCase):
             d.freeze()
 
             def scores(d=d):
-                return [
-                    r["status"] for r in grid.measure(d, grid.WORK, {}, repr, Failure)
-                ]
+                return [r["status"] for r in grid.measure(d, grid.WORK, {}, repr, Failure)]
 
             self.assertEqual(scores(), ["api_pass"] * 6)
             for j, (kind, key, field, value) in enumerate(
@@ -119,3 +111,38 @@ class Sites(unittest.TestCase):
             d.served = deepcopy(d.tabs)
             del d.served["Patient Encounter"][grid.PREFIX + "Original"]["patient"]
             self.assertEqual(scores()[0], "api_error")
+
+
+class Periods(unittest.TestCase):
+    def test_periods_and_join_controls(self):
+        from pilot import api_marley_period as period
+
+        for i in range(1, 7):
+            d = Double()
+            self.addCleanup(d.conn.close)
+            period.seed_matrix(d, "H30-MARLEY-P0" + str(i))
+            d.freeze()
+
+            def score(d=d):
+                return period.measure(d, period.WORK, {}, repr, Failure)
+
+            self.assertEqual([x["status"] for x in score()], ["api_pass"] * 4)
+            for j, kind, k, field, value in [
+                (0, "Payment Entry", "OldHere", "posting_date", period.BEFORE),
+                (0, "Payment Entry", "After", "posting_date", period.DAY),
+                (0, "Payment Entry", "Back", "docstatus", 2),
+                (1, "Sales Invoice Item", "Consult1", "uom", period.name("Each")),
+                (1, "Sales Invoice Item", "Consult1", "income_account", period.name("RevenueFee")),
+                (1, "Account", "RevenueService", "root_type", "Expense"),
+                (2, "Patient Appointment", "Reg", "status", "Cancelled"),
+                (2, "Patient Appointment", "Near", "paid_amount", period.fee()),
+                (2, "Payment Entry", "FailedReg", "docstatus", 1),
+                (3, "Patient Encounter", "Visit", "encounter_date", period.DAY),
+                (3, "Sales Invoice Item", "Consult2", "reference_dn", period.name("Foreign")),
+                (3, "Sales Invoice", "VoidBill", "docstatus", 1),
+            ]:
+                with self.subTest(site=i, field=field, control=k):
+                    d.served = deepcopy(d.tabs)
+                    d.served[kind][period.name(k)][field] = value
+                    row = score()[j]
+                    self.assertEqual(row["status"], "api_mismatch", row)

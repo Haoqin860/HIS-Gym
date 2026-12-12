@@ -451,17 +451,17 @@ WORK = {
 }
 
 
-def measure(api, scope, actors, literal, error):
-    if scope.keys() != WORK.keys():
+def measure(api, scope, actors, literal, error, *, work=WORK, roles=EXTRA_ROLES):
+    if scope.keys() != work.keys():
         raise error("scope_mismatch")
     results = []
-    for task, (role, fun) in WORK.items():
+    for task, (role, fun) in work.items():
         c = Read(api, role, literal, error)
         result = {
             "task": task,
             "role": role,
             "role_scope": "service",
-            "native_roles": list(EXTRA_ROLES[role]),
+            "native_roles": list(roles[role]),
             "business_api": True,
             "independent_sql": False,
         }
@@ -492,22 +492,27 @@ def measure(api, scope, actors, literal, error):
     return results
 
 
-def run(project, evidence, tracking):
+def run(project, evidence, tracking, *, bank=None):
     from . import api_marley, marley
 
-    scope = api_marley.DATA / "marley-sites-scope.json"
+    mode = "api_marley_sites" if bank is None else bank.__name__.split(".")[-1]
+    work = WORK if bank is None else bank.WORK
+    version = "marley-read-v1" if bank is None else bank.VERSION
+    business = Path(__file__) if bank is None else Path(bank.__file__)
+    scope = api_marley.DATA / ("marley-sites-scope.json" if bank is None else bank.SCOPE)
+    planned = 6 * len(work)
     if (
-        set(json.loads(scope.read_text())) != WORK.keys()
+        set(json.loads(scope.read_text())) != work.keys()
         or len(marley._CONTACT_CASES) != 6
     ):
         raise RuntimeError("invalid grid")
-    tracking(phase="preflight", step=1, of=1, unit="grid", m={"planned_cells": 36})
+    tracking(phase="preflight", step=1, of=1, unit="grid", m={"planned_cells": planned})
     print(
         "SITE_CONFIG",
         json.dumps(
             {
-                "version": "marley-read-v1",
-                "tasks": list(WORK),
+                "version": version,
+                "tasks": list(work),
                 "sites": 6,
                 "read_only": True,
                 "least_privilege_validated": False,
@@ -531,7 +536,7 @@ def run(project, evidence, tracking):
         folder.mkdir(mode=0o700)
         try:
             result = api_marley.run(
-                project, folder, lambda **kw: None, scope, Path(__file__), site_key=key
+                project, folder, lambda **kw: None, scope, business, site_key=key
             )
             if (
                 not result["cleanup"]
@@ -603,7 +608,7 @@ def run(project, evidence, tracking):
         "all_six": sum(v == 6 for v in counts.values()),
         "sites": 6,
         "per_task": dict(counts),
-        "mode": "api_marley_sites",
+        "mode": mode,
         "all_clean": True,
     }
     (evidence / "summary.json").write_text(
@@ -613,4 +618,4 @@ def run(project, evidence, tracking):
     tracking(
         phase="export", step=1, of=1, unit="summary", m={"all_six": summary["all_six"]}
     )
-    return 0 if summary["api_passed"] == 36 else 1
+    return 0 if summary["api_passed"] == planned else 1

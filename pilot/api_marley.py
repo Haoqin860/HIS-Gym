@@ -143,7 +143,7 @@ def runtime_worker():
             "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry", "Sales Invoice Item",
             "Patient Appointment", "Inpatient Record", "Fee Validity", "Fee Validity Reference",
             "Payment Entry", "Payment Entry Reference", "Customer", "Healthcare Practitioner",
-            "Medical Department", "GL Entry", "Payment Ledger Entry")}
+            "Medical Department", "GL Entry", "Payment Ledger Entry", *getattr(bank, "EXTRA_TABLES", ()))}
         if any("NULL" in value for value in protected.values()):
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
@@ -286,6 +286,8 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
     }
     if business_file:
         mounts[business_file.resolve()] = "/workflow_bank.py"
+        if business_file.name == "api_marley_period.py":
+            mounts[Path(__file__).with_name("api_marley_sites.py").resolve()] = "/period_common.py"
     scope = json.loads(scope_path.read_text())
     receipts = []
     with tempfile.TemporaryDirectory(prefix="his500m.", dir="/tmp") as scratch:
@@ -325,7 +327,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
                "receipts": receipts}
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     tracking(phase="export", step=1, of=1, m={"checked": len(receipts), "api_passed": passed})
-    if business_file and business_file.name == "api_marley_sites.py":
+    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py"}:
         return summary
 
 
