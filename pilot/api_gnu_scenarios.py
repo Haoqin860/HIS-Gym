@@ -448,6 +448,7 @@ def one_site(
             "site": site,
             "fixture_sha256": c.expected_digest,
             "setup_sha256": sha256(setup(c.n).encode()).hexdigest(),
+            **({"matched_input": c.matched_input} if hasattr(c, "matched_input") else {}),
             "cleanup": True,
             "receipt_count": len(rows),
             "api_passed": passed,
