@@ -308,6 +308,15 @@ def properties(path, settings):
 
 class Reader(oh.Adapter):
     stage = "init"
+    actor, group, role = ACTOR, GROUP, ROLE
+    hospital, resource_digest = SITE, RSC_PIN
+    permissions = ("admissions.read",)
+
+    def business_path(self, path):
+        return path.startswith(("/admissions?", "/admissions/patient/"))
+
+    def check_source(self, source):
+        require(not source["oh_admission"])
 
     def restore(self):
         self.stage = "sealed_restore"
@@ -341,7 +350,7 @@ class Reader(oh.Adapter):
             oh.digest(self.fixture_sha.encode() + oh.projection_bytes(source))
             == self.source_fingerprint
         )
-        require(not source["oh_admission"])
+        self.check_source(source)
 
     def _start_database(self, fixture):
         # Restore with the bootstrap principal, then use an independent SELECT-only observer.
@@ -460,11 +469,11 @@ class Reader(oh.Adapter):
             schema=False,
         )
         self._sql(
-            f"INSERT INTO oh_usergroup (UG_ID_A,UG_DESC) VALUES ('{GROUP}','{ROLE}');"
+            f"INSERT INTO oh_usergroup (UG_ID_A,UG_DESC) VALUES ('{self.group}','{self.role}');"
             "INSERT INTO oh_user (US_ID_A,US_UG_ID_A,US_PASSWD,US_DESC) "
-            f"VALUES ('{ACTOR}','{GROUP}','{oh.bcrypt_password(self.staff_password)}','{ROLE}');"
+            f"VALUES ('{self.actor}','{self.group}','{oh.bcrypt_password(self.staff_password)}','{self.role}');"
             "INSERT INTO oh_grouppermission (GP_UG_ID_A,GP_P_ID_A,GP_ACTIVE) "
-            f"SELECT '{GROUP}',P_ID_A,'1' FROM oh_permissions WHERE P_NAME='admissions.read';"
+            f"SELECT '{self.group}',P_ID_A,'1' FROM oh_permissions WHERE P_NAME IN ({oh.sql_strings(self.permissions)});"
         )
         self.verify_grants()
 
@@ -487,10 +496,10 @@ class Reader(oh.Adapter):
             self.observe(
                 "SELECT P_NAME FROM oh_permissions JOIN oh_grouppermission ON P_ID_A=GP_P_ID_A "
                 "JOIN oh_user ON US_UG_ID_A=GP_UG_ID_A JOIN oh_usergroup ON UG_ID_A=GP_UG_ID_A "
-                f"WHERE GP_ACTIVE='1' AND GP_UG_ID_A='{GROUP}' AND UG_DESC='{ROLE}' "
-                f"AND US_ID_A='{ACTOR}' AND US_ACTIVE=1 AND US_DELETED=0"
+                f"WHERE GP_ACTIVE='1' AND GP_UG_ID_A='{self.group}' AND UG_DESC='{self.role}' "
+                f"AND US_ID_A='{self.actor}' AND US_ACTIVE=1 AND US_DELETED=0 ORDER BY P_NAME"
             )
-            == [["admissions.read"]]
+            == [[name] for name in self.permissions]
         )
 
     def seed_patients(self):
@@ -567,7 +576,7 @@ class Reader(oh.Adapter):
         source = (
             upstream
             / "five-his-six-profiles-expansion-20261125/hospitals"
-            / SITE
+            / self.hospital
             / "native-api/rsc"
         )
         rsc = self.session / "rsc"
@@ -580,7 +589,7 @@ class Reader(oh.Adapter):
             for x in sorted(rsc.rglob("*"))
             if x.is_file()
         )
-        require(oh.digest(tree) == RSC_PIN)
+        require(oh.digest(tree) == self.resource_digest)
         local = self.session / "program.war"
         shutil.copyfile(war, local)
         require(oh.digest(local.read_bytes()) == WAR_PIN)
@@ -634,18 +643,18 @@ class Reader(oh.Adapter):
             except OSError:
                 return False
 
-        self._wait(ready, "admissions REST service", seconds=135)
+        self._wait(ready, "OpenHospital REST service", seconds=135)
         self.stage = "login"
         self.token = self.http(
-            "/auth/login", {"username": ACTOR, "password": self.staff_password}
+            "/auth/login", {"username": self.actor, "password": self.staff_password}
         )["token"]
         require(type(self.token) is str and self.token)
         self.stage = "actor"
-        require(self.http("/users/me")["userName"] == ACTOR)
+        require(self.http("/users/me")["userName"] == self.actor)
         self.stage = "login_audit"
         require(
             self.observe(
-                f"SELECT COUNT(*) FROM oh_session_audit WHERE SEA_US_ID_A='{ACTOR}'"
+                f"SELECT COUNT(*) FROM oh_session_audit WHERE SEA_US_ID_A='{self.actor}'"
             )
             == [["1"]]
         )
@@ -653,9 +662,7 @@ class Reader(oh.Adapter):
 
     def http(self, path, credentials=None):
         require(
-            path == "/users/me"
-            or path.startswith(("/admissions?", "/admissions/patient/"))
-            or path == "/auth/login"
+            path == "/users/me" or self.business_path(path) or path == "/auth/login"
         )
         require((credentials is not None) == (path == "/auth/login"))
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -668,14 +675,14 @@ class Reader(oh.Adapter):
         )
         # Use only the new log tail for this GET and discard it during cleanup.
         service_log = self.session / "api.log"
-        admission_read = path.startswith("/admissions")
-        mark = service_log.stat().st_size if admission_read else None
+        business_read = self.business_path(path)
+        mark = service_log.stat().st_size if business_read else None
         try:
             with self.client.open(req, timeout=30) as reply:
                 require(reply.status == 200)
                 return json.load(reply)
         except error.HTTPError as exc:
-            if admission_read:
+            if business_read:
                 self.read_error = "unclassified"
                 try:
                     with service_log.open("rb") as stream:
