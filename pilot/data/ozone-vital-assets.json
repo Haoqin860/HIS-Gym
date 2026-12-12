@@ -1,0 +1,42 @@
+{
+  "H30-OZONE-P02": {
+    "oracle": "2d2edfe05e115ef30dfe0d0e6fdf49152eabc700a414c4c77f57bc7c812f1048",
+    "raw": "a2db32ab16d0548d25d4f19cb2dda750a17d670b791b90736e42eb08b0853808",
+    "layers": [
+      "eec568a5d6725ba4fc781f9e44fc71d6315b1e2cf79e3728d06ada5a4440b41c",
+      "6d6f3195deac9b234dfbc8a74ab630a46f4e8000b0f06934bc458752c827d35e"
+    ],
+    "source": "e1e565c1c5e2fe7b101e55.json",
+    "status": "native_attempt_incomplete"
+  },
+  "H30-OZONE-P03": {
+    "oracle": "5e0464b7ce6a2c6c6375ca2c9ead720912183651657f04d36a64328a27d08a19",
+    "raw": "c47ee7a67d50e7107c241a51b935c76dac046f9e9e497acf280934777807d8ab",
+    "layers": [
+      "2a9baf1b9dd3ee8af3e84aafb37f95d4286afee2e9795bbd3eec3d12b44666e4",
+      "e2bfb4c310d3796af86e8104a045783c3d9d8ebcc1f81ea812fc120d9b0de84a"
+    ],
+    "source": "156d7c1ee3e77222534407.json",
+    "status": "selected_for_native_batch_no_completed_trial"
+  },
+  "H30-OZONE-P05": {
+    "oracle": "84453692d83e1617a2bb0d39a820f74da5380b0eced1cee48e60ec9189a1b96e",
+    "raw": "bfe75c23f80399cf853deca5e45a2ccde862ffdc763b88c6ec3cb016ea335d16",
+    "layers": [
+      "dd2b9c34285d3241093aba5dbfa0c6c7d647103fd07d288273961f066700f2a9",
+      "cc507fe430a605b0a379b4615cd4baf84a79f1c7e7d197d2adb6b4a91a550367"
+    ],
+    "source": "98cd60234381c072ec806d.json",
+    "status": "native_attempt_incomplete"
+  },
+  "H30-OZONE-P06": {
+    "oracle": "fa0e75aad34bb0a33135dcd79d2475bedb8ab88b3087260aef53b34d6fa79622",
+    "raw": "e3e089bb9dd3cdd7b9f0bce2b628ccdd9250faf31c46c92a9bcf225c19f62bcf",
+    "layers": [
+      "281b4af72687918649d7d9d2682f115abd869399453841538c3b203815967fc2",
+      "5301a6b6e4e0a2498bf2d848e9899da1fd531ac6716424a8f8b68de15092da2e"
+    ],
+    "source": "700401bdbdd41470ea6fcb.json",
+    "status": "native_attempt_incomplete"
+  }
+}

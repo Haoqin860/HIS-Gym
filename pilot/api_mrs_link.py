@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -141,8 +142,52 @@ def startup_driver(source, destination):
     return bound(destination, STARTUP_SHA)
 
 
-def inputs(project, site, launch):
-    require(site in SITES)
+DEFAULT = sys.modules[__name__]
+TASK = LINK
+KIND = "link"
+ROLE = "staff"
+SETUP = {"synthetic_setup": True}
+
+
+def fixture_pin(site):
+    return PINS["sites"][site]["g02-visit-review.sql.gz"]
+
+
+def evidence_pins(site):
+    return {
+        "fixture_sha256": fixture_pin(site),
+        "input_sha256": canonical(PINS["sites"][site]),
+        "setup_sha256": canonical(worker.fixture(site)),
+    }
+
+
+def bind_task(source, assets, site, launch):
+    family = site.split("-")[1].lower()
+    pins = PINS["sites"][site]
+    docs = (
+        source
+        / "exports/api-training-cards-compact-20261128T122944Z/docs"
+        / family
+        / site
+        / "G02"
+    )
+    (card,) = [p for p in docs.glob("*.md") if digest(p) == pins["template"]]
+    text = card.read_text()
+    require("OUTPATIENT-VISIT-REVIEW" in text.splitlines()[0])
+    blocks = [
+        json.loads(x) for x in re.findall(r"```json\s*(.*?)\s*```", text, re.DOTALL)
+    ]
+    template = worker.uid(blocks[2]["variables"]["fixture_uuid_1"]["value"])
+    return {"visit_template": template}, {
+        "/cold/input.gz": bound(
+            assets / "cold" / site / "g02-visit-review.sql.gz", fixture_pin(site)
+        ),
+        "/native_role_worker.py": ROOT / "mrs_link_worker.py",
+    }
+
+
+def inputs(project, site, launch, bank=DEFAULT):
+    require(site in bank.SITES)
     _, label, num = site.split("-")
     family = label.lower()
     operator = project.parent / "yangwang"
@@ -167,20 +212,7 @@ def inputs(project, site, launch):
     ]
     record = json.loads((profile / "application-login-private.json").read_bytes())
 
-    docs = (
-        source
-        / "exports/api-training-cards-compact-20261128T122944Z/docs"
-        / family
-        / site
-        / "G02"
-    )
-    (card,) = [p for p in docs.glob("*.md") if digest(p) == pins["template"]]
-    text = card.read_text()
-    require("OUTPATIENT-VISIT-REVIEW" in text.splitlines()[0])
-    blocks = [
-        json.loads(x) for x in re.findall(r"```json\s*(.*?)\s*```", text, re.DOTALL)
-    ]
-    template = worker.uid(blocks[2]["variables"]["fixture_uuid_1"]["value"])
+    task_config, mounts = bank.bind_task(source, assets, site, launch)
     cfg = {
         "family": family,
         "schema": "h30_" + family + "_p" + num[1:],
@@ -191,9 +223,9 @@ def inputs(project, site, launch):
         "opens": opens,
         "steps": [],
         "portable_site_config": True,
-        "role_members": [worker.ROLE],
-        "role_provision_trials": ["link"],
-        "visit_template": template,
+        "role_members": [bank.worker.ROLE],
+        "role_provision_trials": [bank.KIND],
+        **task_config,
     }
 
     runtimes = json.loads((assets / "runtime-cache.json").read_bytes())
@@ -206,12 +238,11 @@ def inputs(project, site, launch):
         and cached.name.startswith("qh-h30-immutable-" + family + "-")
     )
     args = isolated_args(operator)
-    mounts = {x: Path(x) for x in ("/usr", "/etc", "/lib", "/lib64")}
+    mounts.update({x: Path(x) for x in ("/usr", "/etc", "/lib", "/lib64")})
     mounts.update(
         {
             "/engine": project / "runtime/cpu-jail/usr",
             "/program/application.tgz": software,
-            "/native_role_worker.py": ROOT / "mrs_link_worker.py",
             "/opd_review.py": ROOT / "opd_review.py",
         }
     )
@@ -231,7 +262,6 @@ def inputs(project, site, launch):
         mounts["/openmrs_worker.py"], launch / "openmrs_worker.py"
     )
     for name, target in [
-        ("g02-visit-review.sql.gz", "/cold/input.gz"),
         ("native-files.tar.gz", "/cold/files.tgz"),
         ("restore-config-private.tar.gz", "/cold/restore-configuration.tgz"),
     ]:
@@ -249,7 +279,7 @@ def inputs(project, site, launch):
     return cfg, args
 
 
-def validate(raw):
+def validate(raw, bank=DEFAULT):
     require(
         raw.get("status") == "PASS"
         and all(
@@ -258,34 +288,34 @@ def validate(raw):
                 "native_database_restored",
                 "database_identity_verified",
                 "native_login",
-                "business_link",
+                "business_" + bank.KIND,
                 "reset",
                 "files_reset",
                 "services_closed",
             )
         )
     )
-    require(type(raw["tables"]) is int and raw["tables"] > len(worker.EXPECTED))
+    require(type(raw["tables"]) is int and raw["tables"] > len(bank.worker.EXPECTED))
     require(re.fullmatch("[0-9a-f]{64}", raw["baseline_sha256"]))
     require(type(raw["trials"]) is list and len(raw["trials"]) == 1)
     detail = raw["trials"][0]
     require(
-        set(detail["checks"]) == CHECKS
+        set(detail["checks"]) == bank.CHECKS
         and all(v is True for v in detail["checks"].values())
     )
     require(
         detail["native_actor_verified"] is True
         and detail["read_only_role_verified"] is True
     )
-    require(detail["direct_grants"] == list(worker.PRIVILEGES))
+    require(detail["direct_grants"] == list(bank.worker.PRIVILEGES))
     count = detail["protected_tables"]
     require(
         type(count) is int
-        and raw["tables"] - len(worker.TECHNICAL) <= count <= raw["tables"]
+        and raw["tables"] - len(bank.worker.TECHNICAL) <= count <= raw["tables"]
     )
     require(
         type(detail["changed_technical_tables"]) is list
-        and set(detail["changed_technical_tables"]) <= worker.TECHNICAL
+        and set(detail["changed_technical_tables"]) <= bank.worker.TECHNICAL
     )
     return {
         k: detail[k]
@@ -306,17 +336,18 @@ def request_failure(work):
     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 32:
         value = path.read_bytes()
         if re.fullmatch(
-            rb"(role|person|user|session|visit|patient) [1-5][0-9]{2}", value
+            rb"(role|person|user|session|visit|patient|encounter|concept) [1-5][0-9]{2}",
+            value,
         ):
             op, code = value.decode("ascii").split()
             return {"request": op, "http_status": int(code)}
     return {}
 
 
-def phase(work):
+def phase(work, bank=DEFAULT):
     if (work / "phase").is_file():
         stage = (work / "phase").read_text()
-        if stage in worker.STAGES:
+        if stage in bank.worker.STAGES:
             return stage
     try:
         if (
@@ -341,7 +372,7 @@ def canonical(value):
     ).hexdigest()
 
 
-def one_site(project, evidence, site, progress):
+def one_site(project, evidence, site, progress, bank=DEFAULT):
     stage = "inputs"
     request_info = {}
     private_line = None
@@ -349,7 +380,7 @@ def one_site(project, evidence, site, progress):
     try:
         with tempfile.TemporaryDirectory(prefix="mrslink-", dir="/var/tmp") as folder:
             launch = Path(folder)
-            cfg, args = inputs(project, site, launch)
+            cfg, args = inputs(project, site, launch, bank)
             progress(1)
             work = launch / "isolated"
             work.mkdir(mode=0o700)
@@ -383,9 +414,9 @@ def one_site(project, evidence, site, progress):
                             _, diagnostic = proc.communicate(timeout=3)
                             break
                         except subprocess.TimeoutExpired:
-                            stage = phase(work)
+                            stage = phase(work, bank)
                             require(time.monotonic() < deadline)
-                            delta = STAGES.index(stage)
+                            delta = bank.STAGES.index(stage)
                             if delta > observed:
                                 observed = delta
                                 progress(delta)
@@ -393,7 +424,7 @@ def one_site(project, evidence, site, progress):
                     if proc.poll() is None:
                         proc.kill()
                         proc.communicate()
-            stage = phase(work)
+            stage = phase(work, bank)
             returncode = proc.returncode
             request_info = request_failure(work)
             if returncode and stage == "launch":
@@ -414,7 +445,7 @@ def one_site(project, evidence, site, progress):
             require(not request_info)
             if raw.get("status") == "PASS":
                 stage = "verification"
-            detail = validate(raw)
+            detail = validate(raw, bank)
             stats = raw["trials"][0]["startup_audit"]
             require(
                 type(stats) is dict
@@ -451,27 +482,25 @@ def one_site(project, evidence, site, progress):
             ),
             flush=True,
         )
-        raise RuntimeError("native visit audit stopped") from None
+        raise RuntimeError("native OpenMRS audit stopped") from None
     key = "h30/" + site
     row = {
         "site": key,
-        "task": LINK,
-        "role": "staff",
-        "native_roles": [worker.ROLE],
+        "task": bank.TASK,
+        "role": bank.ROLE,
+        "native_roles": [bank.worker.ROLE],
         "role_scope": "service",
         "business_api": True,
         "independent_sql": True,
         "status": "api_pass",
-        "review_rule_sha256": RULE,
+        "review_rule_sha256": bank.RULE,
         **detail,
     }
     volume = {
         "site": key,
-        "version": VERSION,
-        "mode": MODE,
-        "fixture_sha256": PINS["sites"][site]["g02-visit-review.sql.gz"],
-        "input_sha256": canonical(PINS["sites"][site]),
-        "setup_sha256": canonical(worker.fixture(site)),
+        "version": bank.VERSION,
+        "mode": bank.MODE,
+        **bank.evidence_pins(site),
         "runtime_sha256": canonical(PINS["products"][cfg["family"]]),
         "baseline_sha256": raw["baseline_sha256"],
         "tables": raw["tables"],
@@ -501,29 +530,29 @@ def one_site(project, evidence, site, progress):
     return row
 
 
-def run(project, evidence, tracking):
-    count = len(SITES)
+def run(project, evidence, tracking, bank=DEFAULT):
+    count = len(bank.SITES)
     require(
-        len(set(SITES)) == count
-        and len({PINS["sites"][s]["g02-visit-review.sql.gz"] for s in SITES}) == count
+        len(set(bank.SITES)) == count
+        and len({bank.fixture_pin(s) for s in bank.SITES}) == count
     )
     config = {
-        "tasks": [LINK],
+        "tasks": [bank.TASK],
         "sites": count,
-        "version": VERSION,
+        "version": bank.VERSION,
         "read_only": True,
-        "synthetic_setup": True,
+        **bank.SETUP,
         "gui": False,
         "least_privilege_validated": False,
-        "review_rule_sha256": RULE,
+        "review_rule_sha256": bank.RULE,
         "shared_component": "OpenMRS",
-        "plans": list(SITES),
+        "plans": list(bank.SITES),
     }
     print("SITE_CONFIG", json.dumps(config), flush=True)
     tracking(phase="preflight", step=1, of=1, unit="grid", m={"planned_cells": count})
     results = []
     errors = []
-    span = len(STAGES)
+    span = len(bank.STAGES)
 
     def track(step):
         tracking(
@@ -539,22 +568,26 @@ def run(project, evidence, tracking):
         )
 
     track(0)
-    for i, site in enumerate(SITES):
+    for i, site in enumerate(bank.SITES):
         print("SITE_BEGIN", site, flush=True)
         try:
             results.append(
                 one_site(
-                    project, evidence, site, lambda n, index=i: track(index * span + n)
+                    project,
+                    evidence,
+                    site,
+                    lambda n, index=i: track(index * span + n),
+                    bank=bank,
                 )
             )
         except RuntimeError:
             errors.append(site)
         track((i + 1) * span)
     summary = {
-        "mode": MODE,
+        "mode": bank.MODE,
         "checked": count,
         "api_passed": len(results),
-        "per_task": {LINK: len(results)},
+        "per_task": {bank.TASK: len(results)},
         "failed_sites": errors,
         "sites": count,
         "all_clean": not errors,

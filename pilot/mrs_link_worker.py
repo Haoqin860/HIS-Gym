@@ -91,7 +91,17 @@ def response(resource, status, value, expected):
     if type(status) is int and status in expected and type(value) is dict:
         return value
     if (
-        resource in {"role", "person", "user", "session", "visit", "patient"}
+        resource
+        in {
+            "role",
+            "person",
+            "user",
+            "session",
+            "visit",
+            "patient",
+            "encounter",
+            "concept",
+        }
         and type(status) is int
         and 100 <= status <= 599
     ):
@@ -99,7 +109,7 @@ def response(resource, status, value, expected):
     raise ValueError("native request failed")
 
 
-def install(http, query):
+def install(http, query, *, role_name=ROLE, privileges=PRIVILEGES):
     """Provision a dedicated user on the disposable tenant, then discard setup authority."""
 
     def post(resource, payload):
@@ -116,9 +126,9 @@ def install(http, query):
     role = post(
         "role",
         {
-            "name": ROLE,
-            "description": "Synthetic outpatient chart reviewer",
-            "privileges": [uid(grants[p]) for p in PRIVILEGES],
+            "name": role_name,
+            "description": role_name,
+            "privileges": [uid(grants[p]) for p in privileges],
             "inheritedRoles": [],
         },
     )
@@ -148,18 +158,20 @@ def install(http, query):
             query(
                 f"SELECT role FROM user_role JOIN users USING(user_id) WHERE username='{user}'"
             )
-            == ROLE
+            == role_name
         )
         require(
             set(
                 query(
-                    f"SELECT privilege FROM role_privilege WHERE role='{ROLE}'"
+                    f"SELECT privilege FROM role_privilege WHERE role='{role_name}'"
                 ).splitlines()
             )
-            == set(PRIVILEGES)
+            == set(privileges)
         )
         require(
-            not query(f"SELECT parent_role FROM role_role WHERE child_role='{ROLE}'")
+            not query(
+                f"SELECT parent_role FROM role_role WHERE child_role='{role_name}'"
+            )
         )
         s = get("session")
         require(s["authenticated"] is True and s["user"]["uuid"] == identity)
@@ -310,6 +322,25 @@ def startup_counts(work):
     }
 
 
+# Cover every base table, with explicit exceptions for operational records.
+def fingerprint(query):
+    tables = [
+        r.split("\t")[0]
+        for r in query("SHOW FULL TABLES").splitlines()
+        if r.endswith("\tBASE TABLE")
+    ]
+    require(tables and all("`" not in k for k in tables))
+    rows = query("CHECKSUM TABLE " + ",".join(f"`{t}`" for t in tables) + " EXTENDED;")
+    checksums = {
+        k.split(".", 1)[-1]: v
+        for k, v in (row.split("\t") for row in rows.splitlines())
+    }
+    require(
+        set(checksums) == set(tables) and all(x.isdecimal() for x in checksums.values())
+    )
+    return checksums
+
+
 def run(cfg, http, sql, db, kind):
     require(kind == "link" and cfg["schema"] == db)
 
@@ -318,40 +349,19 @@ def run(cfg, http, sql, db, kind):
 
     import __main__ as runtime
 
-    # Cover every base table, with explicit exceptions for operational records.
-    def fingerprint():
-        tables = [
-            r.split("\t")[0]
-            for r in query("SHOW FULL TABLES").splitlines()
-            if r.endswith("\tBASE TABLE")
-        ]
-        require(tables and all("`" not in k for k in tables))
-        rows = query(
-            "CHECKSUM TABLE " + ",".join(f"`{t}`" for t in tables) + " EXTENDED;"
-        )
-        checksums = {
-            k.split(".", 1)[-1]: v
-            for k, v in (row.split("\t") for row in rows.splitlines())
-        }
-        require(
-            set(checksums) == set(tables)
-            and all(x.isdecimal() for x in checksums.values())
-        )
-        return checksums
-
     require(runtime.__file__ == "/program.py")
     get, confirm = install(http, query)
     data = fixture(cfg["hospital_id"])
     mark("fixture")
     prepare(query, cfg["visit_template"], data)
     mark("sql")
-    before = fingerprint()
+    before = fingerprint(query)
     truth = oracle(query, data)
     actual = [native(get, v) for v in data["visits"]]
     confirm()
     mark("protected")
     require(oracle(query, data) == truth)
-    count, changed = protected(before, fingerprint())
+    count, changed = protected(before, fingerprint(query))
     mark("controls")
     a, b, c = actual
     checks = link_tests(a, truth[0], b, c)
