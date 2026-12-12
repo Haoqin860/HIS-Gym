@@ -601,6 +601,7 @@ def run(project, evidence, tracking, *, bank=None):
             )
             raise RuntimeError("site verification aborted") from None
         tracking(
+            phase="eval",
             step=n,
             of=6,
             m={
