@@ -1,0 +1,106 @@
+{
+  "files": {
+    "native_mysql_worker.py": "c4f7b7b185181ade4f66f4978936c8e69dd3af0f23a96bb31a3dd20ee4ae977e",
+    "openmrs_worker.py": "51bc3430b72fb98436d40b059f83860f344e37c43ad877a67dd7dd915b8f5da5"
+  },
+  "products": {
+    "bahmni": {
+      "jdk": "e60da660bb907be94ddc053d2bfbf3781f17345d0e98a74a119fa552544bdcbe",
+      "modules": "f2778354da6df89f783e9c24f064bcc2467b2a18e12dca4bd2e7772c63e78bf6",
+      "program": "2ac17cf7c7083811884f213c4bbbee8cfd5a71fce15a494541a1fced2b8326c9",
+      "tomcat": "c33c7be6a5c89ac6bca801bbaad7c40d37cab005484ed1e3f8a11602c1b47400"
+    },
+    "ozone": {
+      "jdk": "7e3a4f9d6c3268bd3f3a1ed750edf15828f410faf72a1c035dea36ffba52803f",
+      "modules": "246276edd6db19879b329867d0c2ee6eb2c219d0bd699802840dacfd40edb082",
+      "program": "20573b52dfb9555f409d57d6868954d6617998bdd5c5c364ff05116adb1d8636",
+      "tomcat": "eef437541f3b1004ec367194a1fbe7af0c611152aa4d3cc4b1d717ec45dd64ea"
+    }
+  },
+  "sites": {
+    "H30-BAHMNI-P01": {
+      "driver": "b05750b93e53f189724bdfc40211afafe595b69ecc8d2382b8c4778a1fb14fc4",
+      "g02-visit-review.sql.gz": "3fd2b61e6574733d43c9bc70870f5f189c94c3ffd1d0bacfe25194789a32f1e4",
+      "native-files.tar.gz": "ab2d35010bac2a1cb29e376d456323968e05849ef5f04b4d45f877837c9bca02",
+      "restore-config-private.tar.gz": "719fb7e8e59c13c0f6a28cc94a36e6b85c93a330d5e259efa1971fe3fb63e016",
+      "template": "3050362a1c697e31ebe3b06d18eac9ce9a1f59243241b7d27b906e88f4f19795"
+    },
+    "H30-BAHMNI-P02": {
+      "driver": "222429b33b7a7a7f4967a23dca47f191a0b7e03f66b944a1d3f7b5f9e9398aed",
+      "g02-visit-review.sql.gz": "182715211f22097561808dd2c5d088cb633304f6ec34a77f5c8f13f6eae575e2",
+      "native-files.tar.gz": "d5e0affcbc486bd94935366aa660ae22adfd3ad383898634d3cedea8c2cae277",
+      "restore-config-private.tar.gz": "c97d2a601e2c5ca1f1d990137a7d25f729cd675eab0cf2fcc60553063f6a24f5",
+      "template": "938020dc988a8e3f38a17f74a18b158d4b1937da41696c85f8fa4d1139de41e7"
+    },
+    "H30-BAHMNI-P03": {
+      "driver": "e58fdec394cfdd80ea0c6b00f4855bd6bac4f7f153036acd471c5c484271b512",
+      "g02-visit-review.sql.gz": "d65fa613f6deb7bd6dbf5d1a7b18477b7afcdcb4d789305bedc94a288d24fbfe",
+      "native-files.tar.gz": "2b5771bed31c4e5fc7b58a8a568a19bd8f7b1b41ba1a3b8e187086fa65b2c0a1",
+      "restore-config-private.tar.gz": "8d07aa04ad246c13c286faa198ef5c3bbaa465ae57d07521d0ebe2d626b57622",
+      "template": "cfdd8326e7054895b5b8e58656d8403971020d2541f313fdc9e7482f49fadbd1"
+    },
+    "H30-BAHMNI-P04": {
+      "driver": "7502b23df3c7ccd3a47c20813c10685ca745752c720468114b2d26afc6b40bbc",
+      "g02-visit-review.sql.gz": "de1ae0a541b05d29d0876fb1550ba2e5beeb16e2dc1c538a0a0644d8658ecb27",
+      "native-files.tar.gz": "3a48770226c06259f00d67a62aae074aa016b8d668d7d5f08158f4e0ec412e65",
+      "restore-config-private.tar.gz": "0da2844b0d9a5a2edf8878e5d06e453d724f2bf168f9bb1e2aa7dfe59246d1db",
+      "template": "dc38e38bf87208c39c4561d9ac1822a7b8d5c50baca32246f96299d554b7052d"
+    },
+    "H30-BAHMNI-P05": {
+      "driver": "518c1d4707a6893a6ade10aa2a85b8dfc29a3b4698cf158b3a3ccd70f5417e5c",
+      "g02-visit-review.sql.gz": "941619a8291249065d3331822c3130a340d3d43e2ae13243845402841bdca918",
+      "native-files.tar.gz": "e198a18e6aefaf7cfa9cf1a9d95ce6fe6914890b71356cf828192bee8dcfcb42",
+      "restore-config-private.tar.gz": "43762a341d49c91a7c41832a9d27d64e43442839d706a57fcbb6e4e4ed8d4505",
+      "template": "57987b692640c4f6b9d91808e1c6d41c8543bdc2c2ca41862ad07428bf8c5179"
+    },
+    "H30-BAHMNI-P06": {
+      "driver": "848e8c4612f77b4a6f9c45ce05aa0a1c01f5ebf53eaf4d03d683f94e1d1aa792",
+      "g02-visit-review.sql.gz": "699a1df60785017d1f0036c9bd3cf8866de154c815b70b9fb7aba0d4328b1a70",
+      "native-files.tar.gz": "4c3b93a7a967ae1ef0b03ff2f02c51207283985415d8c32f668dc1ac4959bd97",
+      "restore-config-private.tar.gz": "4f2aa47216d7b54ee41f03b119118b23d49331da72e211c7be4be84d92289ecb",
+      "template": "d84bd47a705f3762deb8a5f95336e28dd4fec38a77c9b9064a84e4a095eafed4"
+    },
+    "H30-OZONE-P01": {
+      "driver": "ccca0b58ddaed12864561bdd62eecf4cd6583129e8cd28cf77bf9284f9206c8a",
+      "g02-visit-review.sql.gz": "2263e83a112c8eaa0575ceda52e61fc27a727be1752f98704fa464ee62547d2f",
+      "native-files.tar.gz": "af269ffe3474b64754f58868f5320ad5dcd5d3691a81443058b54316296cb4dd",
+      "restore-config-private.tar.gz": "a54e4792998918e3f018a4245a1de3f9d37cea28ec71c89c4bc80b17c7f859e4",
+      "template": "5ac21366daa2271ab25632d8734092b947d6df4f97e3d405bb52c80d3015ab24"
+    },
+    "H30-OZONE-P02": {
+      "driver": "5f1feb48970fe7e8a1f571b95a9ca417ac15d4da27c3959d3fd98964c06a507d",
+      "g02-visit-review.sql.gz": "7b08cf1eae21420c62744c8745c6a9502e473c84a113bbafb9f514dd04c66351",
+      "native-files.tar.gz": "c43df65891b0c7a23993d57b401fee3338719ab78c8ba388f85e8b9312726ac1",
+      "restore-config-private.tar.gz": "2ac31d3a8fa1deb2b2669bb9784d4885779588a0d3f56480d6145f58c633953f",
+      "template": "06cebc745150da3c5dd24b0abe2e7305b9fbe5fdfdcbd60599fc0a3af370bda3"
+    },
+    "H30-OZONE-P03": {
+      "driver": "3636656581863ee8f40e0b699f366ba8d2e84b6db9bb9c30a23abe41045a3b1f",
+      "g02-visit-review.sql.gz": "79216875b9f6ad51c35b159841dc43974a05222cf4720d3536a336186d24447e",
+      "native-files.tar.gz": "ec305f1a4f94baa62d894d9af574010fa512da4cab801c4acd9bf358e92060af",
+      "restore-config-private.tar.gz": "76b603471321d959b003a9b88573633114e6bfb82954bc6bdd24da59b9822863",
+      "template": "b9955cf256fc6842caafbcaab27d28c8b10d7da776186f91e97ebc30bbb7e178"
+    },
+    "H30-OZONE-P04": {
+      "driver": "c6dcf5f4576420fd09f5b3edd15c1a9c3c02a4f22cad23aa6058e6526e361d5e",
+      "g02-visit-review.sql.gz": "87a0ddd278cf31bb2902e408a0123e1b2443c635ee7316f41e0079e98f5592de",
+      "native-files.tar.gz": "0a519608defb2de8f439e843981580ab740e66b6d32182958a875a2698655641",
+      "restore-config-private.tar.gz": "9e43cd517a76d5202d93bc5e03c54e7b26dd22cfd6dc307a26798cce62137549",
+      "template": "17707535690ea6d515f1e015506c0b155cf1f4506eeaa8ff91c0d75c9e0dc3c1"
+    },
+    "H30-OZONE-P05": {
+      "driver": "f61989e6d6bbc0ece3feeab8366060b8bf0689ffdfd98efdd2dd91e75bd8b3a2",
+      "g02-visit-review.sql.gz": "cbc9fef4b03682082dcc42e05f7cf8c7105783bfa3890869129d3165059ae8d1",
+      "native-files.tar.gz": "5f849df4cafea7bdc8973929f4051807821394824d0db58cef8c77e320ffe147",
+      "restore-config-private.tar.gz": "9adddfe233367e1ad78ba1e75b5b9cbc6091acb6cddc019208d5d3e23ffdfb4d",
+      "template": "a6dc9012a109b5d810673e21a0061c1d5211edaa78f0a2d0f4eea22f200a2b35"
+    },
+    "H30-OZONE-P06": {
+      "driver": "31a05d03e7f51eb57a6b586457260ef4e9fcd68b4fc9fd45170165b6d6d2650b",
+      "g02-visit-review.sql.gz": "a86acb2316f31250af61d4f3474cff643200f04405a9626b9552a5ca809e7ade",
+      "native-files.tar.gz": "9e654c6cc90118673c0b68d59bb5c2562a1325eec09431fd562921c0fa01e427",
+      "restore-config-private.tar.gz": "95ee041c8847eda6d06d9817a81d40e6cadce4b741c45920d114d619176e2958",
+      "template": "5f8fd3a7d9f6f74b596e6357290884b12b8e519343fe336c622281bb276d42b7"
+    }
+  }
+}
