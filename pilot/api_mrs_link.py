@@ -1,4 +1,4 @@
-"""Read one visit against each product's own OpenMRS installation.
+"""Repeat the Ozone P01 visit-link contract in the five remaining hospitals.
 
 The G02 archive supplies a known local outpatient visit type and location.
 Only the new, synthetic UT-3972D48426CE lookup is evaluated here.
@@ -18,8 +18,8 @@ from . import mrs_link_worker as worker
 from .opd_review import LINK, RULES, handoff, link_tests
 
 MODE = "api_mrs_link"
-VERSION = "mrs-link-v1"
-SITES = ("H30-BAHMNI-P01", "H30-OZONE-P01")
+VERSION = "mrs-link-ozone-rest-v1"
+SITES = tuple(f"H30-OZONE-P{i:02}" for i in range(2, 7))
 RELEASE = "his-gym-preflight-r81455a73371a9c08-20261201"
 ROOT = Path(__file__).parent.resolve()
 PINS = json.loads((ROOT / "data/visit-assets.json").read_bytes())

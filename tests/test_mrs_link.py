@@ -166,12 +166,39 @@ class VisitLinks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bank.validate(r)
 
-    def test_partial_batch_does_not_credit_other_product(self):
+    def test_five_other_ozone_sites_have_distinct_inputs(self):
+        self.assertEqual(bank.SITES, tuple(f"H30-OZONE-P0{i}" for i in range(2, 7)))
+        all_sites = ("H30-OZONE-P01", *bank.SITES)
+        self.assertEqual(
+            len(
+                {
+                    bank.PINS["sites"][site]["g02-visit-review.sql.gz"]
+                    for site in all_sites
+                }
+            ),
+            6,
+        )
+        self.assertEqual(
+            len({bank.canonical(w.fixture(site)) for site in all_sites}), 6
+        )
+        self.assertEqual(
+            len({v for site in all_sites for v in w.fixture(site)["visits"]}), 18
+        )
+        self.assertEqual(
+            len({v for site in all_sites for v in w.fixture(site)["patients"]}), 12
+        )
+        self.assertEqual(
+            len({v for site in all_sites for v in w.fixture(site)["charts"]}), 12
+        )
+
+    def test_partial_batch_does_not_credit_failed_site(self):
         signals = []
         with (
             tempfile.TemporaryDirectory() as folder,
             patch.object(
-                bank, "one_site", side_effect=[RuntimeError(), {"site": bank.SITES[1]}]
+                bank,
+                "one_site",
+                side_effect=[RuntimeError(), *({"site": s} for s in bank.SITES[1:])],
             ),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -180,7 +207,7 @@ class VisitLinks(unittest.TestCase):
             )
             result = json.loads((Path(folder) / "summary.json").read_bytes())
             self.assertEqual(result["failed_sites"], [bank.SITES[0]])
-            self.assertEqual(result["api_passed"], 1)
+            self.assertEqual(result["api_passed"], len(bank.SITES) - 1)
             self.assertFalse(result["all_clean"])
             self.assertEqual(signals[-1]["m"]["site_errors"], 1)
 
