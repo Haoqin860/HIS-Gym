@@ -127,15 +127,15 @@ def main():
     run_id = os.environ.get("ORX_RUN_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
         raise SystemExit("Start via the configured experiment entry point")
-    if config["mode"] in {"api_gnu_identity", "api_marley_identity", "api_gnu_visit_roles", "api_gnu_history", "api_gnu_window", "api_marley_window", "api_marley_catalog", "api_gnu_catalog", "api_gnu_census", "api_gnu_imaging", "api_gnu_draft", "api_oh_census", "api_oh_identity", "api_oh_opd", "api_mrs_link", "api_mrs_vital", "api_mrs_vital_p01", "api_marley_links", "api_marley_purchase", "api_marley_drug", "api_marley_census", "api_marley_lab", "api_gnu_bridge", "api_gnu_scenarios", "api_gnu_sites", "api_marley_period","api_marley_sites", "api_audit", "api_supplement", "api_marley", "api_followup", "api_reports",
+    if config["mode"] in {"api_gnu_identity", "api_marley_identity", "api_gnu_visit_roles", "api_gnu_history", "api_gnu_window", "api_marley_window", "api_marley_catalog", "api_gnu_catalog", "api_gnu_census", "api_gnu_imaging", "api_gnu_draft", "api_oh_census", "api_oh_identity", "api_oh_opd", "api_mrs_link", "api_mrs_vital", "api_mrs_vital_p01", "api_bahmni_vital", "api_marley_links", "api_marley_purchase", "api_marley_drug", "api_marley_census", "api_marley_lab", "api_gnu_bridge", "api_gnu_scenarios", "api_gnu_sites", "api_marley_period","api_marley_sites", "api_audit", "api_supplement", "api_marley", "api_followup", "api_reports",
                           "api_marley_finance", "api_marley_business", "api_gnu_timeline"}:
         from . import api_gnu_identity, api_marley_identity, api_gnu_visit_roles, api_gnu_history, api_gnu_window, api_marley_window, api_marley_lab, api_gnu_bridge, api_gnu_scenarios, api_gnu_sites, api_marley_period, api_marley_sites, api_audit, api_followup, api_gnu_timeline, api_marley, api_marley_business, api_marley_finance, api_reports, api_supplement
 
         output = PROJECT / "his-gym-experiments" / "evidence"
         if not output.is_dir() or output.is_symlink():
             raise SystemExit("Invalid private evidence directory")
-        if config["mode"] in {"api_marley_catalog", "api_gnu_catalog", "api_gnu_census", "api_gnu_imaging", "api_gnu_draft", "api_oh_census", "api_oh_identity", "api_oh_opd", "api_mrs_link", "api_mrs_vital", "api_mrs_vital_p01", "api_marley_links", "api_marley_purchase", "api_marley_drug", "api_marley_census"}:
-            from . import api_marley_catalog, api_gnu_catalog, api_gnu_census, api_marley_census, api_marley_drug, api_gnu_imaging, api_gnu_draft, api_marley_purchase, api_marley_links, api_oh_census, api_oh_identity, api_oh_opd, api_mrs_link, api_mrs_vital, api_mrs_vital_p01, evidence_store
+        if config["mode"] in {"api_marley_catalog", "api_gnu_catalog", "api_gnu_census", "api_gnu_imaging", "api_gnu_draft", "api_oh_census", "api_oh_identity", "api_oh_opd", "api_mrs_link", "api_mrs_vital", "api_mrs_vital_p01", "api_bahmni_vital", "api_marley_links", "api_marley_purchase", "api_marley_drug", "api_marley_census"}:
+            from . import api_marley_catalog, api_gnu_catalog, api_gnu_census, api_marley_census, api_marley_drug, api_gnu_imaging, api_gnu_draft, api_marley_purchase, api_marley_links, api_oh_census, api_oh_identity, api_oh_opd, api_mrs_link, api_mrs_vital, api_mrs_vital_p01, api_bahmni_vital, evidence_store
 
             followup = config["mode"] == api_gnu_catalog.MODE
             bank = {"api_marley_catalog": api_marley_catalog,
@@ -147,6 +147,7 @@ def main():
                     "api_mrs_link": api_mrs_link,
                     "api_mrs_vital": api_mrs_vital,
                     "api_mrs_vital_p01": api_mrs_vital_p01,
+                    "api_bahmni_vital": api_bahmni_vital,
                     "api_marley_links": api_marley_links,
                     "api_marley_purchase": api_marley_purchase,
                     "api_marley_drug": api_marley_drug,

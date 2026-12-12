@@ -317,6 +317,14 @@ def validate(raw, bank=DEFAULT):
         type(detail["changed_technical_tables"]) is list
         and set(detail["changed_technical_tables"]) <= bank.worker.TECHNICAL
     )
+    expected = getattr(bank, "HANDOFF_POINTS", None)
+    if expected is not None:
+        scores = detail.get("handoff_points")
+        require(
+            type(scores) is dict
+            and scores == expected
+            and all(type(n) is int for n in scores.values())
+        )
     return {
         k: detail[k]
         for k in (
@@ -326,6 +334,7 @@ def validate(raw, bank=DEFAULT):
             "direct_grants",
             "native_actor_verified",
             "read_only_role_verified",
+            *(("handoff_points",) if expected is not None else ()),
         )
     }
 
@@ -555,17 +564,15 @@ def run(project, evidence, tracking, bank=DEFAULT):
     span = len(bank.STAGES)
 
     def track(step):
-        tracking(
-            phase="eval",
-            step=step,
-            of=count * span,
-            unit="stages",
-            m={
+        # Emit actual startup progress without treating a pending site as a zero.
+        metrics = {}
+        if step and step % span == 0:
+            metrics["m"] = {
                 "checked": len(results) + len(errors),
                 "api_passed": len(results),
                 "site_errors": len(errors),
-            },
-        )
+            }
+        tracking(phase="eval", step=step, of=count * span, unit="stages", **metrics)
 
     track(0)
     for i, site in enumerate(bank.SITES):

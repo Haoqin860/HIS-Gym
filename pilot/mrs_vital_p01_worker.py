@@ -3,6 +3,7 @@
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 from uuid import NAMESPACE_URL, uuid5
 
 if __package__:
@@ -58,21 +59,50 @@ def mark(stage):
     Path("/work/phase").write_text(stage)
 
 
-def scenario():
+class Profile(NamedTuple):
+    site: str
+    version: str
+    codes: dict
+    scale: str
+    encounter_type: str
+    privileges: tuple
+
+
+OZONE = Profile(SITE, VERSION, vital.CODES, "°C", "Vitals", PRIVILEGES)
+
+
+def scenario(profile=OZONE):
     """The two complete observations must not be used to fill the earlier omissions."""
-    data = common.fixture(SITE, namespace=VERSION)
+    data = common.fixture(profile.site, namespace=profile.version)
+    # Keep original P01 scenario keys unchanged. Vary times, values and keys by site.
+    tag = profile.version
+    if profile == OZONE:
+        measures = (
+            ("target", 0, "09:10", ("36.5", "18")),
+            ("adjacent", 0, "09:15", ("36.6", "19", "118", "74")),
+            ("namesake", 1, "09:10", ("36.7", "17", "122", "78")),
+        )
+    else:
+        require(profile.site.startswith("H30-BAHMNI-") and profile.scale == "F")
+        tag += "/" + profile.site
+        n = int(profile.site[-1])
+        clock = f"09:{5 + n:02}"
+        measures = (
+            ("target", 0, clock, (f"98.{n}", str(16 + n % 3))),
+            ("adjacent", 0, f"09:{10 + n:02}", (f"99.{n}", "19", str(115 + n), "74")),
+            ("namesake", 1, clock, (f"97.{n}", "20", str(122 + n), "78")),
+        )
 
     def key(label):
-        return str(uuid5(NAMESPACE_URL, f"his-benchmark/{VERSION}/{label}"))
+        return str(uuid5(NAMESPACE_URL, f"his-benchmark/{tag}/{label}"))
 
     groups = []
-    for label, who, clock, numbers in (
-        ("target", 0, "09:10", ("36.5", "18")),
-        ("adjacent", 0, "09:15", ("36.6", "19", "118", "74")),
-        ("namesake", 1, "09:10", ("36.7", "17", "122", "78")),
-    ):
+    for label, who, clock, numbers in measures:
         values = {
-            name: {"unit": review.ITEMS[name], "value": number}
+            name: {
+                "unit": profile.scale if name == "temperature" else review.ITEMS[name],
+                "value": number,
+            }
             for name, number in zip(
                 ("temperature", "respiratory_rate", "systolic_bp", "diastolic_bp"),
                 numbers,
@@ -84,7 +114,7 @@ def scenario():
             "values": values,
             "missing": sorted(review.ITEMS.keys() - values.keys()),
         }
-        review.check_reference(answer)
+        review.check_reference(answer, scale=profile.scale)
         groups.append(
             {
                 "label": label,
@@ -98,15 +128,16 @@ def scenario():
     return data, groups
 
 
-def prepare(query, groups):
+def prepare(query, groups, *, profile=OZONE):
     """Use the native active record type, concept IDs, patient, author and location."""
-    require(groups == scenario()[1])
+    require(groups == scenario(profile)[1])
+    require(profile.encounter_type in ("Vitals", "Consultation"))
     kind = query(
-        "SELECT encounter_type_id FROM encounter_type WHERE name='Vitals' AND retired=0"
+        f"SELECT encounter_type_id FROM encounter_type WHERE name='{profile.encounter_type}' AND retired=0"
     )
     require(kind.isdecimal() and int(kind) > 0)
     ids = {}
-    for code, (name, _) in vital.CODES.items():
+    for code, (name, _) in profile.codes.items():
         cid = query(f"SELECT concept_id FROM concept WHERE uuid='{code}' AND retired=0")
         require(cid.isdecimal() and int(cid) > 0)
         ids[name] = int(cid)
@@ -137,14 +168,19 @@ def lookup(group):
     return group["visit"], group["answer"][review.CLOCK]
 
 
-def sql_groups(query, groups):
+def sql_groups(query, groups, *, profile=OZONE):
     return [
-        vital.oracle(query, *lookup(g), expected_items=tuple(g["obs"])) for g in groups
+        vital.oracle(
+            query, *lookup(g), codes=profile.codes, expected_items=tuple(g["obs"])
+        )
+        for g in groups
     ]
 
 
-def compare(groups, actual, truth):
-    require(len(groups) == len(actual) == len(truth) == 3 and groups == scenario()[1])
+def compare(groups, actual, truth, *, profile=OZONE, points=None):
+    require(
+        len(groups) == len(actual) == len(truth) == 3 and groups == scenario(profile)[1]
+    )
     for g, observed, sql in zip(groups, actual, truth, strict=True):
         visit, clock = lookup(g)
         expected = (
@@ -155,34 +191,51 @@ def compare(groups, actual, truth):
         )
         require(observed[:4] == sql[:4] == expected)
         expected_pin = vital.signature(
-            g["answer"], visit, g["patient"], g["encounter"], g["obs"]
+            g["answer"],
+            visit,
+            g["patient"],
+            g["encounter"],
+            g["obs"],
+            scale=profile.scale,
         )
         for pid, eid, _, obs, answer in (observed, sql):
-            require(vital.signature(answer, visit, pid, eid, obs) == expected_pin)
-        require(review.score(observed[4], sql[4]) == 100)
+            require(
+                vital.signature(answer, visit, pid, eid, obs, scale=profile.scale)
+                == expected_pin
+            )
+        require(review.score(observed[4], sql[4], scale=profile.scale) == 100)
     target = truth[0][4]
-    checks = review.controls(actual[0][4], target)
+    checks = review.controls(actual[0][4], target, scale=profile.scale)
+    results = {"target": review.score(actual[0][4], target, scale=profile.scale)}
     for i, label in enumerate(("adjacent", "namesake"), 1):
         other = actual[i][4]
         require(not other["missing"] and set(other["values"]) == set(review.ITEMS))
-        checks[label + "_group_rejected"] = review.score(other, target) == 0
+        results[label + "_group"] = review.score(other, target, scale=profile.scale)
+        checks[label + "_group_rejected"] = results[label + "_group"] == 0
         mixed = deepcopy(target)
         for name in target["missing"]:
             mixed["values"][name] = other["values"][name]
         mixed["missing"] = []
-        checks[label + "_pressures_rejected"] = review.score(mixed, target) == 25
+        results[label + "_pressures"] = review.score(mixed, target, scale=profile.scale)
+        checks[label + "_pressures_rejected"] = results[label + "_pressures"] == 25
     require(all(v is True for v in checks.values()))
+    if points is not None:
+        points.update(results)
     return checks
 
 
 def run(cfg, http, sql, db, kind):
+    return run_profile(cfg, http, sql, db, kind, OZONE)
+
+
+def run_profile(cfg, http, sql, db, kind, profile):
     import __main__ as runtime
 
     require(
         runtime.__file__ == "/program.py"
-        and cfg["schema"] == db == "h30_ozone_p01"
-        and cfg["hospital_id"] == SITE
-        and cfg["scenario"] == VERSION
+        and cfg["schema"] == db == profile.site.lower().replace("-", "_")
+        and cfg["hospital_id"] == profile.site
+        and cfg["scenario"] == profile.version
         and kind == "vital"
         and "original_signature" not in cfg
     )
@@ -191,17 +244,19 @@ def run(cfg, http, sql, db, kind):
         return sql(text, db)
 
     mark("catalogue")
-    vital.dictionary(query)
-    data, groups = scenario()
+    vital.dictionary(query, codes=profile.codes)
+    data, groups = scenario(profile)
     mark("visits")
     common.prepare(query, cfg["visit_template"], data)
     common.oracle(query, data)
     mark("measurements")
-    prepare(query, groups)
+    prepare(query, groups, profile=profile)
     mark("pre_role_snapshot")
     cold = common.fingerprint(query)
     require(EXPECTED <= cold.keys())
-    get, confirm = common.install(http, query, role_name=ROLE, privileges=PRIVILEGES)
+    get, confirm = common.install(
+        http, query, role_name=ROLE, privileges=profile.privileges
+    )
     mark("dictionary")
     before = common.fingerprint(query)
     fixed = {
@@ -215,27 +270,33 @@ def run(cfg, http, sql, db, kind):
         "concept_numeric",
     }
     require(all(before[k] == cold[k] for k in fixed))
-    vital.dictionary(query)
+    vital.dictionary(query, codes=profile.codes)
     mark("sql")
-    truth = sql_groups(query, groups)
-    actual = [vital.native(get, *lookup(groups[0]))]
+    truth = sql_groups(query, groups, profile=profile)
+    actual = [vital.native(get, *lookup(groups[0]), codes=profile.codes)]
     for group in groups[1:]:
         mark(group["label"])
-        actual.append(vital.native(get, *lookup(group), progress=lambda _: None))
+        actual.append(
+            vital.native(
+                get, *lookup(group), codes=profile.codes, progress=lambda _: None
+            )
+        )
     mark("source_match")
     confirm()
     common.oracle(query, data)
-    require(sql_groups(query, groups) == truth)
+    require(sql_groups(query, groups, profile=profile) == truth)
     mark("protected")
     count, changed = common.protected(before, common.fingerprint(query))
     mark("controls")
-    checks = compare(groups, actual, truth)
+    points = {}
+    checks = compare(groups, actual, truth, profile=profile, points=points)
     checks.update(dict.fromkeys(FIXTURE_CHECKS, True))
     mark("reset")
     return {
         "checks": checks,
+        **({"handoff_points": points} if profile != OZONE else {}),
         "startup_audit": common.startup_counts(Path("/work")),
-        "direct_grants": list(PRIVILEGES),
+        "direct_grants": list(profile.privileges),
         "native_actor_verified": True,
         "read_only_role_verified": True,
         "protected_tables": count,

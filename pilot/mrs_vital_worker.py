@@ -1,4 +1,4 @@
-"""Verify a single original Ozone measurement group without sending the answer to the API reader."""
+"""Verify one native measurement group without sending the answer to the API reader."""
 
 import json
 from datetime import UTC, datetime
@@ -70,8 +70,8 @@ def minute(dt):
     return dt.isoformat(" ", timespec="minutes")
 
 
-def signature(answer, visit, patient, encounter, obs):
-    review.check_reference(answer)
+def signature(answer, visit, patient, encounter, obs, *, scale="°C"):
+    review.check_reference(answer, scale=scale)
     require(
         obs.keys() == answer["values"].keys() and len(set(obs.values())) == len(obs)
     )
@@ -94,18 +94,25 @@ def signature(answer, visit, patient, encounter, obs):
     ).hexdigest()
 
 
-def dictionary(query):
-    ids = ",".join("'" + key + "'" for key in CODES)
+def dictionary(query, *, codes=CODES):
+    ids = ",".join("'" + key + "'" for key in codes)
     rows = query(f"""SELECT c.uuid,n.units FROM concept c JOIN concept_numeric n USING(concept_id)
             WHERE c.retired=0 AND c.uuid IN ({ids})""").splitlines()
     require(
-        len(rows) == len(CODES)
+        len(rows) == len(codes)
         and dict(line.split("\t") for line in rows)
-        == {key: v[1] for key, v in CODES.items()}
+        == {key: v[1] for key, v in codes.items()}
     )
 
 
-def oracle(query, visit, clock, *, expected_items=("temperature", "respiratory_rate")):
+def oracle(
+    query,
+    visit,
+    clock,
+    *,
+    codes=CODES,
+    expected_items=("temperature", "respiratory_rate"),
+):
     """Bind the exact minute, patient and encounter before enumerating *all* live observations."""
     when = datetime.strptime(clock, "%Y-%m-%d %H:%M")
     require(minute(when) == clock)
@@ -128,9 +135,9 @@ def oracle(query, visit, clock, *, expected_items=("temperature", "respiratory_r
     for line in rows:
         oid, person, stamp, code, val, symbol = line.split("\t")
         require(
-            person == pid and datetime.fromisoformat(stamp) == point and code in CODES
+            person == pid and datetime.fromisoformat(stamp) == point and code in codes
         )
-        key, expected = CODES[code]
+        key, expected = codes[code]
         require(
             symbol == expected and key not in data and review.number(val) is not None
         )
@@ -157,7 +164,7 @@ def oracle(query, visit, clock, *, expected_items=("temperature", "respiratory_r
     )
 
 
-def native(get, visit, clock, *, progress=None):
+def native(get, visit, clock, *, codes=CODES, progress=None):
     """Only input to the lookup is the visit plus the target UTC minute."""
     progress = progress or mark
     progress("visit")
@@ -206,8 +213,8 @@ def native(get, visit, clock, *, progress=None):
             and utc(item["obsDatetime"]) == point
         )
         code = item["concept"]["uuid"]
-        require(code in CODES)
-        k, unit = CODES[code]
+        require(code in codes)
+        k, unit = codes[code]
         require(
             k not in keys
             and type(item["value"]) in (float, int)
