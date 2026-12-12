@@ -64,6 +64,7 @@ class RPCFailure(RuntimeError):
 
 class Clone(Adapter):
     expected_digest = DUMP
+    role_logins = ROLES
     logins = tuple(ROLES.values())
 
     def prepare_fixture(self):
@@ -147,7 +148,7 @@ class Clone(Adapter):
 
     def session(self, role):
         if role not in self.sessions:
-            login = ROLES[role]
+            login = self.role_logins[role]
             user, token = self.rpc("common.db.login", [login, {"password": self.secrets[login]}, "en"])
             expected_id = self._sql(f"SELECT id FROM res_user WHERE login='{login}' AND active")
             if str(user) != expected_id or not token:
