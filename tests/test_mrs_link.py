@@ -183,3 +183,92 @@ class VisitLinks(unittest.TestCase):
             self.assertEqual(result["api_passed"], 1)
             self.assertFalse(result["all_clean"])
             self.assertEqual(signals[-1]["m"]["site_errors"], 1)
+
+    def test_container_uses_read_only_proc_and_drops_privileges(self):
+        args = bank.isolated_args(Path("/operator"))
+        for flag in (
+            "--unshare-user",
+            "--unshare-net",
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--new-session",
+            "--die-with-parent",
+            "--clearenv",
+        ):
+            self.assertEqual(args.count(flag), 1)
+        for flag, value in (
+            ("--uid", "65534"),
+            ("--gid", "65534"),
+            ("--cap-drop", "ALL"),
+        ):
+            self.assertEqual(args[args.index(flag) + 1], value)
+        self.assertNotIn("--proc", args)
+        self.assertNotIn("--bind", args)
+        i = args.index("/proc")
+        self.assertEqual(args[i - 1 : i + 2], ["--ro-bind", "/proc", "/proc"])
+        self.assertEqual(args.count("/proc"), 2)
+
+    def test_diagnostics_never_include_response_body_or_identifier(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            output = root / "request-failure"
+            with (
+                patch.object(w, "Path", return_value=output),
+                self.assertRaisesRegex(ValueError, "^native request failed$"),
+            ):
+                w.response("visit", 403, {"error": "sensitive"}, (200,))
+            self.assertEqual(output.read_bytes(), b"visit 403")
+            self.assertEqual(
+                bank.request_failure(root), {"request": "visit", "http_status": 403}
+            )
+            for bad in (
+                b"visit 403\n",
+                b"visit 403 sensitive",
+                b"visit/abc 403",
+                b"patient 901",
+                b"foo 200",
+                b"\xff" * 5,
+            ):
+                output.write_bytes(bad)
+                self.assertEqual(bank.request_failure(root), {})
+
+    def test_only_query_actor_can_read_and_must_match_session(self):
+        key = w.fixture(bank.SITES[0])["patients"][0]
+        reads = []
+
+        def sql(query):
+            if "FROM privilege" in query:
+                return "\n".join(p + "\t" + key for p in w.PRIVILEGES)
+            if "FROM users" in query:
+                return key
+            if "FROM user_role" in query:
+                return w.ROLE
+            if "FROM role_privilege" in query:
+                return "\n".join(w.PRIVILEGES)
+            if "FROM role_role" in query:
+                return ""
+            self.fail("unknown SQL")
+
+        def http(path, params=None, **kw):
+            self.assertIs(kw["bulk_status"], True)
+            if kw["method"] == "POST":
+                self.assertNotIn("actor_credentials", kw)
+                return 201, {"uuid": key}
+            self.assertEqual(kw["method"], "GET")
+            actor = kw["actor_credentials"]
+            self.assertTrue(all(actor))
+            reads.append((path, actor))
+            if path.endswith("/session"):
+                return 200, {
+                    "authenticated": True,
+                    "user": {"uuid": key if len(reads) < 3 else "different"},
+                }
+            return 200, {"uuid": key}
+
+        with patch.object(w, "mark"):
+            get, confirm = w.install(http, sql)
+            get("visit/" + key)
+            with self.assertRaises(ValueError):
+                confirm()
+        self.assertEqual(len(reads), 3)
+        self.assertEqual(len({actor for _, actor in reads}), 1)

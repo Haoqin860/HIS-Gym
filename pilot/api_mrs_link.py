@@ -61,6 +61,52 @@ def bound(path, want):
     return path
 
 
+def isolated_args(operator):
+    return [
+        str(operator / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"),
+        "--unshare-user",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--new-session",
+        "--die-with-parent",
+        "--uid",
+        "65534",
+        "--gid",
+        "65534",
+        "--cap-drop",
+        "ALL",
+        "--clearenv",
+        "--setenv",
+        "PATH",
+        "/usr/bin:/bin",
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--setenv",
+        "TZ",
+        "UTC",
+        "--setenv",
+        "PYTHONPATH",
+        "/",
+        "--symlink",
+        "usr/bin",
+        "/bin",
+        "--symlink",
+        "usr/sbin",
+        "/sbin",
+        # H30 is itself containerized. Match its replay driver and reuse
+        # the existing procfs read-only, without creating a nested mount.
+        "--ro-bind",
+        "/proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+    ]
+
+
 def inputs(project, site):
     require(site in SITES)
     _, label, num = site.split("-")
@@ -125,46 +171,7 @@ def inputs(project, site):
         and cached.resolve() == cached
         and cached.name.startswith("qh-h30-immutable-" + family + "-")
     )
-    args = [
-        str(operator / "his-remote-desktop-20261116/runtime/usr/bin/bwrap"),
-        "--unshare-user",
-        "--unshare-net",
-        "--unshare-pid",
-        "--unshare-ipc",
-        "--new-session",
-        "--die-with-parent",
-        "--uid",
-        "65534",
-        "--gid",
-        "65534",
-        "--cap-drop",
-        "ALL",
-        "--clearenv",
-        "--setenv",
-        "PATH",
-        "/usr/bin:/bin",
-        "--setenv",
-        "LANG",
-        "C.UTF-8",
-        "--setenv",
-        "TZ",
-        "UTC",
-        "--setenv",
-        "PYTHONPATH",
-        "/",
-        "--symlink",
-        "usr/bin",
-        "/bin",
-        "--symlink",
-        "usr/sbin",
-        "/sbin",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-    ]
+    args = isolated_args(operator)
     mounts = {x: Path(x) for x in ("/usr", "/etc", "/lib", "/lib64")}
     mounts.update(
         {
@@ -256,6 +263,19 @@ def validate(raw):
     }
 
 
+def request_failure(work):
+    # Only a fixed request category and a numeric HTTP status can be exported.
+    path = work / "request-failure"
+    if path.is_file() and not path.is_symlink() and path.stat().st_size <= 32:
+        value = path.read_bytes()
+        if re.fullmatch(
+            rb"(role|person|user|session|visit|patient) [1-5][0-9]{2}", value
+        ):
+            op, code = value.decode("ascii").split()
+            return {"request": op, "http_status": int(code)}
+    return {}
+
+
 def phase(work):
     if (work / "phase").is_file():
         stage = (work / "phase").read_text()
@@ -276,6 +296,7 @@ def canonical(value):
 
 def one_site(project, evidence, site, progress):
     stage = "inputs"
+    request_info = {}
     private_line = None
     returncode = None
     try:
@@ -325,7 +346,8 @@ def one_site(project, evidence, site, progress):
                         proc.communicate()
             stage = phase(work)
             returncode = proc.returncode
-            if returncode:
+            request_info = request_failure(work)
+            if returncode and stage == "launch":
                 for label, pattern in (
                     ("namespaces", b"namespace"),
                     ("proc_mount", b"/proc"),
@@ -340,6 +362,7 @@ def one_site(project, evidence, site, progress):
             raw = json.loads((work / "result.json").read_bytes())
             if type(raw.get("failed_line")) is int:
                 private_line = raw["failed_line"]
+            require(not request_info)
             if raw.get("status") == "PASS":
                 stage = "verification"
             detail = validate(raw)
@@ -363,6 +386,7 @@ def one_site(project, evidence, site, progress):
                     "error_type": type(exc).__name__,
                     "worker_line": private_line,
                     "exit": returncode,
+                    **request_info,
                 }
             ),
             flush=True,

@@ -87,6 +87,18 @@ def uid(value):
     return value
 
 
+def response(resource, status, value, expected):
+    if type(status) is int and status in expected and type(value) is dict:
+        return value
+    if (
+        resource in {"role", "person", "user", "session", "visit", "patient"}
+        and type(status) is int
+        and 100 <= status <= 599
+    ):
+        Path("/work/request-failure").write_text(f"{resource} {status}")
+    raise ValueError("native request failed")
+
+
 def install(http, query):
     """Provision a dedicated user on the disposable tenant, then discard setup authority."""
 
@@ -94,8 +106,7 @@ def install(http, query):
         status, value = http(
             BASE + resource, method="POST", body=payload, bulk_status=True
         )
-        require(status in (200, 201) and type(value) is dict)
-        return uid(value["uuid"])
+        return uid(response(resource, status, value, (200, 201))["uuid"])
 
     mark("provision_role")
     grants = dict(
@@ -155,14 +166,14 @@ def install(http, query):
 
     def get(path, view=None):
         # No setup cookie jar on the user path. Every read supplies the new actor.
-        result = http(
+        status, result = http(
             BASE + path,
             {"v": view} if view else None,
             method="GET",
             actor_credentials=auth,
+            bulk_status=True,
         )
-        require(type(result) is dict)
-        return result
+        return response(path.partition("/")[0], status, result, (200,))
 
     confirm()
     return get, confirm
