@@ -500,7 +500,11 @@ def run(project, evidence, tracking, *, bank=None):
     version = "marley-read-v1" if bank is None else bank.VERSION
     business = Path(__file__) if bank is None else Path(bank.__file__)
     scope = api_marley.DATA / ("marley-sites-scope.json" if bank is None else bank.SCOPE)
-    planned = 6 * len(work)
+    only_p01 = mode == "api_marley_links"
+    keys = ("p01-contact",) if only_p01 else tuple(sorted(marley._CONTACT_CASES))
+    site_count = len(keys)
+    completion = "all_planned" if only_p01 else "all_six"
+    planned = site_count * len(work)
     if (
         set(json.loads(scope.read_text())) != work.keys()
         or len(marley._CONTACT_CASES) != 6
@@ -513,7 +517,7 @@ def run(project, evidence, tracking, *, bank=None):
             {
                 "version": version,
                 "tasks": list(work),
-                "sites": 6,
+                "sites": site_count,
                 "read_only": True,
                 "least_privilege_validated": False,
                 "gui": False,
@@ -523,14 +527,14 @@ def run(project, evidence, tracking, *, bank=None):
         flush=True,
     )
     totals = []
-    tracking(phase="eval", step=0, of=6, unit="sites")
+    tracking(phase="eval", step=0, of=site_count, unit="sites")
     bindings = list(marley._CONTACT_CASES.values())
     if any(
         len({getattr(b, k) for b in bindings}) != 6
         for k in ("hospital", "fixture_sha256", "baseline_sha256")
     ):
         raise RuntimeError("non_unique_sites")
-    for n, key in enumerate(sorted(marley._CONTACT_CASES), 1):
+    for n, key in enumerate(keys, 1):
         binding = marley._CONTACT_CASES[key]
         folder = evidence / key
         folder.mkdir(mode=0o700)
@@ -548,6 +552,8 @@ def run(project, evidence, tracking, *, bank=None):
                 or result.get("setup_sha256") != bank.setup_digest(binding.hospital)
             ):
                 raise RuntimeError("wrong_site")
+            if Counter(r["task"] for r in result["receipts"]) != Counter(work.keys()):
+                raise RuntimeError("missing_proof")
             for r in result["receipts"]:
                 if r["site"] != "h30/" + binding.hospital:
                     raise RuntimeError("wrong_site")
@@ -600,6 +606,12 @@ def run(project, evidence, tracking, *, bank=None):
                 "purchase_seed_purchase_receipt_item",
                 "purchase_seed_purchase_invoice",
                 "purchase_seed_purchase_invoice_item",
+                "links_reader_setup",
+                "links_reader_permissions",
+                "links_prerequisites",
+                "links_seed_registration",
+                "links_seed_bed_history",
+                "links_seed_lab_history",
                 "seed_synthetic_readonly_inputs",
                 "app_start",
                 "rest_authentication",
@@ -623,7 +635,7 @@ def run(project, evidence, tracking, *, bank=None):
         tracking(
             phase="eval",
             step=n,
-            of=6,
+            of=site_count,
             m={
                 "checked": len(totals),
                 "api_passed": sum(x["status"] == "api_pass" for x in totals),
@@ -633,8 +645,8 @@ def run(project, evidence, tracking, *, bank=None):
     summary = {
         "checked": len(totals),
         "api_passed": sum(counts.values()),
-        "all_six": sum(v == 6 for v in counts.values()),
-        "sites": 6,
+        completion: sum(v == site_count for v in counts.values()),
+        "sites": site_count,
         "per_task": dict(counts),
         "mode": mode,
         "all_clean": True,
@@ -644,6 +656,6 @@ def run(project, evidence, tracking, *, bank=None):
     )
     print("SITE_SUMMARY", json.dumps(summary), flush=True)
     tracking(
-        phase="export", step=1, of=1, unit="summary", m={k: summary[k] for k in ("checked", "api_passed", "all_six")}
+        phase="export", step=1, of=1, unit="summary", m={k: summary[k] for k in ("checked", "api_passed", completion)}
     )
     return 0 if summary["api_passed"] == planned else 1
