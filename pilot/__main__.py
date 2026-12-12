@@ -182,11 +182,18 @@ def main():
     if any(type(value) is not int or value <= 0 for value in budgets):
         raise SystemExit("Run budgets must be positive integers")
     output = PROJECT / "his-gym-experiments" / "evidence"
-    output.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if output.resolve() != output or output.stat().st_mode & 0o077:
+    if registry is None:
+        output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not output.is_dir() or output.resolve() != output or output.stat().st_mode & 0o077:
         raise SystemExit("Invalid private evidence directory")
-    evidence = output / run_id
-    evidence.mkdir(mode=0o700)
+    if registry is not None:
+        from . import evidence_store
+
+        evidence = evidence_store.stage(run_id)
+        print("GUI_STORAGE stage=host_private probe=passed", flush=True)
+    else:
+        evidence = output / run_id
+        evidence.mkdir(mode=0o700)
     manifest = PROJECT / "benchmarks" / config["release"] / "SHA256SUMS"
     checks = 1 if seed_data else 3 if training else 2
     emit(phase="preflight", step=0, of=checks, unit="checks",
@@ -249,7 +256,8 @@ def main():
     if registry is not None:
         from . import observations, rubric
         from tools import audit_gui_runs
-        common_code.extend(Path(module.__file__) for module in (benchmark, audit_gui_runs, observations, rubric))
+        common_code.extend(Path(module.__file__) for module in
+                           (benchmark, audit_gui_runs, observations, rubric, evidence_store))
     contract = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in common_code}
     write_json(evidence / "config.json", {
         **config, "orx_commit": os.environ.get("ORX_COMMIT"), "adapter_source_sha256": provenance,
@@ -346,7 +354,10 @@ def main():
         if ready:
             accepted.extend(cases)
     feedback_rollout = config.get("study_arm") == "feedback-rollout"
-    emit(phase="export", step=0, of=3 if feedback_rollout or registry is not None else 2, unit="files")
+    if registry is not None:
+        emit(phase="export", step=0, of=4, unit="checks")
+    else:
+        emit(phase="export", step=0, of=3 if feedback_rollout else 2, unit="files")
     summary["all_cases_ready"] = all(c["ready"] for c in summary["cases"].values())
     summary["exported"] = export_rollouts(evidence, accepted)
     emit(step=1)
@@ -362,6 +373,10 @@ def main():
         write_json(evidence / "benchmark-audit.json", report)
         emit(step=3, m=report["metrics"])
         print("BENCHMARK_AUDIT " + json.dumps(report["metrics"]), flush=True)
+        storage = evidence_store.archive(evidence, output)
+        print("BENCHMARK_STORAGE " + json.dumps(storage), flush=True)
+        emit(step=4, m={"project_copy_verified": int(storage["project_copy_verified"]),
+                        "sealed_files": storage["files"]})
         return 0 if summary["all_cases_ready"] and report["qualified"] else 1
     if feedback_rollout:
         from .feedback import select_feedback
