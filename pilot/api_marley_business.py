@@ -269,7 +269,13 @@ def terminology_check(case, value_set):
         model, field = "Code System", "code_system"
         data = {field: "HIS500SyntheticTerms", "uri": uri, "oid": "2.25.5000123",
                 "version": version, "status": active, "custom": 1}
-    key = original_key = case.create(model, data)
+    # This version's autoname hook combines the title with the version on insert.
+    # Use its normal create/update boundary. Keep the original business expectation intact.
+    initial = data if value_set else {k: v for k, v in data.items() if k != "version"}
+    key = original_key = case.create(model, initial)
+    if not value_set:
+        case.stage = "native_update_version_on_original_key"
+        case.update(case.role, model, key, {"version": data["version"]})
     if case.fetch(model, key).get(field) != data[field]:
         if value_set:
             case.stage = "workflow_native_rename_without_merge"
@@ -300,6 +306,16 @@ def terminology_check(case, value_set):
             model, ("name",), {"name": original_key})
     else:
         checks["unique_expected_key_for_uri"] = matches == [[key]]
+        checks["original_record_updated"] = (key == original_key == data[field]
+            and case.row(model, key, ("modified_by", "disabled")) == [case.actor(), 0])
+        # A verifier-created synthetic downstream reference only in this disposable clone.
+        case.stage = "verify_native_downstream_reference"
+        probe = case.prepare("Code Value", {"code_system": key, "code_value": "SYNTHETIC-REFERENCE-V3"})
+        checks["native_reference_persists"] = (
+            case.fetch("Code Value", probe).get("code_system") == key
+            and case.row("Code Value", probe, ("code_system",)) == [key]
+            and case.row(model, key, tuple(data) + ("owner",)) == stored
+        )
     checks["operator_attributed"] = stored[-1] == native["owner"] == case.actor()
     return checks
 
