@@ -61,6 +61,7 @@ GUI_RESOURCES = {
     "marley_note": (),
     "openhospital": ("openhospital-SwingView.java", "openhospital-swing-view.jar"),
     "openhospital_identity": ("openhospital_identity-SwingView.java", "openhospital_identity-swing-view.jar"),
+    "openhospital_lab": ("openhospital_lab-LabView.java", "openhospital_lab-view.jar"),
     "openhospital_dedup": (),  # shared jars and sources declared in PROVENANCE_FILES
     "contact_pair": ("openhospital-SwingView.java", "openhospital-swing-view.jar"),
 }
@@ -235,7 +236,10 @@ def main():
     provenance = adapter_digests(modules, names)
     parents = {}
     if registry is not None:
-        if config["benchmark"] == "chart-pair-v1":
+        if config["benchmark"] == "lab-reference-v1":
+            # First native GUI calibration. No scores are inherited from API records.
+            parents = {n: factory.initial_pin() for n, factory in adapters.items()}
+        elif config["benchmark"] == "chart-pair-v1":
             # A derived case must pass its own triplet. Import only the verified
             # native source state here, never a ready flag for a new start page.
             source_names = [case["source_selector"] for case in registry["cases"].values()]
@@ -255,7 +259,7 @@ def main():
         if "gnuhealth" in modules:
             modules["gnuhealth"].prepare_runtime(PROJECT)
     uses_openhospital = any(name in modules for name in (
-        "openhospital", "openhospital_identity", "openhospital_dedup", "contact_pair"))
+        "openhospital", "openhospital_identity", "openhospital_dedup", "contact_pair", "openhospital_lab"))
     if uses_openhospital and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 

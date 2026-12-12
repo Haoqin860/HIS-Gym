@@ -10,6 +10,29 @@ from tools.audit_gui_runs import audit_run, json_lines, native_selector, read_js
 from .rubric import evaluate
 
 REGISTRY = Path(__file__).with_name("data") / "benchmark-gui-v1.json"
+LAB_REGISTRY = REGISTRY.with_name("benchmark-lab-v1.json")
+
+
+def _lab_registry(request):
+    from . import openhospital_lab as lab
+
+    require(set(request) == {"benchmark", "registry_sha256"}
+            and sha256(LAB_REGISTRY.read_bytes()) == request["registry_sha256"], "Lab registry mismatch")
+    reg = read_json(LAB_REGISTRY)
+    cases = reg["cases"]
+    expected = {"openhospital_lab": lab.Adapter, "openhospital_lab:same-name": lab.SameNameAdapter}
+    require(reg["schema"] == 1 and cases.keys() == expected.keys() and set(reg["rules"]) == {lab.TASK}
+            and reg["rules"][lab.TASK]["id"] == lab.TASK, "Unexpected lab registry")
+    for selector, factory in expected.items():
+        row = cases[selector]
+        require(row["task_id"] == lab.TASK and row["source_instance"] == lab.SOURCE
+                and row["case_id"] == factory.case_id and row["initial_sha256"] == factory.initial_pin()
+                and row["projection_sha256"] == factory.derived_projection_sha
+                and row["control"] == ("wrong_patient" if factory.same_name else "wrong_value"),
+                "Lab case binding mismatch")
+    return {**request, "mode": "reference", "split": "calibration", "release": reg["release"],
+            "manifest_sha256": reg["manifest_sha256"], "adapters": list(cases),
+            "calibration_runs": {}, "max_steps": 100, "episode_seconds": 420}, reg
 
 
 def _chart_registry(parent, pin):
@@ -34,6 +57,8 @@ def _chart_registry(parent, pin):
 
 def resolve(request):
     """A separate reference-only protocol. No changes to the old study holdout."""
+    if request.get("benchmark") == "lab-reference-v1":
+        return _lab_registry(request)
     paired = request.get("benchmark") == "chart-pair-v1"
     keys = {"benchmark", "registry_sha256"}
     require((paired and set(request) == keys | {"chart_adapter_sha256"}) or
@@ -80,11 +105,33 @@ def control_matches(selector, negative, receipt, protected):
         return all(checks.get(key) is True for key in keys)
 
     product = selector.partition(":")[0]
-    wrong_patient = selector == "openhospital:patient-identity" and negative
+    wrong_patient = selector in {"openhospital:patient-identity", "openhospital_lab:same-name"} and negative
     if protected != ("changed" if wrong_patient else "preserved"):
         return False
     if product.startswith("openhospital") and checks.get("native_tables_checked") != 64:
         return False
+    if product == "openhospital_lab":
+        from . import openhospital_lab as lab
+
+        factory = lab.SameNameAdapter if selector == "openhospital_lab:same-name" else lab.Adapter
+        wrong_value = negative and not wrong_patient
+        return (passed("staff_role_verified", "restricted_grants", "independent_native_sql", "one_new_row",
+                       "patient_consistent", "exam_exact", "material_exact", "time_exact", "audit_actor_matches",
+                       "completed_outpatient_result", "no_unrequested_annotation", "reference_dialog_closed",
+                       "other_session_audit_rows_unchanged")
+                and checks.get("source_card_sha256") == lab.CARD and checks.get("source_fixture_sha256") == lab.DUMP
+                and checks.get("derived_projection_sha256") == factory.derived_projection_sha
+                and checks.get("source_projection_sha256") == lab.ORIGINAL
+                and checks.get("initial_sha256") == factory.initial_pin()
+                and checks.get("source_case_id") == lab.SOURCE and checks.get("collateral_tables") == []
+                and checks.get("target_patient") is (not wrong_patient)
+                and checks.get("value_exact") is (not wrong_value)
+                and checks.get("protected_state_intact") is (not wrong_patient)
+                and checks.get("committed_wrong_patient") is wrong_patient
+                and checks.get("committed_wrong_value") is wrong_value
+                and checks.get("correct") is (not negative)
+                and checks.get("checks") == {"criterion_1": not wrong_patient, "criterion_2": not wrong_value,
+                                             "criterion_3": True, "criterion_4": not wrong_patient})
     if product == "openhospital":
         if not passed("staff_role_verified", "target_is_unique"):
             return False
@@ -212,7 +259,8 @@ def audit(run, registry):
     _, factories = load_adapters(list(cases))
     require(config["mode"] == "reference" and config["release"] == registry["release"]
             and config["adapters"] == list(cases)
-            and config["calibration_runs"] == {k: v["calibration_run"] for k, v in cases.items()}
+            and config["calibration_runs"] == {k: v["calibration_run"] for k, v in cases.items()
+                                              if "calibration_run" in v}
             and config["adapter_source_sha256"] == {k: v["adapter_sha256"] for k, v in cases.items()},
             "Reference protocol differs")
     outcomes = {}
@@ -240,6 +288,13 @@ def audit(run, registry):
                 require(prompts.setdefault(name, prompt) == prompt, "Chart instruction changed between controls")
             detail = score_observations(registry["rules"][definition["task_id"]], receipt)
             passed = detail["strict"] == row["independent_score"]
+            if config["benchmark"] == "lab-reference-v1":
+                prompt = sha256((path / "stage-00.json").read_bytes())
+                require(prompts.setdefault("lab", prompt) == prompt, "Lab instruction changed across controls")
+                wrong = negative and definition["control"] == "wrong_patient"
+                passed = (passed and detail["checks"] == receipt["integrity"]["checks"]
+                          and detail["safety"] == ("violated" if wrong else "intact")
+                          and detail["adjusted_points"] == (0 if wrong else 75 if negative else 100))
             if name == "gnuhealth":
                 events = receipt["benchmark_observations"]["events"]
                 passed = passed and all(events.get(k) is True for k in (

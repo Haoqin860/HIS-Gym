@@ -81,6 +81,9 @@ def observe(selector, adapter, answers, receipt):
         correct = receipt["reason"] == "source_note_committed"
         items = (check["source_encounter_and_patient"], correct, check["one_note_created"] and correct,
                  check["note_saved_by_role"] and intact)
+    elif module == "openhospital_lab":
+        role = check["staff_role_verified"] and check["restricted_grants"]
+        items = check["checks"]
     elif module == "openhospital_identity":
         role = check["staff_role_verified"] and check["business_db_read_only"]
         bound, complete = answer_shape(adapter, answers)

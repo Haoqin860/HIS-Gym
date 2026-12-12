@@ -62,7 +62,7 @@ def protected_state(adapter, receipt):
         flags = [checks.get("protected_business_state_preserved")]
     elif adapter == "openhospital_dedup":
         flags = [checks.get("business_and_other_audit_preserved")]
-    elif adapter == "openhospital_identity":
+    elif adapter in {"openhospital_identity", "openhospital_lab"}:
         flags = [checks.get("protected_state_intact"), checks.get("other_session_audit_rows_unchanged")]
         changed = checks.get("collateral_tables")
         flags.append(not changed if isinstance(changed, list) else None)
