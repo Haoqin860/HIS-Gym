@@ -1,0 +1,28 @@
+id,source,revision,original,license
+S001,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_001,CC BY 4.0
+S002,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_002,CC BY 4.0
+S007,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_007,CC BY 4.0
+S013,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_013,CC BY 4.0
+S015,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_015,CC BY 4.0
+S017,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_017,CC BY 4.0
+S019,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_019,CC BY 4.0
+S021,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_021,CC BY 4.0
+S023,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_023,CC BY 4.0
+S025,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_025,CC BY 4.0
+S026,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_026,CC BY 4.0
+S030,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_030,CC BY 4.0
+S034,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_034,CC BY 4.0
+S038,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_038,CC BY 4.0
+S045,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_045,CC BY 4.0
+S048,SaaS-Bench,bc95ed489aa4fc5bc74b0a227568ccd2d1a39756,https://github.com/UniPat-AI/SaaS-Bench/tree/bc95ed489aa4fc5bc74b0a227568ccd2d1a39756/tasks/uni-m/Healthcare/healthcare_048,CC BY 4.0
+C01,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_provider/tasks/pa_t015_t015_o002_p01_new_referral_provider,Apache-2.0（公开任务数据）
+C02,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_um/tasks/pa_t011_t011_o003_p01_intake_payer,Apache-2.0（公开任务数据）
+C03,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_um/tasks/pa_t012_t012_o001_p01_triage_payer,Apache-2.0（公开任务数据）
+C04,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_um/tasks/pa_t013_t013_o002_p01_nurse_review_payer,Apache-2.0（公开任务数据）
+C05,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_um/tasks/pa_t016_t016_o001_p01_p2p_payer,Apache-2.0（公开任务数据）
+C06,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/care_management/tasks/cm_post_hip_moderate_anxious_001,Apache-2.0（公开任务数据）
+C07,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/care_management/tasks/cm_hf_hard_refuses_002,Apache-2.0（公开任务数据）
+C08,χ-Bench,984e15af6409205fe402d0c689c72ac67693241c,https://huggingface.co/datasets/actava/chi-bench/tree/984e15af6409205fe402d0c689c72ac67693241c/prior_auth_e2e/tasks/pa_t008_t008_o002_p01_e2e,Apache-2.0（公开任务数据）
+H01,HealthAdminBench,cf57beb462e9261e667b4204dc97f88abb8276bf,https://github.com/som-shahlab/health-admin-bench/blob/cf57beb462e9261e667b4204dc97f88abb8276bf/benchmark/v3/tasks/appeals_denials/denial-medium-1.json,Apache-2.0
+H02,HealthAdminBench,cf57beb462e9261e667b4204dc97f88abb8276bf,https://github.com/som-shahlab/health-admin-bench/blob/cf57beb462e9261e667b4204dc97f88abb8276bf/benchmark/v3/tasks/dme/fax-medium-1.json,Apache-2.0
+H03,HealthAdminBench,cf57beb462e9261e667b4204dc97f88abb8276bf,https://github.com/som-shahlab/health-admin-bench/blob/cf57beb462e9261e667b4204dc97f88abb8276bf/benchmark/v3/tasks/prior_auth/emr-medium-1.json,Apache-2.0

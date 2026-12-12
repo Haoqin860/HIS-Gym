@@ -1,0 +1,23 @@
+{
+  "pilot/__init__.py": "b11f5c4985b36dea63538c093a7ee9a5b3d6fb4551e9f2f76bc6f6bf865e3f54",
+  "pilot/__main__.py": "1c0eea7b82a90f60f95963062766db791761c20016085f1eb79d99007832925a",
+  "pilot/data/benchmark-gui-v1.json": "7d390de497c726cfadfc2dabe6788a7204ecfa67f3749743808923deb6db7700",
+  "pilot/data/benchmark-lab-v1.json": "5a735eea4f1a6db94d47ed7d97c07e05856c508d9e47b87e252fa242492cc72a",
+  "pilot/data/gnuhealth-server.py": "669365630df2003524dc2dfdb71a1b45e08d0dcb90b4f16d75aaf763bd971227",
+  "pilot/data/openhospital-SwingView.java": "38bc3b00a331af9b42eb2956db058c388014826beac1657d6b954c86b5a77c5c",
+  "pilot/data/openhospital-swing-view.jar": "1d12a5817b8ddcf1730d3324f737d2cfabe0e036ce68687d5fc16aa84ef20e44",
+  "pilot/data/openhospital_identity-SwingView.java": "bbd9a208f7f0316bad3afce9d9b4ca5db98ce208064c6ea233c05e7072bba7e6",
+  "pilot/data/openhospital_identity-swing-view.jar": "d4ec7bb3c7beb68562d803fd12581524c3d8ddea491fbe05afd10a939542ff60",
+  "pilot/data/openhospital_lab-LabView.java": "262109cbd39cf95e8551dc95cf4afc801492ee6c29455da1558ba2c574fca98b",
+  "pilot/data/openhospital_lab-view.jar": "36fc18b0ad36cd4e4cddf2f14322f548d8d44cc0a3681d7fc37793f889870894",
+  "pilot/gnuhealth.py": "2f5c17b62228e819a4985ea0f969364d0da26c5e9fc06149b87a00dc4ab836aa",
+  "pilot/marley.py": "c9441ef704477b4f67f4da7a207cd259acb86ae586df10eb0234c3c39ff85893",
+  "pilot/marley_note.py": "a5b471eefae5302fd3b174994e07b8e63d5f683ff2fb886131eab2f7f0fc79e8",
+  "pilot/openhospital.py": "5d1e06d0b6dd31e72b80dfc16d42f90189393f3dd9c480bf611c1d87e0f759df",
+  "pilot/openhospital_dedup.py": "d66e535689b502577b249605233051ee9ff03979d71bbc932bc13af5105c332c",
+  "pilot/openhospital_identity.py": "8247f2b650cad7d35d7b3cf53623aa99f8bcc92f2f65da4b023a4b3376d236de",
+  "pilot/openhospital_lab.py": "56b473dad6fb7e924f3dabbcf50b26669466a3a0e8ea122dd65847d657239f50",
+  "pilot/runner.py": "b5380370e33c1aa490424647c5f533036a9c9fdeaa49a564b4ce609186873da8",
+  "pilot/study.py": "471b4d36def0184c83cec430c2abeefde09eaafa936ac6251003543ef273b3ad",
+  "tools/audit_gui_runs.py": "32f8ed1f41528076deb5447babe1fe2f6b7ae65792f0ee5e86269fff2eb579d4"
+}

@@ -1,46 +1,76 @@
-# ![HIS Gym — Training medical AI agents across hospital information systems](docs/assets/his-gym-hero.webp)
+![HIS Gym — an illustrated hospital with a reception desk, a clinic and a laboratory](docs/assets/cover.webp)
 
-**HIS Gym evaluates medical AI agents in simulated hospitals running real hospital software and prepares verified feedback for training.**
+<div align="center">
 
-[The benchmark](#the-benchmark) · [How it works](#how-it-works) · [Research status](#research-status) · [中文简介](#中文简介)
+**A benchmark for AI agents operating hospital information systems**
 
-| Business goals | Virtual hospitals | GUI pilot cases |
-| :---: | :---: | :---: |
-| **458** | **54** | **15** |
+[中文](README.zh-CN.md) · [v0.1](https://github.com/Haoqin860/HIS-Gym/releases/tag/v0.1) · [Tasks](docs/tasks.md) · [Agents](docs/agents.md) · [Native HIS](docs/native.md)
 
-The research catalog spans **8 hospital information systems (HIS)**. The calibrated GUI pilot covers **3 systems, 13 virtual hospital configurations, and 3 business goals**.
+</div>
 
-## The benchmark
+Two patients share a name. A receptionist needs to correct one phone number. Can an agent choose the right chart, save the change, and leave every other record intact?
 
-Can an agent carry out the same hospital workflow across systems with different interfaces, roles, and procedures? HIS Gym turns that question into tasks an agent can perform in a native GUI, with outcomes checked against the hospital system's underlying state.
+**HIS Gym** tests these decisions through the GUI. The agent sees a role, an instruction and screenshots. It acts with a mouse and keyboard. A separate verifier checks what the hospital system actually recorded.
 
-| Workflow in the GUI pilot | What the evaluator checks |
-| --- | --- |
-| **Correct a patient's contact information** in OpenHospital or Marley | The intended patient record changes and protected records stay intact. A same-name variant tests whether the agent updates the right person. |
-| **Check in a returning patient** in GNU Health | The original appointment shows the expected status, and a doctor verifies it in a separate role session. |
-| **Record an appointment no-show** in GNU Health | The correct appointment receives the no-show status, and the update is attributed to the assigned role. |
+| Stacks | Sites | Tasks | With evidence |
+| :---: | :---: | :---: | :---: |
+| **9** | **54** | **500** | **336** |
 
-## How it works
+## Choose a starting point
 
-![Research workflow illustration showing restoration, GUI interaction, verification, and learning](docs/assets/his-gym-workflow.webp)
+- **Explore the benchmark.** [Download the offline Atlas](https://github.com/Haoqin860/HIS-Gym/releases/download/v0.1/HIS-Gym-Atlas-v0.1.html) and open it in a browser. Search Chinese task descriptions, role assignments, scoring criteria and hospital bindings. No installation required.
+- **Test an agent locally.** Run **7 synthetic practice cases** in Chromium. Try a two-role handoff, a wrong-patient control or a read-only review. The public desk uses local SQLite and ships with its own synthetic records.
+- **Evaluate on native HIS software.** The [operator bridge](docs/native.md) exposes **20 cases** covering **7 task IDs**, **13 sites** and **3 products**. It requires the controlled installation, including the original site assets and role provisioning.
 
-*Concept illustration. Model updates from verified feedback are a planned research stage.*
+## First run
 
-1. **Restore a case.** Reset an isolated hospital instance to a known starting state and sign in with the assigned role.
-2. **Act in the native GUI.** Give the agent screenshots and a task instruction. Capture its clicks, keystrokes, screenshots, and elapsed time.
-3. **Verify the outcome.** Independently check completion and task-specific safety constraints, including changes to protected records.
-4. **Prepare learning feedback.** Export verified trajectories and scores for training and evaluation on held-out cases.
+Use Python 3.11+ in a fresh virtual environment. Run the following commands from the repository root.
 
-## Research status
+```bash
+python -m pip install ".[browser]"
+python -m playwright install chromium
+python -m hisgym check
+python -m hisgym demo --case contact --out runs/first
+```
 
-The 15 GUI cases passed calibration across **45 reference episodes**. Each case has a successful reference run, a deliberate incorrect run, and a successful run after reset. Initial model rollouts and seed training examples are available internally. Experiments on model updates from feedback and transfer to held-out settings are planned.
+Already have Google Chrome? Skip the browser download and add `--channel chrome` to the demo. Use a fresh output directory for each run.
 
-[Explore the pilot implementation](https://github.com/Haoqin860/HIS-Gym/tree/4ba19100b96b5f57d4d856dff1845e7da5fb3523) · [Suggest a workflow or integration](https://github.com/Haoqin860/HIS-Gym/issues)
+The expected scores are **[1, 0, 1]**. A scripted client updates the intended chart, writes to the other same-name chart in a fresh episode, then repeats the correct edit after reset. Each trial records the screenshots, actions and independent outcome. The sequence tests the harness. Measure a model separately with [the agent guide](docs/agents.md).
 
-We welcome feedback from hospital staff, medical students, and researchers on workflow realism, role boundaries, and the mistakes an evaluator should catch.
+<p align="center">
+  <img src="docs/assets/practice.png" width="780" alt="Synthetic practice desk showing two Riley Park records with different birth dates and a saved edit on chart B204">
+</p>
 
-## 中文简介
+## From one task to a benchmark
 
-HIS Gym 面向医疗智能体研究。在隔离的虚拟医院中，模型通过原生界面办理任务，独立评分器核对业务结果、指定安全约束和操作记录。项目希望研究模型能否在不同 HIS 之间迁移同一项能力，以及经过验证的反馈能否帮助模型进步。
+```bash
+python -m hisgym demo --out runs/controls
+python -m hisgym explore --out atlas.html
+python -m hisgym list native
+```
 
-目前，任务库已梳理 458 项业务目标，覆盖 8 款 HIS 和 54 套虚拟医院配置。其中，3 款 HIS、13 套配置中的 15 个用例已完成 GUI 校准，涵盖联系方式更正、预约签到和爽约登记。首批训练样本已整理，模型更新和留出评测仍在研究计划中。欢迎通过 [GitHub Issues](https://github.com/Haoqin860/HIS-Gym/issues) 提出任务和流程建议。
+With a **local vision model** serving Chat Completions, set `HISGYM_MODEL` to its served name and `HISGYM_PORT` to its port. Then run all seven practice cases under the same budget.
+
+```bash
+python -m hisgym suite --track practice --steps 32 --seconds 420 \
+  --model-label "$HISGYM_MODEL" --agent "python examples/vision_agent.py" \
+  --out runs/practice
+```
+
+Each planned attempt stays in the denominator. The [scoring guide](docs/scoring.md) explains how to report a wrong answer, an invalid action, a protected-record change or an unavailable environment. Keep practice and native results separate.
+
+## Inside the catalog
+
+[![Offline task explorer showing per-task scoring criteria, evidence filters and hospital mappings](docs/assets/atlas.webp)](https://github.com/Haoqin860/HIS-Gym/releases/download/v0.1/HIS-Gym-Atlas-v0.1.html)
+
+- **[500 original entries](hisgym/data/tasks.csv)** span 458 workflow objectives and 42 scenarios, grouped into 12 categories and 73 workflows. The [336 evidence-backed entries](hisgym/data/evidenced.csv) each have a public [task definition](hisgym/data/cards.jsonl) and [scoring design](hisgym/data/rubrics.jsonl). For 320 of these entries, an API workflow establishes feasibility on at least one implementation. GUI support is tracked separately.
+- **[9 environments](hisgym/data/environments.json)** across 8 software products each have six [hospital profiles](hisgym/data/hospitals.csv). OpenHIS appears in two deployment families. Together they define 54 virtual hospitals. The [historical site matrix](hisgym/data/frozen_bindings.csv) records individual task–site pairs.
+- **[20 native cases](hisgym/data/native_cases.csv)** cover contact correction, identity verification, duplicate review, arrival, missed appointments, visit documentation and laboratory results. Thirteen cases test contact correction. [See the exact scope and limitations](docs/catalog.md).
+
+## Release boundaries
+
+v0.1 publishes the catalog, practice workstation, model protocol, checks and native bridge. Operators retain databases, credentials, native screenshots and full episode traces. A public checkout runs the practice track. The nine deployment profiles describe provisioned environments and require separate access to reproduce.
+
+[Release notes](CHANGELOG.md) · [Data provenance and attribution](NOTICE.md) · [Report a reproducibility issue](https://github.com/Haoqin860/HIS-Gym/issues)
+
+<sub>The cover is an AI-generated concept illustration. The other images show the public practice desk and offline Atlas.</sub>

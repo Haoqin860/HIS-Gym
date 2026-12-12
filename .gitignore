@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.DS_Store
+.env*
+runs/
+.playwright-cli/
+# Never stage episode evidence from a custom output directory.
+**/frame-*.png
+**/terminal-*.png
+**/diagnostic.png
+**/trace.json
+**/steps.jsonl
+**/records.db*
+**/episode.json
+**/verifier.json
+**/summary.json
+**/controls.json
+**/attempts.jsonl
+**/plan.json
+**/rollouts.jsonl

@@ -1,0 +1,17 @@
+{
+  "adapter-lock.json": "884a53d6c34a5a036221a098b1d4dc8b87e3f08b515cb58cb47914d5ea2d2602",
+  "alternates.jsonl": "753995a8671b5d041d6345fd860c73b5bfa2a4c0aa08b253606c9d47f1bda5b8",
+  "attribution.csv": "8e8e04f82f9b4140e33fa89cade7a69ffbfb258ee4a4d7980ab67d76ad26d2c6",
+  "cards.jsonl": "544682bbe0833684483ee7a2784c3dabcf37c061752fc95551fc4ebdaf0cce81",
+  "desk.html": "4ee29c4947661c1035b245382e9d3df73b0855c44643a7e61c2976c1a937e869",
+  "environments.json": "f68c25b9bf53d73af1d1451553a6feef82e3516d506bd13db4a2617a65680c02",
+  "evidenced.csv": "b922e3f006ee12fa5c1ca39f1513ac4669997be24f7f73c4ec783a9379e6dd2e",
+  "explorer.html": "fabb78a4852b824dbf7ae97847b698f481313265a4ce6c1be2ce90cead67b0f7",
+  "frozen_bindings.csv": "3ba012bafdd23ca7b6bad63e5a61436a1cf5041f9828a16a43cdf80cde84afea",
+  "hospitals.csv": "824b615b2af899fc8c30201642a58f2dcef6d8badde712c45c838e5f5a4e66ce",
+  "integrity.json": "7cae97f08c9b464a317bdca7e033bf3be0c382d5bd429320209c78fe5730275c",
+  "issues.csv": "8d97cec1746d83a0f08971354dcb03144bb7bea3222320583711f1e5659c0b54",
+  "native_cases.csv": "63cfc2797db6efa2e33721a581878f9c5403c0e0098c030ce49c124d9646d8e2",
+  "rubrics.jsonl": "24be124d07bd81bf0e0269d3b3e68840898e279ead8d32d6a63aae6ebe6d2402",
+  "tasks.csv": "7164f90be0cfbce408d993bf9e088e670b8ac48ee2703b8e509f74a39670429a"
+}

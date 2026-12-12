@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "his-gym"
+version = "0.1.0"
+description = "Hospital information system benchmark catalog and screenshot agent harness"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[project.optional-dependencies]
+browser = ["playwright>=1.49,<2"]
+
+[project.scripts]
+hisgym = "hisgym.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/Haoqin860/HIS-Gym"
+
+[tool.setuptools]
+packages = ["hisgym", "hisgym.data"]
+
+[tool.setuptools.package-data]
+hisgym = ["data/*"]
+
+[tool.setuptools.data-files]
+"share/his-gym/licenses" = ["licenses/*.txt", "NOTICE.md"]
+
+"share/his-gym/examples" = ["examples/*.py"]
