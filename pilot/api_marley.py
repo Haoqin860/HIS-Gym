@@ -107,6 +107,10 @@ def runtime_worker():
         frappe.connect()
         frappe.set_user("Administrator")
         frappe.flags.in_import = True
+        if hasattr(bank, "prepare_roles"):
+            phase = "patient_reader_setup"
+            bank.prepare_roles(frappe)
+            phase = "native_role_setup"
         creds = {}
         for role, actor in actors.items():
             key, secret = secrets.token_hex(12), secrets.token_hex(24)
@@ -115,6 +119,10 @@ def runtime_worker():
                                   "api_secret": secret, "roles": [{"role": name} for name in native_roles[role]]})
             doc.insert(ignore_permissions=True)
             creds[role] = f"token {key}:{secret}"
+        grants = None
+        if hasattr(bank, "verify_roles"):
+            phase = "patient_reader_permissions"
+            grants = bank.verify_roles(frappe, actors)
         if hasattr(bank, "seed_matrix"):
             phase = "seed_synthetic_readonly_inputs"
             bank.seed_matrix(frappe, req["site"])
@@ -134,10 +142,16 @@ def runtime_worker():
             return sql(statement, base.DB)
 
         api = API(creds, readback)
+        api.verified_grants = grants
+        api.verified_actors = {}
         for role, actor in actors.items():
             if api.request(role, "/api/method/frappe.auth.get_logged_user")["message"] != actor:
                 raise NativeFailure("original_native_session_not_attributed")
-        emit(output, {"ready": True, "baseline": baseline})
+            api.verified_actors[role] = actor
+        ready = {"ready": True, "baseline": baseline}
+        if hasattr(bank, "setup_digest"):
+            ready["setup_sha256"] = bank.setup_digest(req["site"])
+        emit(output, ready)
         phase = "independent_sql_baseline"
         protected = {name: readback(f"CHECKSUM TABLE \x60tab{name}\x60 EXTENDED") for name in (
             "Patient", "Patient Encounter", "Sales Invoice", "Stock Entry", "Sales Invoice Item",
@@ -147,9 +161,13 @@ def runtime_worker():
         if any("NULL" in value for value in protected.values()):
             raise NativeFailure("protected_table_unavailable")
         phase = "workflow_execution"
+        def unchanged():
+            return all(readback(f"CHECKSUM TABLE `tab{name}` EXTENDED") == digest
+                       for name, digest in protected.items())
+
+        api.unchanged = unchanged
         cases = (bank.measure(api, scope, actors, literal, NativeFailure) if bank else business_cases(api, set(scope)))
-        intact = all(readback(f"CHECKSUM TABLE `tab{name}` EXTENDED") == digest
-                     for name, digest in protected.items())
+        intact = unchanged()
         for case in cases:
             case.setdefault("checks", {})["protected_scope_unchanged"] = intact
             if not intact and case["status"] == "api_pass":
@@ -286,8 +304,10 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
     }
     if business_file:
         mounts[business_file.resolve()] = "/workflow_bank.py"
-        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_window.py"}:
+        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_window.py", "api_marley_identity.py"}:
             mounts[Path(__file__).with_name("api_marley_sites.py").resolve()] = "/period_common.py"
+        if business_file.name == "api_marley_identity.py":
+            mounts[Path(__file__).with_name("s017_scorer.py").resolve()] = "/s017_scorer.py"
     scope = json.loads(scope_path.read_text())
     receipts = []
     with tempfile.TemporaryDirectory(prefix="his500m.", dir="/tmp") as scratch:
@@ -325,9 +345,11 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
                "receipt_count": len(receipts), "api_passed": passed,
                "fixture_sha256": case.fixture_sha256, "cleanup": not Path(scratch).exists(),
                "receipts": receipts}
+    if "setup_sha256" in results[0]:
+        summary.update(site="h30/" + case.hospital, setup_sha256=results[0]["setup_sha256"])
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     tracking(phase="export", step=1, of=1, m={"checked": len(receipts), "api_passed": passed})
-    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_window.py"}:
+    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_window.py", "api_marley_identity.py"}:
         return summary
 
 

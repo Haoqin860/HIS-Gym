@@ -543,6 +543,11 @@ def run(project, evidence, tracking, *, bank=None):
                 or result["fixture_sha256"] != binding.fixture_sha256
             ):
                 raise RuntimeError("cleanup_or_archive")
+            if hasattr(bank, "setup_digest") and (
+                result.get("site") != "h30/" + binding.hospital
+                or result.get("setup_sha256") != bank.setup_digest(binding.hospital)
+            ):
+                raise RuntimeError("wrong_site")
             for r in result["receipts"]:
                 if r["site"] != "h30/" + binding.hospital:
                     raise RuntimeError("wrong_site")
@@ -573,6 +578,8 @@ def run(project, evidence, tracking, *, bank=None):
                 "restore",
                 "site_configuration",
                 "native_role_setup",
+                "patient_reader_setup",
+                "patient_reader_permissions",
                 "seed_synthetic_readonly_inputs",
                 "app_start",
                 "rest_authentication",
