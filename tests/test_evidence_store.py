@@ -62,12 +62,16 @@ class EvidenceStoreTest(unittest.TestCase):
     def test_wrong_hash_or_unrelated_io_error_is_rejected(self):
         with self.assertRaises(ValueError):
             store.archive(self.source, self.output, expected_sha256="0" * 64)
-        with patch("shutil.copyfileobj", side_effect=OSError(errno.EIO, "disk")):
-            with self.assertRaises(OSError):
-                store.archive(self.source, self.output)
-        with patch("shutil.copyfileobj", return_value=None):
-            with self.assertRaisesRegex(ValueError, "verification failed"):
-                store.archive(self.source, self.output)
+        with (
+            patch("shutil.copyfileobj", side_effect=OSError(errno.EIO, "disk")),
+            self.assertRaises(OSError),
+        ):
+            store.archive(self.source, self.output)
+        with (
+            patch("shutil.copyfileobj", return_value=None),
+            self.assertRaisesRegex(ValueError, "verification failed"),
+        ):
+            store.archive(self.source, self.output)
         self.assertEqual(list(self.output.iterdir()), [])
 
     def test_symlink_permissions_duplicate_and_bad_run_id(self):
@@ -84,9 +88,11 @@ class EvidenceStoreTest(unittest.TestCase):
         self.host.chmod(0o700)
 
     def test_local_probe_failure_is_not_suppressed(self):
-        with patch("os.fsync", side_effect=OSError(errno.ENOSPC, "full")):
-            with self.assertRaises(OSError):
-                store.stage("failed", self.host)
+        with (
+            patch("os.fsync", side_effect=OSError(errno.ENOSPC, "full")),
+            self.assertRaises(OSError),
+        ):
+            store.stage("failed", self.host)
         self.assertEqual(list((self.host / "failed").iterdir()), [])
 
 
