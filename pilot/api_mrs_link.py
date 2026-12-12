@@ -1,4 +1,4 @@
-"""Repeat the Ozone P01 visit-link contract in the five remaining hospitals.
+"""Recheck Ozone P05 without overlapping requests during cold application deployment.
 
 The G02 archive supplies a known local outpatient visit type and location.
 Only the new, synthetic UT-3972D48426CE lookup is evaluated here.
@@ -18,13 +18,22 @@ from . import mrs_link_worker as worker
 from .opd_review import LINK, RULES, handoff, link_tests
 
 MODE = "api_mrs_link"
-VERSION = "mrs-link-ozone-rest-v1"
-SITES = tuple(f"H30-OZONE-P{i:02}" for i in range(2, 7))
+VERSION = "mrs-link-ozone-p05-v2"
+SITES = ("H30-OZONE-P05",)
 RELEASE = "his-gym-preflight-r81455a73371a9c08-20261201"
 ROOT = Path(__file__).parent.resolve()
 PINS = json.loads((ROOT / "data/visit-assets.json").read_bytes())
 RULE = RULES[LINK]
-STAGES = ("inputs", "launch", "database", "application", *worker.STAGES, "verification")
+STAGES = (
+    "inputs",
+    "launch",
+    "database",
+    "application",
+    "web_context",
+    "session_ready",
+    *worker.STAGES,
+    "verification",
+)
 GOOD = handoff("a", "b", "c")
 CHECKS = set(link_tests(GOOD, GOOD, handoff("t", "d", "e"), handoff("f", "b", "c"))) | {
     "all_three_chains_match_sql",
@@ -107,7 +116,32 @@ def isolated_args(operator):
     ]
 
 
-def inputs(project, site):
+# Only the disposable launch harness changes. A 4 s socket timeout while
+# Tomcat deploys can leave many initial session requests queued concurrently.
+# Pass the existing absolute deadline to this one startup call. Once serving,
+# HTTP errors are still handled by the original bounded loop, never as success.
+STARTUP_SHA = "ff43b6062ee63f56548866fc897266ddd7e94d199e839dcada92ab7d4b3f65ac"
+
+
+def startup_driver(source, destination):
+    raw = source.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == PINS["files"]["openmrs_worker.py"])
+    for old, new in (
+        (
+            b"timeout=4 if readiness else 40",
+            b"timeout=max(0.001, readiness - time.monotonic()) if readiness else 40",
+        ),
+        (b"readiness=True)", b"readiness=deadline)"),
+    ):
+        require(raw.count(old) == 1)
+        raw = raw.replace(old, new)
+    require(hashlib.sha256(raw).hexdigest() == STARTUP_SHA)
+    with destination.open("xb") as out:
+        out.write(raw)
+    return bound(destination, STARTUP_SHA)
+
+
+def inputs(project, site, launch):
     require(site in SITES)
     _, label, num = site.split("-")
     family = label.lower()
@@ -193,6 +227,9 @@ def inputs(project, site):
         ("openmrs_worker.py", "/openmrs_worker.py"),
     ]:
         mounts[target] = bound(release / name, PINS["files"][name])
+    mounts["/openmrs_worker.py"] = startup_driver(
+        mounts["/openmrs_worker.py"], launch / "openmrs_worker.py"
+    )
     for name, target in [
         ("g02-visit-review.sql.gz", "/cold/input.gz"),
         ("native-files.tar.gz", "/cold/files.tgz"),
@@ -281,6 +318,16 @@ def phase(work):
         stage = (work / "phase").read_text()
         if stage in worker.STAGES:
             return stage
+    try:
+        if (
+            json.loads((work / "readiness.json").read_bytes()).get("authenticated")
+            is True
+        ):
+            return "session_ready"
+    except (OSError, ValueError, AttributeError):
+        pass
+    if any(work.glob("tomcat/work/Catalina/*/openmrs")):
+        return "web_context"
     if (work / "tomcat").is_dir():
         return "application"
     if (work / "data").is_dir():
@@ -300,15 +347,17 @@ def one_site(project, evidence, site, progress):
     private_line = None
     returncode = None
     try:
-        cfg, args = inputs(project, site)
-        progress(1)
         with tempfile.TemporaryDirectory(prefix="mrslink-", dir="/var/tmp") as folder:
-            work = Path(folder)
+            launch = Path(folder)
+            cfg, args = inputs(project, site, launch)
+            progress(1)
+            work = launch / "isolated"
+            work.mkdir(mode=0o700)
             (work / "private.json").write_text(json.dumps(cfg))
             (work / "private.json").chmod(0o600)
             cmd = args + [
                 "--bind",
-                folder,
+                str(work),
                 "/work",
                 "--chdir",
                 "/work",
@@ -366,8 +415,19 @@ def one_site(project, evidence, site, progress):
             if raw.get("status") == "PASS":
                 stage = "verification"
             detail = validate(raw)
+            stats = raw["trials"][0]["startup_audit"]
+            require(
+                type(stats) is dict
+                and set(stats) == {"first_logged_second", "session_500"}
+                and all(type(n) is int and n >= 0 for n in stats.values())
+            )
+            print(
+                "STARTUP_AUDIT",
+                json.dumps({"site": site, "driver_sha256": STARTUP_SHA, **stats}),
+                flush=True,
+            )
         # The entire isolated tree has been removed before reporting success.
-        require(not work.exists())
+        require(not launch.exists())
     except (
         OSError,
         RuntimeError,

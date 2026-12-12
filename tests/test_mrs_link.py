@@ -46,7 +46,7 @@ def receipt():
 class VisitLinks(unittest.TestCase):
     def test_schema_and_identity_perturbations(self):
         data = w.fixture(bank.SITES[0])
-        other = w.fixture(bank.SITES[1])
+        other = w.fixture("H30-OZONE-P04")
         self.assertFalse(set(data["visits"]) & set(other["visits"]))
         self.assertEqual(
             len({bank.canonical(w.fixture(k)) for k in bank.PINS["sites"]}), 12
@@ -166,9 +166,47 @@ class VisitLinks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bank.validate(r)
 
-    def test_five_other_ozone_sites_have_distinct_inputs(self):
-        self.assertEqual(bank.SITES, tuple(f"H30-OZONE-P0{i}" for i in range(2, 7)))
-        all_sites = ("H30-OZONE-P01", *bank.SITES)
+    def test_startup_is_pinned_and_deadline_limited(self):
+        src = b"timeout=4 if readiness else 40\nreadiness=True)"
+        dst = b"timeout=max(0.001, readiness - time.monotonic()) if readiness else 40\nreadiness=deadline)"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            before, after = root / "before", root / "after"
+            before.write_bytes(src)
+            with self.assertRaises(ValueError):
+                bank.startup_driver(before, after)
+            with patch.dict(
+                bank.PINS["files"], {"openmrs_worker.py": bank.digest(before)}
+            ):
+                with self.assertRaises(ValueError):
+                    bank.startup_driver(before, after)
+                with patch.object(
+                    bank, "STARTUP_SHA", bank.hashlib.sha256(dst).hexdigest()
+                ):
+                    self.assertEqual(
+                        bank.startup_driver(before, after).read_bytes(), dst
+                    )
+            self.assertEqual(before.read_bytes(), src)
+            (root / "tomcat/work/Catalina/localhost/openmrs").mkdir(parents=True)
+            self.assertEqual(bank.phase(root), "web_context")
+            (root / "readiness.json").write_text('{"authenticated": 1}')
+            self.assertEqual(bank.phase(root), "web_context")
+            (root / "readiness.json").write_text('{"authenticated": true}')
+            self.assertEqual(bank.phase(root), "session_ready")
+            (root / "tomcat/logs").mkdir()
+            line = 'ip - - [clock +0000] "GET /openmrs/ws/rest/v1/session HTTP/1.1" 500 33\n'
+            (root / "tomcat/logs/localhost_access_log.1.txt").write_text(
+                line * 2
+                + line.replace("clock", "later").replace("500", "200")
+                + line.replace("session", "other")
+            )
+            self.assertEqual(
+                w.startup_counts(root), {"first_logged_second": 2, "session_500": 2}
+            )
+
+    def test_retry_only_p05_preserves_six_distinct_sites(self):
+        self.assertEqual(bank.SITES, ("H30-OZONE-P05",))
+        all_sites = tuple(f"H30-OZONE-P0{i}" for i in range(1, 7))
         self.assertEqual(
             len(
                 {

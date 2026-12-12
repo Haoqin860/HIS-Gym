@@ -289,6 +289,27 @@ def protected(before, after):
     return len(before.keys() - TECHNICAL), sorted(changed)
 
 
+def startup_counts(work):
+    # Only fixed categories are logged. Never log a URL, response or user.
+    counts = {}
+    errors = 0
+    for path in (work / "tomcat/logs").glob("localhost_access_log.*.txt"):
+        with path.open(errors="replace") as stream:
+            for line in stream:
+                fields = line.split()
+                if len(fields) < 9 or fields[5:7] != [
+                    '"GET',
+                    "/openmrs/ws/rest/v1/session",
+                ]:
+                    continue
+                counts[fields[3]] = counts.get(fields[3], 0) + 1
+                errors += fields[8] == "500"
+    return {
+        "first_logged_second": next(iter(counts.values()), 0),
+        "session_500": errors,
+    }
+
+
 def run(cfg, http, sql, db, kind):
     require(kind == "link" and cfg["schema"] == db)
 
@@ -344,6 +365,9 @@ def run(cfg, http, sql, db, kind):
     mark("reset")
     return {
         "checks": checks,
+        # The harness restores the original Tomcat tree immediately after
+        # this callback. Keep only numeric observations from flushed lines.
+        "startup_audit": startup_counts(Path("/work")),
         "direct_grants": list(PRIVILEGES),
         "native_actor_verified": True,
         "read_only_role_verified": True,
