@@ -191,14 +191,14 @@ def install(http, query, *, role_name=ROLE, privileges=PRIVILEGES):
     return get, confirm
 
 
-def fixture(site):
+def fixture(site, *, namespace="link/v1"):
     # Select a task-specific synthetic fixture, independent of pre-existing IDs.
     require(re.fullmatch(r"H30-(BAHMNI|OZONE)-P0[1-6]", site))
 
     def key(label):
         return str(
             uuid.uuid5(
-                uuid.NAMESPACE_URL, "his-benchmark/link/v1/" + site + "/" + label
+                uuid.NAMESPACE_URL, "his-benchmark/" + namespace + "/" + site + "/" + label
             )
         )
 

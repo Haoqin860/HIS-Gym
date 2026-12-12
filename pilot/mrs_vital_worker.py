@@ -105,7 +105,7 @@ def dictionary(query):
     )
 
 
-def oracle(query, visit, clock):
+def oracle(query, visit, clock, *, expected_items=("temperature", "respiratory_rate")):
     """Bind the exact minute, patient and encounter before enumerating *all* live observations."""
     when = datetime.strptime(clock, "%Y-%m-%d %H:%M")
     require(minute(when) == clock)
@@ -137,8 +137,8 @@ def oracle(query, visit, clock):
         keys[key] = uid(oid)
         data[key] = {"value": Decimal(val), "unit": review.unit(symbol)}
     require(
-        set(data) == {"temperature", "respiratory_rate"}
-        and len(set(keys.values())) == 2
+        set(data) == set(expected_items)
+        and len(set(keys.values())) == len(expected_items)
     )
     return (
         uid(pid),
@@ -157,9 +157,10 @@ def oracle(query, visit, clock):
     )
 
 
-def native(get, visit, clock):
+def native(get, visit, clock, *, progress=None):
     """Only input to the lookup is the visit plus the target UTC minute."""
-    mark("visit")
+    progress = progress or mark
+    progress("visit")
     v = get(
         "visit/" + uid(visit),
         "custom:(uuid,voided,patient:(uuid),encounters:(uuid,voided,encounterDatetime))",
@@ -172,7 +173,7 @@ def native(get, visit, clock):
         if r["voided"] is False and minute(utc(r["encounterDatetime"])) == clock
     ]
     eid = uid(entry["uuid"])
-    mark("patient")
+    progress("patient")
     p = get(
         "patient/" + pid,
         "custom:(uuid,voided,identifiers:(identifier,preferred,voided))",
@@ -184,7 +185,7 @@ def native(get, visit, clock):
         if i["preferred"] is True and i["voided"] is False
     ]
     require(type(chart) is str and chart.strip())
-    mark("encounter")
+    progress("encounter")
     e = get(
         "encounter/" + eid,
         "custom:(uuid,encounterDatetime,patient:(uuid),visit:(uuid),voided,obs:(uuid,voided,concept:(uuid),person:(uuid),obsDatetime,value))",
