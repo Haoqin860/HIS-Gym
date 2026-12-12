@@ -138,13 +138,20 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
             for i, role in enumerate(factory.roles):
                 phase = "enter"
                 adapter.enter(role)
+                if hasattr(adapter, "prepare_chart"):
+                    if i or not reference or not (benchmark_selector or "").startswith("contact_pair:"):
+                        raise EpisodeError("Chart setup requires the registered reference protocol")
+                    report["chart_setup"] = adapter.prepare_chart(evidence)
                 instruction = adapter.instruction(role)
                 if not isinstance(instruction, str) or not instruction.strip():
                     raise EpisodeError("missing task instruction")
                 if policy is not None and role not in seen:
                     policy.start_role(role)
                 seen.add(role)
-                write_json(evidence / f"stage-{i:02d}.json", {"role": role, "instruction": instruction})
+                stage_file = evidence / f"stage-{i:02d}.json"
+                write_json(stage_file, {"role": role, "instruction": instruction})
+                if "chart_setup" in report:
+                    report["chart_setup"]["stage_sha256"] = hashlib.sha256(stage_file.read_bytes()).hexdigest()
 
                 def observe():
                     if time.monotonic() - started > time_limit:
@@ -179,6 +186,7 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                     report["gui_actions"] += 1
 
                 phase = "rollout"
+                rollout_start = time.monotonic()
                 if reference:
                     answer = adapter.reference(role, perform, negative)
                     if answer is not None and not isinstance(answer, str):
@@ -219,6 +227,8 @@ def run_episode(factory, root, scratch, evidence, *, reference, negative, max_st
                     raise TimeoutError("episode deadline exceeded")
                 terminal_name = f"terminal-{i:02d}.png"
                 terminal = observe()[0]
+                if "chart_setup" in report:
+                    report["chart_seconds"] = round(time.monotonic() - rollout_start, 3)
                 (evidence / terminal_name).write_bytes(terminal)
                 report["terminal_sha256"][terminal_name] = hashlib.sha256(terminal).hexdigest()
 

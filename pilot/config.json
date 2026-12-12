@@ -1,4 +1,5 @@
 {
-  "benchmark": "reference-v1",
-  "registry_sha256": "7d390de497c726cfadfc2dabe6788a7204ecfa67f3749743808923deb6db7700"
+  "benchmark": "chart-pair-v1",
+  "registry_sha256": "7d390de497c726cfadfc2dabe6788a7204ecfa67f3749743808923deb6db7700",
+  "chart_adapter_sha256": "dc0fbd3b7e07cba59f0d42628f73c0ebb0138b9ca98a005df0e1cad420bbc39d"
 }

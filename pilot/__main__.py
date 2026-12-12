@@ -62,6 +62,7 @@ GUI_RESOURCES = {
     "openhospital": ("openhospital-SwingView.java", "openhospital-swing-view.jar"),
     "openhospital_identity": ("openhospital_identity-SwingView.java", "openhospital_identity-swing-view.jar"),
     "openhospital_dedup": (),  # shared jars and sources declared in PROVENANCE_FILES
+    "contact_pair": ("openhospital-SwingView.java", "openhospital-swing-view.jar"),
 }
 
 
@@ -228,16 +229,33 @@ def main():
               flush=True)
         return 0
     names = config["adapters"]
+    if any(n.partition(":")[0] == "contact_pair" for n in names) and config.get("benchmark") != "chart-pair-v1":
+        raise SystemExit("Chart-only variants require their own registered calibration")
     modules, adapters = load_adapters(names)
     provenance = adapter_digests(modules, names)
     parents = {}
     if registry is not None:
-        parents = calibration_initial_states(output, config, adapters, provenance)
+        if config["benchmark"] == "chart-pair-v1":
+            # A derived case must pass its own triplet. Import only the verified
+            # native source state here, never a ready flag for a new start page.
+            source_names = [case["source_selector"] for case in registry["cases"].values()]
+            original_modules, original = load_adapters(source_names)
+            source_config = {"release": config["release"], "calibration_runs": {
+                case["source_selector"]: case["calibration_run"] for case in registry["cases"].values()}}
+            original_pins = adapter_digests(original_modules, source_names)
+            if any(original_pins[c["source_selector"]] != c["source_adapter_sha256"]
+                   for c in registry["cases"].values()):
+                raise SystemExit("Chart-only source differs from its registered calibration")
+            original_states = calibration_initial_states(output, source_config, original, original_pins)
+            parents = {n: original_states[case["source_selector"]] for n, case in registry["cases"].items()}
+        else:
+            parents = calibration_initial_states(output, config, adapters, provenance)
         benchmark.verify_pins(registry, parents, provenance)
         emit(step=1, m={"matched_cases": len(parents)})
         if "gnuhealth" in modules:
             modules["gnuhealth"].prepare_runtime(PROJECT)
-    uses_openhospital = any(name in modules for name in ("openhospital", "openhospital_identity", "openhospital_dedup"))
+    uses_openhospital = any(name in modules for name in (
+        "openhospital", "openhospital_identity", "openhospital_dedup", "contact_pair"))
     if uses_openhospital and not (os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb")):
         from .display import prepare_xvfb
 

@@ -37,8 +37,18 @@ def require(condition, issue):
         raise ValueError(issue)
 
 
+def native_selector(adapter):
+    """The chart protocol narrows the starting surface, not the SQL checks."""
+    match = re.fullmatch(r"contact_pair:(openhospital|marley)-(p0[1-6])", adapter)
+    if not match:
+        return adapter
+    product, profile = match.groups()
+    return product if profile == "p01" else f"{product}:{profile}-contact"
+
+
 def protected_state(adapter, receipt):
     """Report only protected-state observations provided by this adapter."""
+    adapter = native_selector(adapter)
     if adapter != "gnuhealth:no-show":
         adapter = adapter.partition(":")[0]
     checks = receipt.get("integrity", {})

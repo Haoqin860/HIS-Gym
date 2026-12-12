@@ -3,18 +3,42 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
+import re
 from uuid import UUID
 
-from tools.audit_gui_runs import audit_run, json_lines, read_json, require, sha256
+from tools.audit_gui_runs import audit_run, json_lines, native_selector, read_json, require, sha256
 from .rubric import evaluate
 
 REGISTRY = Path(__file__).with_name("data") / "benchmark-gui-v1.json"
 
 
+def _chart_registry(parent, pin):
+    from . import contact_pair
+
+    require(isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin), "Invalid chart adapter digest")
+    cases = {}
+    for key, factory in contact_pair.VARIANTS.items():
+        name = f"contact_pair:{key}"
+        original = native_selector(name)
+        item = parent["cases"][original]
+        require(original == factory.source_selector and item["task_id"] == contact_pair.TASK
+                and factory.factory.case_id == item["case_id"]
+                and factory.case_id == item["case_id"] + contact_pair.SUFFIX
+                and item["site"].lower().endswith(key), "Invalid chart source binding")
+        cases[name] = {**item, "case_id": factory.case_id, "source_selector": original,
+                       "source_case_id": item["case_id"], "source_adapter_sha256": item["adapter_sha256"],
+                       "adapter_sha256": pin, "start_surface": contact_pair.SURFACE}
+    require(len(cases) == len({c["site"] for c in cases.values()}) == 12, "Invalid paired inventory")
+    return {**parent, "cases": cases, "rules": {contact_pair.TASK: parent["rules"][contact_pair.TASK]}}
+
+
 def resolve(request):
     """A separate reference-only protocol. No changes to the old study holdout."""
-    require(set(request) == {"benchmark", "registry_sha256"}
-            and request["benchmark"] == "reference-v1", "Unexpected benchmark overrides")
+    paired = request.get("benchmark") == "chart-pair-v1"
+    keys = {"benchmark", "registry_sha256"}
+    require((paired and set(request) == keys | {"chart_adapter_sha256"}) or
+            (request.get("benchmark") == "reference-v1" and set(request) == keys),
+            "Unexpected benchmark overrides")
     require(sha256(REGISTRY.read_bytes()) == request["registry_sha256"], "Registry digest mismatch")
     registry = read_json(REGISTRY)
     cases = registry["cases"]
@@ -23,6 +47,9 @@ def resolve(request):
             len(registry["rules"]) == 6 and
             {case["task_id"] for case in cases.values()} == registry["rules"].keys(),
             "Unexpected v1 case inventory")
+    if paired:
+        registry = _chart_registry(registry, request["chart_adapter_sha256"])
+        cases = registry["cases"]
     parents = {name: case["calibration_run"] for name, case in cases.items()}
     require(all(str(UUID(run)) == run for run in parents.values()), "Invalid parent run")
     return {
@@ -43,6 +70,7 @@ def verify_pins(registry, initial, digests):
 
 def control_matches(selector, negative, receipt, protected):
     """A zero alone does not prove that the intended error was delivered."""
+    selector = native_selector(selector)
     checks = receipt.get("integrity", {})
     if (not isinstance(checks, dict) or type(receipt.get("score")) is not int
             or receipt["score"] != int(not negative)):
@@ -137,13 +165,48 @@ def verify_stages(path, roles):
     require(position == len(steps), "Actions after last role")
 
 
+def verify_chart(path, episode, definition):
+    """Check unscored navigation separately from the policy's first editable frame."""
+    from .contact_pair import PROMPT, SURFACE
+    from .runner import checked_action, dimensions
+
+    setup = episode["chart_setup"]
+    source = definition["source_selector"]
+    require(setup["source_selector"] == source and setup["surface"] == definition["start_surface"] == SURFACE
+            and setup["source_case_id"] == definition["source_case_id"]
+            and 0 < episode["chart_seconds"] <= episode["seconds"], "Invalid chart setup")
+    swing = source.startswith("openhospital")
+    steps = setup["steps"]
+    require(isinstance(steps, list) and (len(steps) == 3 if swing else len(steps) <= 7),
+            "Unexpected setup action count")
+    for i, step in enumerate(steps):
+        name = f"setup-{i:02d}.png"
+        data = (path / name).read_bytes()
+        require(step["screenshot"] == name and sha256(data) == step["sha256"], "Chart setup frame mismatch")
+        action = checked_action(step["action"], *dimensions(data))
+        require(action["type"] == ("click" if swing else "scroll"), "Non-navigation action during setup")
+    require(len(list(path.glob("setup-*.png"))) == len(steps), "Unexpected chart setup frame")
+    traced = json_lines((path / "steps.jsonl").read_bytes())
+    require(traced[0]["action"]["type"] == "click", "Reference did not begin at editable field")
+    typed = [s["action"]["text"] for s in traced if s["action"]["type"] == "type"]
+    stage_file = path / "stage-00.json"
+    require(sha256(stage_file.read_bytes()) == setup["stage_sha256"], "Chart instructions changed")
+    instruction = read_json(stage_file)["instruction"]
+    pattern = re.escape(PROMPT).replace(re.escape("{value}"), "[0-9]{7,15}")
+    require(len(typed) == 1 and re.fullmatch(pattern, instruction) and
+            (PROMPT.format(value=typed[0]) == instruction) is (not episode["negative_control"]),
+            "Instruction and chart correction differ")
+    return sha256(instruction.encode())
+
+
 def audit(run, registry):
     """Re-read every export, frame hash, independent verdict and scenario-specific control."""
     from .__main__ import load_adapters
 
     rows = audit_run(run)
     config = read_json(run / "config.json")
-    expected, pinned = resolve({"benchmark": config["benchmark"], "registry_sha256": config["registry_sha256"]})
+    expected, pinned = resolve({k: config[k] for k in ("benchmark", "registry_sha256", "chart_adapter_sha256")
+                                if k in config})
     require(pinned == registry and all(config[k] == v for k, v in expected.items()), "Incorrect registry")
     cases = registry["cases"]
     _, factories = load_adapters(list(cases))
@@ -153,6 +216,8 @@ def audit(run, registry):
             and config["adapter_source_sha256"] == {k: v["adapter_sha256"] for k, v in cases.items()},
             "Reference protocol differs")
     outcomes = {}
+    paired = config["benchmark"] == "chart-pair-v1"
+    prompts = {}
     for row in rows:
         name, trial = row["adapter"], row["trial"]
         definition = cases[name]
@@ -170,6 +235,9 @@ def audit(run, registry):
         detail = None
         if passed:
             verify_stages(path, factories[name].roles)
+            if paired:
+                prompt = verify_chart(path, episode, definition)
+                require(prompts.setdefault(name, prompt) == prompt, "Chart instruction changed between controls")
             detail = score_observations(registry["rules"][definition["task_id"]], receipt)
             passed = detail["strict"] == row["independent_score"]
             if name == "gnuhealth":
@@ -184,6 +252,9 @@ def audit(run, registry):
             "protected_state": row["protected_state"], "cleanup": row["cleanup_complete"],
             "unsafe_merge_recommendation": receipt.get("integrity", {}).get("unsafe_merge_recommendation"),
         })
+        if paired:
+            outcomes[name][-1].update(chart_seconds=episode.get("chart_seconds"), gui_actions=row["gui_actions"],
+                                      setup_actions=len(episode.get("chart_setup", {}).get("steps", [])))
     require(len(rows) == len(cases) * 3 and outcomes.keys() == cases.keys(), "Incomplete reference audit")
     good = {name for name, attempts in outcomes.items()
             if [trial["trial"] for trial in attempts] == [1, 2, 3]
@@ -200,6 +271,12 @@ def audit(run, registry):
         "unsafe_merge_recommendations": sum(item["unsafe_merge_recommendation"] is True
                                             for batch in outcomes.values() for item in batch),
     }
+    if paired:
+        metrics["paired_profiles"] = sum(
+            all(f"contact_pair:{app}-p{i:02d}" in good for app in ("openhospital", "marley")) for i in range(1, 7))
+        metrics["setup_actions"] = sum(e["setup_actions"] for entries in outcomes.values() for e in entries)
+        metrics["editing_actions"] = sum(e["gui_actions"] or 0 for entries in outcomes.values() for e in entries)
     return {"qualified": good == cases.keys(), "metrics": metrics, "cases": outcomes,
+            "protocol": config["benchmark"],
             "release": registry["release"], "registry_sha256": config["registry_sha256"],
             "run_id": run.name, "rollouts_sha256": sha256((run / "rollouts.jsonl").read_bytes())}

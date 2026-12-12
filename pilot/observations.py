@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from tools.audit_gui_runs import protected_state
+from tools.audit_gui_runs import native_selector, protected_state
 
 
 def handoff_events(adapter):
@@ -59,6 +59,7 @@ def visible_conflict(profiles):
 
 def observe(selector, adapter, answers, receipt):
     """Only boolean or unknown facts are retained. No identifiers, text or session values."""
+    selector = native_selector(selector)
     module = selector.partition(":")[0]
     check = receipt["integrity"]
     protected = protected_state(selector, receipt)
