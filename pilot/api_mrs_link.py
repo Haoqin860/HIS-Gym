@@ -1,4 +1,4 @@
-"""Read one visit against each product's own OpenMRS installation.
+"""Check whether adding only provider read access clears the Bahmni P01 session gate.
 
 The G02 archive supplies a known local outpatient visit type and location.
 Only the new, synthetic UT-3972D48426CE lookup is evaluated here.
@@ -18,8 +18,8 @@ from . import mrs_link_worker as worker
 from .opd_review import LINK, RULES, handoff, link_tests
 
 MODE = "api_mrs_link"
-VERSION = "mrs-link-v1"
-SITES = ("H30-BAHMNI-P01", "H30-OZONE-P01")
+VERSION = "mrs-link-bahmni-reader-v1"
+SITES = ("H30-BAHMNI-P01",)
 RELEASE = "his-gym-preflight-r81455a73371a9c08-20261201"
 ROOT = Path(__file__).parent.resolve()
 PINS = json.loads((ROOT / "data/visit-assets.json").read_bytes())
@@ -268,6 +268,14 @@ def request_failure(work):
     path = work / "request-failure"
     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 32:
         value = path.read_bytes()
+        if value.startswith(b"session 403 "):
+            for label in [*worker.DENIALS.values(), "unknown"]:
+                if value == b"session 403 " + label.encode("ascii"):
+                    return {
+                        "request": "session",
+                        "http_status": 403,
+                        "denial_class": label,
+                    }
         if re.fullmatch(
             rb"(role|person|user|session|visit|patient) [1-5][0-9]{2}", value
         ):
@@ -466,16 +474,16 @@ def run(project, evidence, tracking):
     span = len(STAGES)
 
     def track(step):
-        tracking(
-            phase="eval",
-            step=step,
-            of=count * span,
-            unit="stages",
-            m={
+        # Emit actual startup progress without treating a pending site as a zero.
+        metrics = {}
+        if step and step % span == 0:
+            metrics["m"] = {
                 "checked": len(results) + len(errors),
                 "api_passed": len(results),
                 "site_errors": len(errors),
-            },
+            }
+        tracking(
+            phase="eval", step=step, of=count * span, unit="stages", **metrics
         )
 
     track(0)

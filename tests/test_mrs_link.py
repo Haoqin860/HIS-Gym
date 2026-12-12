@@ -46,7 +46,7 @@ def receipt():
 class VisitLinks(unittest.TestCase):
     def test_schema_and_identity_perturbations(self):
         data = w.fixture(bank.SITES[0])
-        other = w.fixture(bank.SITES[1])
+        other = w.fixture("H30-BAHMNI-P02")
         self.assertFalse(set(data["visits"]) & set(other["visits"]))
         self.assertEqual(
             len({bank.canonical(w.fixture(k)) for k in bank.PINS["sites"]}), 12
@@ -166,6 +166,37 @@ class VisitLinks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bank.validate(r)
 
+    def test_single_extra_read_and_safe_diagnostics(self):
+        self.assertEqual(bank.SITES, ("H30-BAHMNI-P01",))
+        self.assertEqual(len(w.PRIVILEGES), 11)
+        self.assertIn("Get Providers", w.PRIVILEGES)
+        self.assertTrue(all(x.startswith("Get ") for x in w.PRIVILEGES))
+        for x, label in (
+            ("Missing privilege: Get Providers", "provider"),
+            ("permission Get Users and secret value", "user"),
+            ("unexpected user id", "unknown"),
+            ("Get Roles", "unknown"),
+            ("privilege Get Users; privilege Get Providers", "unknown"),
+            ("privilege Get ProvidersExtra", "unknown"),
+            ("permission Get Users" + "x" * 1050, "unknown"),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                output = root / "request-failure"
+                with (
+                    patch.object(w, "Path", return_value=output),
+                    self.assertRaises(ValueError),
+                ):
+                    w.response("session", 403, {"error": {"message": x}}, (200,))
+                self.assertEqual(output.read_text(), "session 403 " + label)
+                self.assertEqual(
+                    bank.request_failure(root),
+                    {"request": "session", "http_status": 403, "denial_class": label},
+                )
+                output.write_text("session 403 other")
+                self.assertEqual(bank.request_failure(root), {})
+
+    @patch.object(bank, "SITES", ("H30-BAHMNI-P01", "H30-OZONE-P01"))
     def test_partial_batch_does_not_credit_other_product(self):
         signals = []
         with (
@@ -183,6 +214,25 @@ class VisitLinks(unittest.TestCase):
             self.assertEqual(result["api_passed"], 1)
             self.assertFalse(result["all_clean"])
             self.assertEqual(signals[-1]["m"]["site_errors"], 1)
+
+    def test_progress_counts_only_finished_sites(self):
+        def evaluate(project, evidence, site, progress):
+            progress(1)
+            progress(len(bank.STAGES) - 1)
+            return {"site": site}
+
+        signals = []
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(bank, "one_site", side_effect=evaluate),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(bank.run(None, Path(folder), lambda **k: signals.append(k)), 0)
+        stages = [r for r in signals if r["phase"] == "eval"]
+        self.assertEqual([r["step"] for r in stages], [0, 1, 15, 16])
+        self.assertTrue(all("m" not in r for r in stages[:-1]))
+        self.assertEqual(stages[-1]["m"], {"checked": 1, "api_passed": 1, "site_errors": 0})
+        self.assertEqual(stages[-1]["m"], signals[-1]["m"])
 
     def test_container_uses_read_only_proc_and_drops_privileges(self):
         args = bank.isolated_args(Path("/operator"))

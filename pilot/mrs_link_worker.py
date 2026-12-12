@@ -20,6 +20,7 @@ PRIVILEGES = (
     "Get Patients",
     "Get People",
     "Get Person Attribute Types",
+    "Get Providers",
     "Get Visit Attribute Types",
     "Get Visit Types",
     "Get Visits",
@@ -87,6 +88,36 @@ def uid(value):
     return value
 
 
+# Only these fixed diagnostic classes can cross the worker boundary.
+DENIALS = {
+    "Get Providers": "provider",
+    "Get Users": "user",
+    "Get Roles": "role",
+    "Get Privileges": "privilege",
+    "Get Person Attributes": "attribute",
+    "Get Locations": "location",
+}
+
+
+def denial_label(value):
+    if type(value) is not dict or type(value.get("error")) is not dict:
+        return "unknown"
+    message = value["error"].get("message")
+    if type(message) is not str or len(message) > 1024:
+        return "unknown"
+    matches = [
+        label
+        for permission, label in DENIALS.items()
+        if re.search(
+            r"(?i)(?:privilege|privileges|permission|permissions)\s*[:=]?\s*[\[']?"
+            + re.escape(permission)
+            + r"(?![a-z])",
+            message,
+        )
+    ]
+    return matches[0] if len(matches) == 1 else "unknown"
+
+
 def response(resource, status, value, expected):
     if type(status) is int and status in expected and type(value) is dict:
         return value
@@ -95,7 +126,10 @@ def response(resource, status, value, expected):
         and type(status) is int
         and 100 <= status <= 599
     ):
-        Path("/work/request-failure").write_text(f"{resource} {status}")
+        label = (
+            " " + denial_label(value) if resource == "session" and status == 403 else ""
+        )
+        Path("/work/request-failure").write_text(f"{resource} {status}{label}")
     raise ValueError("native request failed")
 
 
