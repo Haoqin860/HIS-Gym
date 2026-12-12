@@ -1,7 +1,8 @@
 """Offline tests use invented strings only. No database, display, or source cards."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pilot import benchmark, observations, openhospital_lab as lab
 from pilot.__main__ import adapter_digests, load_adapters
@@ -36,6 +37,7 @@ class LabTest(unittest.TestCase):
         a.wrong_value = "B"
         a.negative_control = negative
         a.reference_dialog_closed = True
+        a.prelogin_restarts = a.time_field_retries = 0
         a.decoy_id = 2 if same else None
         a.baseline = {k: [] for k in self.fields}
         a.baseline["oh_patient"] = [encode([i, "Case", "F"]) for i in ("12" if same else "1")]
@@ -110,3 +112,73 @@ class LabTest(unittest.TestCase):
         self.assertTrue(a._restricted_grants())
         a._sql.return_value += b"\nGRANT UPDATE ON db.oh_patient TO 'pilot_gui'@'localhost'"
         self.assertFalse(a._restricted_grants())
+
+    def test_picker_correction_is_bounded_and_traced(self):
+        def fields(day):
+            return [lab.oh.Component("LabNew", "field", value, x, 0, 10, 10)
+                    for x, value in [(100, "9:30"), (20, day)]]
+        a = self.adapter()
+        a.xinput = Mock()
+        a.xinput.window_origin.return_value = 0, 0
+        day = "01/01/2026"
+        original, bad, good = fields("old"), fields("incorrect"), fields(day)
+        a._pair = Mock(side_effect=[original, bad, bad, good, good, good])
+        actions = []
+        a._set_time_field(actions.append, 0, day, {day})
+        a._set_time_field(actions.append, 1, "09:30", {"09:30", "9:30"})
+        self.assertEqual(a.time_field_retries, 1)
+        self.assertEqual([x["text"] for x in actions if x["type"] == "type"], [day, *day, "09:30"])
+        self.assertEqual([x["x"] for x in actions if x["type"] == "click"], [25, 25, 105])
+        self.assertEqual([x["key"] for x in actions if x["type"] == "press"], ["Ctrl+a", "Tab"] * 3)
+        a._pair = Mock(return_value=bad)
+        actions.clear()
+        with self.assertRaisesRegex(lab.EpisodeError, "date entry"):
+            a._set_time_field(actions.append, 0, day, {day})
+        self.assertEqual(sum(x.get("key") == "Tab" for x in actions), 2)
+
+    def test_blank_window_recovery_cannot_repeat_or_reset_db(self):
+        with TemporaryDirectory() as temp, patch.object(lab.oh.Adapter, "_service") as service:
+            a = self.adapter()
+            a.session = Path(temp)
+            a.baseline = None
+            a._swing_args = ("java", "native")
+            a._view = Mock(return_value=[])
+            before = a._snapshot()
+            database, java = Mock(), Mock()
+            java.poll.return_value = None
+            a.services = [("maria", database), ("swing", java)]
+            a._restart_blank_gui(before)
+            java.terminate.assert_called_once()
+            java.wait.assert_called_once()
+            database.terminate.assert_not_called()
+            self.assertEqual(a.services, [("maria", database)])
+            service.assert_called_once_with(a._swing_args, "swing")
+            self.assertEqual(a.prelogin_restarts, 1)
+            a.services.append(("swing", java))
+            with self.assertRaises(lab.EpisodeError):
+                a._restart_blank_gui(before)
+            java.terminate.assert_called_once()
+
+    def test_visible_or_changed_session_never_restarts(self):
+        for condition in ("visible", "changed", "entered", "changed_on_close", "grants"):
+            with self.subTest(condition=condition), patch.object(lab.oh.Adapter, "_service") as service:
+                a = self.adapter()
+                java = Mock()
+                java.poll.return_value = None
+                a.services = [("swing", java)]
+                a._view = Mock(return_value=[object()] if condition == "visible" else [])
+                if condition != "entered":
+                    a.baseline = None
+                before = a._snapshot()
+                if condition == "changed_on_close":
+                    a._snapshot.side_effect = [before, {}]
+                if condition == "grants":
+                    a._restricted_grants.return_value = False
+                if condition == "visible":
+                    a._restart_blank_gui(before)
+                else:
+                    with self.assertRaises(lab.EpisodeError):
+                        a._restart_blank_gui({} if condition == "changed" else before)
+                if condition not in ("changed_on_close", "grants"):
+                    java.terminate.assert_not_called()
+                service.assert_not_called()

@@ -62,7 +62,7 @@
       "case_id": "h30/H30-OPENHOSPITAL-P01-w2-lab-r04-01-gui-value-v1",
       "source_instance": "h30/H30-OPENHOSPITAL-P01-w2-lab-r04-01",
       "control": "wrong_value",
-      "adapter_sha256": "3752986f71345ad48ccb2093d50e2a30406e6aea12956fbafea21cb63fce05e8",
+      "adapter_sha256": "c47c6d0d555781bc4430cd038465d47323f2a7619679d4e278f3c6b16c3e449b",
       "initial_sha256": "12e928351b87e935f6317af78a75ffbed9bf4c1c4da82713a8029267a6cd5d99",
       "projection_sha256": "71d21dfae392252c143ba0c98b61a870f99b43777ae896b55bec01ef1426575c"
     },
@@ -73,7 +73,7 @@
       "case_id": "h30/H30-OPENHOSPITAL-P01-w2-lab-r04-01-gui-same-name-v1",
       "source_instance": "h30/H30-OPENHOSPITAL-P01-w2-lab-r04-01",
       "control": "wrong_patient",
-      "adapter_sha256": "3752986f71345ad48ccb2093d50e2a30406e6aea12956fbafea21cb63fce05e8",
+      "adapter_sha256": "c47c6d0d555781bc4430cd038465d47323f2a7619679d4e278f3c6b16c3e449b",
       "initial_sha256": "cf9aa6847fd739a32cf333601021fca5f2ff0eb1d0c8dd7f1e38c1ce7f622a1f",
       "projection_sha256": "7c174bf681da801a6b5fb948ef9847b7064701543a94f2b74f5b5eb36e9cf4a1"
     }

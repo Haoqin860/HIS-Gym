@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
 import time
 
 from . import openhospital as oh
@@ -157,6 +158,8 @@ class Adapter(oh.Adapter):
         self.baseline = None
         self.negative_control = False
         self.reference_dialog_closed = None
+        self.prelogin_restarts = 0
+        self.time_field_retries = 0
         self.given = self._card_given()
         self.patient_code = int(self.given["patient_code"])
         if time_at_site(self.given).second or not self.given["exam_name"].isascii():
@@ -323,7 +326,41 @@ class Adapter(oh.Adapter):
             settings = (self.session / "rsc/settings.properties").read_text().splitlines()
             if not {"LABEXTENDED=yes", "LABMULTIPLEINSERT=yes", "ENHANCEDSEARCH=no"} <= set(settings):
                 raise EpisodeError("Unexpected native LabNew form configuration")
+            self._swing_args = tuple(args)
         return super()._service(args, name, cwd=cwd, extra_fds=extra_fds)
+
+    def _start_gui(self):
+        # Before the first login action only. The inherited enter() still requires
+        # native login, the exact actor and grants, and a clean business baseline.
+        before = self._snapshot()
+        super()._start_gui()
+        if self._wait(self._view, "the first native window", seconds=55, required=False):
+            return
+        self._restart_blank_gui(before)
+
+    def _restart_blank_gui(self, before):
+        if self._view():
+            return
+        name, java = self.services[-1]
+        if (self.prelogin_restarts or self.baseline is not None or name != "swing"
+                or java.poll() is not None or self._snapshot() != before):
+            raise EpisodeError("Cannot recover blank lab startup after a state change")
+        # Reap only this episode's child JVM. Reuse the original private display,
+        # DB, credentials, runtime and observer, without restoring or resampling.
+        java.terminate()
+        try:
+            java.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            java.kill()
+            java.wait(timeout=5)
+        self.services.pop()
+        if self._snapshot() != before or not self._restricted_grants():
+            raise EpisodeError("Lab state or grants changed while closing empty window")
+        for suffix in ("request", "tmp", "view"):
+            (self.session / ("swing." + suffix)).unlink(missing_ok=True)
+        self.last_view = None
+        self.prelogin_restarts += 1
+        super()._service(self._swing_args, "swing")
 
     def enter(self, role):
         if role != ROLE or not self._restricted_grants():
@@ -391,6 +428,25 @@ class Adapter(oh.Adapter):
         if self._pair("combo")[number].label != value:
             raise EpisodeError("Lab material did not commit" if number == 0 else "Lab result did not commit")
 
+    def _set_time_field(self, perform, index, value, accepted):
+        # The native picker can normalize an incomplete edit on focus loss.
+        # Read the visible field immediately after Tab, before opening the picker
+        # for the exam. Any correction uses recorded GUI actions and the same budget.
+        for attempt in range(2):
+            field = sorted(self._pair("field"), key=lambda c: c.x)[index]
+            self._click(perform, field)
+            perform({"type": "press", "key": "Ctrl+a"})
+            if attempt:
+                self.time_field_retries += 1
+            for chunk in (value if attempt else (value,)):
+                perform({"type": "type", "text": chunk})
+            perform({"type": "press", "key": "Tab"})
+            rendered = sorted(self._pair("field"), key=lambda c: c.x)[index]
+            if rendered.label in accepted:
+                return
+        raise EpisodeError("Lab date entry disagrees after Tab" if index == 0
+                           else "Lab time entry disagrees after Tab")
+
     def reference(self, role, perform, negative):
         if role != ROLE:
             raise EpisodeError("Invalid lab reference role")
@@ -409,12 +465,10 @@ class Adapter(oh.Adapter):
         self._control("LabNew", "button", "Change Patient")
         # Use the native text editors and commit the date and time via focus change.
         when = time_at_site(g)
-        for i, value in enumerate((when.strftime("%d/%m/%Y"), when.strftime("%H:%M"))):
-            fields = sorted(self._pair("field"), key=lambda c: c.x)
-            self._click(perform, fields[i])
-            perform({"type": "press", "key": "Ctrl+a"})
-            perform({"type": "type", "text": value})
-            perform({"type": "press", "key": "Tab"})
+        day, clock = when.strftime("%d/%m/%Y"), when.strftime("%H:%M")
+        clock_formats = {clock, f"{when.hour}:{when.minute:02d}"}
+        self._set_time_field(perform, 0, day, {day})
+        self._set_time_field(perform, 1, clock, clock_formats)
         button("LabNew", "Exam")
         self._click(perform, self._control("JDialog", "field"))
         perform({"type": "type", "text": g["exam_code"]})
@@ -423,9 +477,9 @@ class Adapter(oh.Adapter):
         self._choose(perform, 0, g["material"])
         self._choose(perform, 1, result)
         rendered = sorted(self._pair("field"), key=lambda c: c.x)
-        if rendered[0].label != when.strftime("%d/%m/%Y"):
+        if rendered[0].label != day:
             raise EpisodeError("Lab date differs on native form")
-        if rendered[1].label not in {when.strftime("%H:%M"), f"{when.hour}:{when.minute:02d}"}:
+        if rendered[1].label not in clock_formats:
             raise EpisodeError("Lab time differs on native form")
         button("LabNew", "OK")
 
@@ -443,6 +497,7 @@ class Adapter(oh.Adapter):
         integrity.update(source_case_id=SOURCE, source_card_sha256=CARD, source_fixture_sha256=DUMP,
                          source_projection_sha256=ORIGINAL, derived_projection_sha256=self.derived_projection_sha,
                          initial_sha256=self.fingerprint(), staged_cjk_font_sha256=oh.CJK_FONT_SHA,
+                         prelogin_restarts=self.prelogin_restarts, time_field_retries=self.time_field_retries,
                          reference_dialog_closed=self.reference_dialog_closed,
                          independent_native_sql=True, derivation=self.derivation)
         correct = integrity["correct"] and not any(answers.values())
