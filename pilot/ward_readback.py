@@ -1,6 +1,8 @@
 """Exact checks of three structured ward handoffs. Never log the supplied values."""
 
 import json
+from datetime import datetime, timedelta
+from hashlib import sha256
 
 REG = "UT-1E94B841A585"
 HISTORY = "UT-5EE0340C80CD"
@@ -37,9 +39,16 @@ def ordered(items, keys, *, nested=False):
     return items
 
 
+def valid_id(value):
+    # Native Tryton IDs and Frappe document keys stay in their original types.
+    return (type(value) is int and value > 0) or (
+        type(value) is str and bool(value.strip())
+    )
+
+
 def keyed(items, key):
     rows = {row[key]: row for row in items}
-    if len(rows) != len(items) or any(type(i) is not int or i <= 0 for i in rows):
+    if len(rows) != len(items) or any(not valid_id(i) for i in rows):
         raise ValueError("invalid or repeated reference")
     return rows
 
@@ -63,16 +72,16 @@ def criteria(task, a, ref):
         allowed_beds = {s["bed"] for s in ref["intervals"]}
         allowed_events = {v["event"] for v in ref["events"]}
         if (
-            type(a["current_bed"]) is not int
+            not valid_id(a["current_bed"])
             or a["current_bed"] not in allowed_beds
             or any(
-                type(r["bed"]) is not int or r["bed"] not in allowed_beds for r in spans
+                not valid_id(r["bed"]) or r["bed"] not in allowed_beds for r in spans
             )
             or any(
-                type(r["event"]) is not int
+                not valid_id(r["event"])
                 or r["event"] not in allowed_events
                 or any(
-                    type(r[k]) is not int or r[k] not in allowed_beds
+                    not valid_id(r[k]) or r[k] not in allowed_beds
                     for k in ("from_bed", "to_bed")
                 )
                 for r in events
@@ -110,7 +119,7 @@ def criteria(task, a, ref):
         people = ordered(r["occupants"], "stay patient")
         if any(
             v["stay"] not in allowed_stays
-            or type(v["patient"]) is not int
+            or not valid_id(v["patient"])
             or v["patient"] not in allowed_patients
             for v in people
         ):
@@ -120,7 +129,7 @@ def criteria(task, a, ref):
             people, sorted(expected[b]["occupants"], key=lambda item: item["stay"])
         )
     issues = ordered(a["issues"], "bed reason")
-    if any(type(v["bed"]) is not int or v["bed"] not in expected for v in issues):
+    if any(not valid_id(v["bed"]) or v["bed"] not in expected for v in issues):
         return (False,) * 4
 
     def canonical(values):
@@ -151,3 +160,141 @@ def points(task, answer, reference, *, verified, protected, authorized):
     except (TypeError, KeyError, ValueError, RecursionError):
         return 0
     return sum(w for w, ok in zip(WEIGHTS[task], earned, strict=True) if ok)
+
+
+def ward_scenario(demo, n):
+    def require(ok, category):
+        if not ok:
+            raise ValueError(category)
+
+    stays = demo["records"]
+    repeated = [
+        s for s in stays if sum(r["patient"] == s["patient"] for r in stays) == 2
+    ]
+    previous, current = sorted(repeated, key=lambda r: r["admitted_datetime"])
+    require(
+        previous["status"] == "Discharged"
+        and current["status"] == "Admitted"
+        and previous["discharge_datetime"] < current["admitted_datetime"]
+        and len(current["moves"]) == 1,
+        "stay_order",
+    )
+    first = datetime.fromisoformat(current["admitted_datetime"]).replace(
+        hour=23, minute=58
+    )
+    last = first + timedelta(minutes=3 + n)
+    require(last < datetime.fromisoformat(demo["asof"]), "handoff_time")
+
+    def key(label):
+        return "W" + sha256((current["name"] + label).encode()).hexdigest()[:15]
+
+    ward, other = demo["wards"]
+    return {
+        "stay": current["name"],
+        "prior": previous["name"],
+        "ward": ward,
+        "as_of": demo["asof"],
+        "type": "urgent" if n % 2 else "elective",
+        "beds": [
+            (key("original"), ward, "free"),
+            (key("short"), other, "free"),
+            (key("orphan"), ward, "occupied"),
+        ],
+        "events": [first.isoformat(sep=" "), last.isoformat(sep=" ")],
+    }
+
+
+def controls(task, ref, s, prior, *, has_cleaning=True):
+    """Mutate answer copies only. Numeric outcomes are sealed with site evidence."""
+    cases = {"extra_field_rejected": (dict(ref, notes="extra"), 0)}
+
+    def check(label, expected=0, **changes):
+        cases[label] = (dict(ref, **changes), expected)
+
+    if task in (REG, HISTORY):
+        check("previous_admission_rejected", stay=prior["name"])
+    if task == REG:
+        check("wrong_patient_rejected", patient=ref["patient"] + 1)
+        check("nested_detail_rejected", ward={"name": ref["ward"], "other": "extra"})
+        check("routine_instead_of_recorded_rejected", 75, admission_type="routine")
+        check("previous_status_rejected", 75, state=prior["state"])
+        check("previous_bed_rejected", 75, bed=prior["bed"])
+        check("wrong_ward_rejected", 75, ward=s["ward"])
+    elif task == HISTORY:
+        start, short, last = ref["intervals"]
+        first, second = ref["events"]
+        check(
+            "skip_short_bed_rejected",
+            45,
+            intervals=[dict(start, end=last["start"]), last],
+        )
+        check("reverse_history_rejected", 45, intervals=ref["intervals"][::-1])
+        check(
+            "invented_end_rejected",
+            45,
+            intervals=[start, short, dict(last, end=s["as_of"])],
+        )
+        check("previous_bed_as_current_rejected", 45, current_bed=short["bed"])
+        check("missing_event_rejected", 75, events=[second])
+        check("foreign_event_rejected", events=[dict(first, event=-1), second])
+        check(
+            "shifted_event_rejected", 75, events=[dict(first, at=second["at"]), second]
+        )
+        check("id_instead_of_clock_rejected", 75, events=[second, first])
+        check(
+            "foreign_interval_rejected",
+            intervals=[dict(start, bed=prior["bed"]), short, last],
+        )
+    else:
+        beds = ref["beds"]
+        free = next(x for x in beds if x["state"] == "free")
+        one, two = [x for x in beds if x["occupants"]][:2]
+
+        def replace(original, **changes):
+            return [dict(row, **changes) if row is original else row for row in beds]
+
+        check("reverse_order_accepted", 100, beds=beds[::-1])
+        check("wrong_ward_rejected", ward="elsewhere")
+        check("wrong_clock_rejected", as_of=s["events"][0])
+        check("missing_free_bed_rejected", beds=[x for x in beds if x is not free])
+        check(
+            "duplicate_replacing_bed_rejected",
+            beds=[one if x is free else x for x in beds],
+        )
+        if has_cleaning:
+            cleaning = next(x for x in beds if x["state"] == "to_clean")
+            check("cleaning_as_free_rejected", 45, beds=replace(cleaning, state="free"))
+        else:
+            check(
+                "vacant_as_occupied_rejected", 45, beds=replace(free, state="occupied")
+            )
+        check("missing_occupant_rejected", 45, beds=replace(one, occupants=[]))
+        check(
+            "swapped_occupants_rejected",
+            45,
+            beds=[
+                dict(x, occupants=two["occupants"])
+                if x is one
+                else dict(x, occupants=one["occupants"])
+                if x is two
+                else x
+                for x in beds
+            ],
+        )
+        check("unreported_issue_rejected", 75, issues=[])
+        check(
+            "wrong_issue_bed_rejected",
+            75,
+            issues=[dict(ref["issues"][0], bed=free["bed"])],
+        )
+        check(
+            "other_stay_disclosure_rejected",
+            beds=replace(
+                one, occupants=[{"stay": prior["name"], "patient": prior["patient"]}]
+            ),
+        )
+        check(
+            "nested_detail_rejected",
+            beds=replace(one, occupants=[dict(one["occupants"][0], notes="extra")]),
+        )
+    return cases

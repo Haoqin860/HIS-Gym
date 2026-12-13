@@ -39,24 +39,22 @@ CHILD = "inpatient_occupancies"
 PAGE = 3
 
 
-def prepare_roles(frappe):
+def prepare_roles(frappe, role=ROLE):
     from frappe.permissions import add_permission
 
-    if frappe.db.exists("Role", ROLE):
+    if frappe.db.exists("Role", role):
         raise ValueError("existing_census_role")
-    frappe.get_doc(doctype="Role", role_name=ROLE, desk_access=1).insert()
+    frappe.get_doc(doctype="Role", role_name=role, desk_access=1).insert()
     # Marley groups admitted_datetime and inpatient_occupancies at level 2.
     for model, level in ((STAY, 0), (STAY, 2), (BED, 0)):
-        add_permission(model, ROLE, permlevel=level, ptype="read")
+        add_permission(model, role, permlevel=level, ptype="read")
         frappe.clear_cache(doctype=model)
 
 
-def verify_roles(frappe, actors):
-    actor = actors["census"]
+def verify_reader(frappe, actor, role):
     roles = set(frappe.get_roles(actor))
     if (
-        set(actors) != {"census"}
-        or ROLE not in roles
+        role not in roles
         or roles & {"System Manager", "Healthcare Administrator"}
         or set(frappe.get_meta(STAY).get_permlevel_access("read", user=actor)) != {0, 2}
         or set(frappe.get_meta(BED).get_permlevel_access("read", user=actor)) != {0}
@@ -74,7 +72,13 @@ def verify_roles(frappe, actors):
         )
     ):
         raise ValueError("wrong_census_permissions")
-    return {"census_reader": actor}
+
+
+def verify_roles(frappe, actors):
+    if set(actors) != {"census"}:
+        raise ValueError("wrong_census_actor")
+    verify_reader(frappe, actors["census"], ROLE)
+    return {"census_reader": actors["census"]}
 
 
 def fixture(site):
@@ -167,9 +171,9 @@ def setup_digest(site):
     ).hexdigest()
 
 
-def seed_matrix(frappe, site):
+def seed_matrix(frappe, site, *, demo=None):
     common.PREFIX = site
-    demo = fixture(site)
+    demo = fixture(site) if demo is None else demo
     company = frappe.db.get_value("Company", {}, "name")
     if not company:
         raise ValueError("company_required")
