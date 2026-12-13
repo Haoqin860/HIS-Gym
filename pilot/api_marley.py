@@ -184,7 +184,7 @@ def runtime_worker():
         diagnostic = str(exc) if type(exc) is NativeFailure else type(exc).__name__
         if phase == "seed_synthetic_readonly_inputs":
             stage = getattr(bank, "SETUP_STAGE", None)
-            if stage in ("directory_prerequisites", "directory_items", "directory_beds", "directory_occupancy", "directory_suppliers", "directory_orders", "records_dictionary", "records_charts", "records_visits", "records_orders", "resource_company", "resource_type_insert", "resource_group_insert", "resource_unit_insert"):
+            if stage in ("rx_dictionary", "rx_items", "rx_encounters", "rx_prescriptions", "rx_orders", "directory_prerequisites", "directory_items", "directory_beds", "directory_occupancy", "directory_suppliers", "directory_orders", "records_dictionary", "records_charts", "records_visits", "records_orders", "resource_company", "resource_type_insert", "resource_group_insert", "resource_unit_insert"):
                 phase = stage
         emit(output, {"fatal": f"{phase}: {diagnostic}"})
     finally:
@@ -308,7 +308,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
     }
     if business_file:
         mounts[business_file.resolve()] = "/workflow_bank.py"
-        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_census.py", "api_marley_ward.py", "api_marley_queue.py", "api_marley_missing.py", "api_marley_resource.py", "api_marley_records.py", "api_marley_directory.py", "api_marley_bed.py", "api_marley_window.py", "api_marley_identity.py"}:
+        if business_file.name in {"api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_census.py", "api_marley_ward.py", "api_marley_queue.py", "api_marley_missing.py", "api_marley_resource.py", "api_marley_records.py", "api_marley_directory.py", "api_marley_bed.py", "api_marley_rx.py", "api_marley_window.py", "api_marley_identity.py"}:
             mounts[Path(__file__).with_name("api_marley_sites.py").resolve()] = "/period_common.py"
         if business_file.name == "api_marley_bed.py":
             mounts[Path(__file__).with_name("api_marley_directory.py").resolve()] = "/directory_common.py"
@@ -358,7 +358,7 @@ def run(project, evidence, tracking, scope_path=DATA / "marley-api-scope.json", 
         summary.update(site="h30/" + case.hospital, setup_sha256=results[0]["setup_sha256"])
     (evidence / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     tracking(phase="export", step=1, of=1, m={"checked": len(receipts), "api_passed": passed})
-    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_census.py", "api_marley_ward.py", "api_marley_queue.py", "api_marley_missing.py", "api_marley_resource.py", "api_marley_records.py", "api_marley_directory.py", "api_marley_bed.py", "api_marley_window.py", "api_marley_identity.py"}:
+    if business_file and business_file.name in {"api_marley_sites.py", "api_marley_period.py", "api_marley_lab.py", "api_marley_catalog.py", "api_marley_census.py", "api_marley_ward.py", "api_marley_queue.py", "api_marley_missing.py", "api_marley_resource.py", "api_marley_records.py", "api_marley_directory.py", "api_marley_bed.py", "api_marley_rx.py", "api_marley_window.py", "api_marley_identity.py"}:
         return summary
 
 
