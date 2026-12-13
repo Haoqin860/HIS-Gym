@@ -517,6 +517,7 @@ def run_grid(
     execute,
     protected_tables,
     review_rule_pins=None,
+    repeat_totals_at_export=True,
 ):
     if review_rule_pins is not None and set(review_rule_pins) != set(tasks):
         raise ValueError("review_rule_scope")
@@ -569,6 +570,6 @@ def run_grid(
         step=1,
         of=1,
         unit="summary",
-        m={**metrics, completion: summary[completion]},
+        m={**(metrics if repeat_totals_at_export else {}), completion: summary[completion]},
     )
     return 0 if len(rows) == sum(counts.values()) == expected else 1
