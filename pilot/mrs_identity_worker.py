@@ -149,6 +149,8 @@ def prepare(query, http, site, cohorts, dictionary):
         ids.append(uid(common.response("person", status, response, (200, 201))["uuid"]))
     require(len(set(ids)) == len(rows))
     mark("legacy_records")
+    # This cold schema defaults location_id to 0, which has no location row.
+    # Legacy ID explicitly declares NOT_USED, so leave the nullable FK unset.
     statements = ["START TRANSACTION;"]
     for record, person in zip(rows, ids, strict=True):
         code, _, _, phone, state, _ = record
@@ -162,8 +164,8 @@ def prepare(query, http, site, cohorts, dictionary):
             INSERT INTO patient(patient_id,creator,date_created,voided,voided_by,date_voided,void_reason)
               VALUES(@pid,{creator},NOW(),{inactive},IF({inactive},{creator},NULL),
                      IF({inactive},NOW(),NULL),IF({inactive},'inactive demo chart',NULL));
-            INSERT INTO patient_identifier(patient_id,identifier,identifier_type,preferred,creator,date_created,voided,uuid)
-              VALUES(@pid,'{code}',{idtype},1,{creator},NOW(),0,'{chart}');
+            INSERT INTO patient_identifier(patient_id,identifier,identifier_type,preferred,location_id,creator,date_created,voided,uuid)
+              VALUES(@pid,'{code}',{idtype},1,NULL,{creator},NOW(),0,'{chart}');
             INSERT INTO person_attribute(person_id,value,person_attribute_type_id,creator,date_created,voided,uuid)
               VALUES(@pid,'{phone}',{phone_type},{creator},NOW(),0,'{attr}');""")
     query("\n".join(statements + ["COMMIT;"]))
@@ -184,7 +186,8 @@ def oracle(query, cohorts):
             JOIN person_attribute_type z ON z.person_attribute_type_id=a.person_attribute_type_id
             WHERE CONCAT(n.given_name,' ',n.family_name)='{name}' AND n.voided=0 AND n.preferred=1
             AND p.voided=0 AND p.birthdate_estimated=0 AND i.voided=0 AND i.preferred=1
-            AND t.name='{CHART}' AND t.retired=0 AND a.voided=0 AND z.name='{PHONE}' AND z.retired=0""")
+            AND t.name='{CHART}' AND t.retired=0 AND i.location_id IS NULL
+            AND a.voided=0 AND z.name='{PHONE}' AND z.retired=0""")
         rows = []
         for line in text.splitlines():
             person, code, title, birth, phone, flag = line.split("\t")
@@ -202,7 +205,10 @@ def oracle(query, cohorts):
                     ),
                 )
             )
-        require(sorted(r for _, r in rows) == sorted(group))
+        if len(rows) != 3:
+            raise ValueError("unexpected legacy cohort size")
+        if sorted(r for _, r in rows) != sorted(group):
+            raise ValueError("legacy cohort content differs")
         result.append(sorted(rows))
     require(len({k for g in result for k, _ in g}) == 15)
     return result
@@ -214,7 +220,15 @@ def search(get, title):
     page = get("patient?" + urlencode(params))
     require(not any(link.get("rel") == "next" for link in page.get("links", [])))
     rows = page["results"]
-    require(len(rows) == 2 and all(row["voided"] is False for row in rows))
+    # Separate an empty index, an incomplete pair, and a returned decoy in the traceback.
+    if not rows:
+        raise ValueError("empty patient search")
+    if len(rows) == 1:
+        raise ValueError("incomplete patient search")
+    if len(rows) != 2:
+        raise ValueError("ambiguous patient search")
+    if not all(row["voided"] is False for row in rows):
+        raise ValueError("inactive search hit")
     keys = [uid(row["uuid"]) for row in rows]
     require(len(set(keys)) == 2)
     return keys
