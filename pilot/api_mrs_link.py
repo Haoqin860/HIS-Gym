@@ -317,6 +317,14 @@ def validate(raw, bank=DEFAULT):
         type(detail["changed_technical_tables"]) is list
         and set(detail["changed_technical_tables"]) <= bank.worker.TECHNICAL
     )
+    counts = getattr(bank, "CONTROL_COUNTS", None)
+    if counts is not None:
+        observed = detail.get("control_counts")
+        require(
+            type(observed) is dict
+            and observed == counts
+            and all(type(n) is int for n in observed.values())
+        )
     expected = getattr(bank, "HANDOFF_POINTS", None)
     if expected is not None:
         scores = detail.get("handoff_points")
@@ -335,6 +343,7 @@ def validate(raw, bank=DEFAULT):
             "native_actor_verified",
             "read_only_role_verified",
             *(("handoff_points",) if expected is not None else ()),
+            *(("control_counts",) if counts is not None else ()),
         )
     }
 

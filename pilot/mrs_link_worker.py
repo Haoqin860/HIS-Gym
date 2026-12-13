@@ -185,7 +185,7 @@ def install(http, query, *, role_name=ROLE, privileges=PRIVILEGES):
             actor_credentials=auth,
             bulk_status=True,
         )
-        return response(path.partition("/")[0], status, result, (200,))
+        return response(path.partition("?")[0].partition("/")[0], status, result, (200,))
 
     confirm()
     return get, confirm
