@@ -583,6 +583,10 @@ def run(project, evidence, tracking, *, bank=None):
                 "census_reader_permissions",
                 "patient_reader_permissions",
                 "seed_synthetic_readonly_inputs",
+                "resource_company",
+                "resource_type_insert",
+                "resource_group_insert",
+                "resource_unit_insert",
                 "app_start",
                 "rest_authentication",
                 "independent_sql_baseline",
@@ -625,7 +629,6 @@ def run(project, evidence, tracking, *, bank=None):
         json.dumps({**summary, "receipts": totals}, indent=2)
     )
     print("SITE_SUMMARY", json.dumps(summary), flush=True)
-    tracking(
-        phase="export", step=1, of=1, unit="summary", m={k: summary[k] for k in ("checked", "api_passed", "all_six")}
-    )
+    # Preserve the six per-site points. Export restarts at step 1.
+    tracking(phase="export", step=1, of=1, unit="summary", m={"all_six": summary["all_six"]})
     return 0 if summary["api_passed"] == planned else 1
