@@ -349,6 +349,15 @@ WORK = dict(
 )
 
 
+class Measured:
+    """Attach only numeric outcomes, never submitted values or reference data."""
+
+    def __init__(self, checks, points, rule):
+        if not points or any(type(v) is not int or not 0 <= v <= 100 for v in points.values()):
+            raise ValueError("invalid_points")
+        self.checks, self.points, self.rule = checks, points, rule
+
+
 def attempt(c, site, task, check, baseline, *, roles=WORKFLOWS):
     if c.protected() != baseline:
         raise RuntimeError("untrusted_start")
@@ -371,6 +380,10 @@ def attempt(c, site, task, check, baseline, *, roles=WORKFLOWS):
         record["native_actor_verified"] = True
         c.stage = "read_" + task
         checks = check(c, role)
+        if isinstance(checks, Measured):
+            measured = checks
+            checks = measured.checks
+            record.update(handoff_points=measured.points, review_rule_sha256=measured.rule)
         if not checks or any(type(v) is not bool for v in checks.values()):
             raise RuntimeError("invalid_check_shape")
         record.update(
