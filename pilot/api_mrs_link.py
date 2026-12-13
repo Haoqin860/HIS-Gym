@@ -345,7 +345,7 @@ def request_failure(work):
     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 32:
         value = path.read_bytes()
         if re.fullmatch(
-            rb"(role|person|user|session|visit|patient|encounter|concept) [1-5][0-9]{2}",
+            rb"(role|person|user|session|visit|patient|encounter|concept|report) [1-5][0-9]{2}",
             value,
         ):
             op, code = value.decode("ascii").split()

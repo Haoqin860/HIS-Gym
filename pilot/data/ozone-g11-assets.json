@@ -1,0 +1,129 @@
+{
+  "H30-OZONE-P02": {
+    "CODED": {
+      "layers": [
+        "266002e6c81737fbe39f9ae03d0193b83af074bea011136aaac384c253c54aad",
+        "2248d07e4a9c2d9a864f787f65088aab672e27162fe62be46d1071b82950835e"
+      ],
+      "oracle": "eb8a510bcac04ae40f07db226d2ca869dab5cc6912a82c935cc67d90268ee93b",
+      "raw": "017de7678413ec93cf7345825204d1cfce61ac8d8406137b9e62a46a01b0c53d",
+      "source": "29769e6295346ac52e99bc.json"
+    },
+    "ENCOUNTER": {
+      "layers": [
+        "266002e6c81737fbe39f9ae03d0193b83af074bea011136aaac384c253c54aad",
+        "e51a87409641181558310c857260c01d549d3b98c0f93af886bea75b51d25e70"
+      ],
+      "oracle": "fdbb27186b2beb851c208c1685ede8936aa207fd168427da12f6d186fcbd971d",
+      "raw": "2b5902cfbb3637b1746daec73aa2db362e496841b7daa60c1557520d57ffde86",
+      "source": "a2d842cd63e416fef34d21.json"
+    },
+    "PATIENT": {
+      "layers": [
+        "266002e6c81737fbe39f9ae03d0193b83af074bea011136aaac384c253c54aad",
+        "fd257fc459c0fe3f03b24af923a8ad80064105056d9d3d350752f19a22ca45b3"
+      ],
+      "oracle": "84de02b46495bad4168f5dfab45c05262e77dd4f607d151db1e017ed1877d427",
+      "raw": "76e5d3a08d382e280080a02a49685108770abddf46f3826085c27fe4a7fb9ca9",
+      "source": "b893ad10bba5c955b1fde6.json"
+    },
+    "VISIT": {
+      "layers": [
+        "266002e6c81737fbe39f9ae03d0193b83af074bea011136aaac384c253c54aad",
+        "d65eebe60484825380b6380a763b2ddba5525261810bf839aa1520a1c33c8eba"
+      ],
+      "oracle": "2f3c8822a8da88b6daa158cae0b5ecddce2bae4b7cdb562478960f8d6deaf225",
+      "raw": "cb60ac7ab88901809f55688cc2b9d70757942296bd6f2c2a7f5a6502d4545084",
+      "source": "04d4a6eb187727284d1ea1.json"
+    }
+  },
+  "H30-OZONE-P03": {
+    "VISIT": {
+      "layers": [
+        "ebb2bd6804a3b3fc4db8061a380df7e7e5b58a53e94208fb7c327d6f7885b7cd",
+        "6e79503a3e5eeec2092eedc8d19659eac5f9d47767a4b0c337c65ff1dbd96380"
+      ],
+      "oracle": "e03f5ac94125aada23b7e148a0b74743ff48216492dcb1db25688ff47b296da1",
+      "raw": "8ca3b422822f03d24d847307040b3018e01f2e596bd1ec4b3f3711020166218d",
+      "source": "fdafb1c65898356096063f.json"
+    }
+  },
+  "H30-OZONE-P04": {
+    "CODED": {
+      "layers": [
+        "7c5640985516d3023501747eb737fda7f076cbfbe9338eb77352780aa570b700",
+        "0fcc4608b77ef0465044caf95a1ae480e7f48d47e40b4f2347eec655001b6d56"
+      ],
+      "oracle": "2d68a26f2727ef2a18bea6b854cbe7a6e828a0015ff94f237a3a87c1d5b5a2a6",
+      "raw": "4d0cfe7caedbf97164a6056919feb6c804c959ac1a0603fc08c401aea8e39cb2",
+      "source": "3c99a335958b7ae6a8062c.json"
+    },
+    "ENCOUNTER": {
+      "layers": [
+        "7c5640985516d3023501747eb737fda7f076cbfbe9338eb77352780aa570b700",
+        "ee36caaffb80ca31296d206189b538d6d87343a341f20144504d0c6aac2fa0be"
+      ],
+      "oracle": "46463c41a368f5208a1b945204e2ed605fbecbee65cb29ad17ede5e0b13de8bc",
+      "raw": "a67a2bbd91daa346a64984fa6f564615637063ec3128b4bdfb3d2604c974faca",
+      "source": "d6e9bc3ca09f5b169f5cbf.json"
+    },
+    "PATIENT": {
+      "layers": [
+        "7c5640985516d3023501747eb737fda7f076cbfbe9338eb77352780aa570b700",
+        "54f0fc88088a47a3e868eacd95bc9d1e384687a959860dcd5b1f559fce9c747c"
+      ],
+      "oracle": "5c8e7802cf77ec4106892c9cbace9127c912827b331767ad34c6628ca1f42f95",
+      "raw": "70827a16cbc899c9b768b086d28cdf0b3a0bde90ade8945ed62d83bb1c7fb030",
+      "source": "10235c174d2eded66184b1.json"
+    }
+  },
+  "H30-OZONE-P05": {
+    "CODED": {
+      "layers": [
+        "fb2d86e6b42b1988b1a9abe4e07f58f15f41777ff2a66861141518e45ae915b7",
+        "0e77d87862050ed3fdcd5a39c1d85562ff4a02105d9ec6d63482995e47f94ae4"
+      ],
+      "oracle": "1c59aa4e464eb249d5e54f4c22a146c10e08d5fb6ecba042d31eb6b18f2ae39c",
+      "raw": "62d1c59e1eb9bdb391111131b34cf5e755dcbd05a989ba0a8d6a81cfbca25d1e",
+      "source": "8152c710beae04d4918a34.json"
+    },
+    "ENCOUNTER": {
+      "layers": [
+        "fb2d86e6b42b1988b1a9abe4e07f58f15f41777ff2a66861141518e45ae915b7",
+        "ed85fda503c016bb0ae748426cf5c8d05306209c588730961b69fcd0e7512b93"
+      ],
+      "oracle": "ecf53248ec01609ee9daaaafab8c5614d09b6c54e989c4241ce2d23bb2499aed",
+      "raw": "42ccc4a85cae659038e0e3c432f04007aa673c026bf4c8800d404f87d879778a",
+      "source": "c055b16e949acbb2fb4f9c.json"
+    },
+    "PATIENT": {
+      "layers": [
+        "fb2d86e6b42b1988b1a9abe4e07f58f15f41777ff2a66861141518e45ae915b7",
+        "db47fa890884be9a4f7ea7c366058cb74c40c4e4253cf176fb8b5786d5b65f89"
+      ],
+      "oracle": "21dca136cfe3dbf7cd3e84819577d0b91a98168c99b8e03528821e28dc3d13c5",
+      "raw": "a8f3d01c9c2b120d1264b40b3bbbe9a601c898f0a7fb73298b62f9adda4984db",
+      "source": "b501fe066b394bfb9afff9.json"
+    },
+    "VISIT": {
+      "layers": [
+        "fb2d86e6b42b1988b1a9abe4e07f58f15f41777ff2a66861141518e45ae915b7",
+        "9e0fa961fee43275a7aa18100c2b7040d4f3ff31c91dc2a96473f022fe2100f1"
+      ],
+      "oracle": "d1dfc16a5108b4371425eed994dfb276b4090244648c0f634400042f1d7bb3fc",
+      "raw": "bfd751acacde30017dd182c9c97890e55b54f6253737e55ff167eacc956c40e5",
+      "source": "95ec41ba9faf7fe262c261.json"
+    }
+  },
+  "H30-OZONE-P06": {
+    "ENCOUNTER": {
+      "layers": [
+        "a960f677c0798fc70512c97b724920c632d5b70bf1521393c3579f246b0a6a6b",
+        "ff9a86750b4e767d30239d9483b4ef32386d8c564ddc7baed7230bc94dc76853"
+      ],
+      "oracle": "81e99670b5437de8d37b88b9f26ba3cef881060bacd03b59785a2076576be3e7",
+      "raw": "308a2576a5c61e641fcda7b3b97cfc8f78b06fd39aaff47280d34f1fd1dc4dae",
+      "source": "38554f56ba664d95fcf1e3.json"
+    }
+  }
+}
