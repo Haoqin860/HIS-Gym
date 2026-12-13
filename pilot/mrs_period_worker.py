@@ -49,7 +49,7 @@ ORIGIN = "http://127.0.0.1:8080"
 
 
 def mark(stage):
-    require(stage in STAGES)
+    require(stage in STAGES or stage == "default_view")
     Path("/work/phase").write_text(stage)
 
 
@@ -96,6 +96,9 @@ class ReportClient:
         self.setup = None
         return 200, self.fetch(SESSION)
 
+    def on_failure(self, path, exc):
+        return False
+
     def fetch(self, path, params=None, form=None):
         require(self.reader and path in (SESSION, DEFINITIONS, FORM, TOKEN))
         require(
@@ -117,7 +120,7 @@ class ReportClient:
         try:
             response = self.opener.open(req, timeout=40)
         except urllib.error.HTTPError as exc:
-            if 100 <= exc.code < 600:
+            if 100 <= exc.code < 600 and not self.on_failure(path, exc):
                 Path("/work/request-failure").write_text(f"report {exc.code}")
             raise ValueError("report request failed") from None
         with response as r:

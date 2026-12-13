@@ -356,7 +356,7 @@ def request_failure(work):
 def phase(work, bank=DEFAULT):
     if (work / "phase").is_file():
         stage = (work / "phase").read_text()
-        if stage in bank.worker.STAGES:
+        if stage in bank.worker.STAGES or (stage == "default_view" and hasattr(bank, "audit_access")):
             return stage
     try:
         if (
@@ -455,6 +455,8 @@ def one_site(project, evidence, site, progress, bank=DEFAULT):
             if raw.get("status") == "PASS":
                 stage = "verification"
             detail = validate(raw, bank)
+            if hasattr(bank, "audit_access"):
+                detail["catalogue_access"] = bank.audit_access(raw["trials"][0])
             stats = raw["trials"][0]["startup_audit"]
             require(
                 type(stats) is dict
@@ -505,6 +507,9 @@ def one_site(project, evidence, site, progress, bank=DEFAULT):
         "review_rule_sha256": bank.RULE,
         **detail,
     }
+    access = hasattr(bank, "audit_access")
+    if access:
+        row.update(status="diagnostic_only", benchmark_credit=False, business_api=False)
     volume = {
         "site": key,
         "version": bank.VERSION,
@@ -522,6 +527,9 @@ def one_site(project, evidence, site, progress, bank=DEFAULT):
     target = evidence / site / "summary.json"
     target.parent.mkdir()
     target.write_text(json.dumps(volume, indent=2) + "\n")
+    if access:
+        print("ROLE_AUDIT", json.dumps(row), flush=True)
+        return row
     print("API_AUDIT", json.dumps(row), flush=True)
     print(
         "SITE_AUDIT",
