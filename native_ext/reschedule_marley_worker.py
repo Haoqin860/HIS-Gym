@@ -388,6 +388,23 @@ if(mode==="adjust"){
     if(window.scrollY>0)return {action:{type:"scroll",dx:0,dy:-620}};
     return null;
 }
+if(mode==="why"){
+    const cards=modal.map(plain).join(" ");
+    const changed=all(document,".page-head .indicator-pill").some(e=>box(e)&&/not saved/i.test(plain(e)));
+    return [
+        modal.length?"dialog":"",overlay.length?"overlay":"",changed?"dirty":"",
+        /permi|denied|authori/i.test(cards)?"rights":"",
+        /please|mandatory|required|missing|invalid/i.test(cards)?"validation":"",
+        /overlap|already|booked|conflict/i.test(cards)?"collision":"",
+        /payment|fee validity|invoice/i.test(cards)?"billing":"",
+        /customer|patient|practitioner/i.test(cards)?"person":"",
+        /service unit|schedule|slot/i.test(cards)?"room":"",
+        /you want|confirm|are you sure/i.test(cards)?"confirmation":"",
+        /exception|traceback|server error/i.test(cards)?"exception":"",
+        /appointment type/i.test(cards)?"kind":"",
+        /saved|success/i.test(cards)?"notice":""
+    ].filter(Boolean).join("_")||"other";
+}
 if(mode==="finish"){
     if(blocked||all(document,".page-head .indicator-pill").some(e=>box(e)&&/not saved/i.test(plain(e))))return null;
     return {form:true};
@@ -446,6 +463,26 @@ class Desk(session.Desk):
             try:
                 return self.stable("retime_" + phase, _RETIME, phase, *args)
             except shared._Diagnostic:
+                if phase == "finish":
+                    summary = self.browser.evaluate(_RETIME, "why", *args)
+                    if isinstance(summary, str) and set(summary.split("_")) <= {
+                        "dialog",
+                        "overlay",
+                        "dirty",
+                        "rights",
+                        "validation",
+                        "collision",
+                        "billing",
+                        "person",
+                        "room",
+                        "confirmation",
+                        "exception",
+                        "kind",
+                        "notice",
+                        "other",
+                    }:
+                        raise shared._Diagnostic("retime_save_" + summary) from None
+                    raise
                 if phase not in ("slot", "book"):
                     raise
                 summary = self.browser.evaluate(_RETIME, "probe", *args)
@@ -599,7 +636,25 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             desk.inspect()
             return browser.act(msg["action"])
         if op == "next":
-            result = ward._guard("retime_navigation", next, desk.steps)
+            try:
+                result = ward._guard("retime_navigation", next, desk.steps)
+            except shared._Diagnostic as exc:
+                # This diagnostic is terminal. Its categories never return to
+                # the action generator, nor can they create a scored record.
+                if not str(exc).startswith("retime_save_"):
+                    raise
+                category = "unknown"
+                try:
+                    receipt = oracle.verify(sid, shared._sid(browser))
+                    if not receipt["preserved"]:
+                        category = "collateral_" + receipt["cause"]
+                    elif receipt["read_only"]:
+                        category = "unchanged"
+                    else:
+                        category = "changed" if receipt["facts"]["scope_safe"] else "otherwrite"
+                except Exception:
+                    pass
+                raise shared._Diagnostic(str(exc) + "_" + category) from None
             if "records" in result:
                 ward._guard("retime_clock_check", oracle.check_display, desk.clocks)
             return result
