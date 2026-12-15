@@ -1,6 +1,7 @@
 """Pure controls for a pre-existing checked-in appointment to encounter handoff."""
 
 import json
+import os
 import unittest
 from copy import deepcopy
 from unittest.mock import patch
@@ -143,6 +144,33 @@ except ModuleNotFoundError as exc:
 
 @unittest.skipUnless(gnu, "requires the sealed pilot")
 class SaoQueue(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "local Chromium probe")
+    def test_open_record_uses_only_unique_visible_icon(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.set_content("""<div id=tabs><div class=form-many2one><div class=input-group>
+                  <input readonly value="Case Demo">
+                  <span class=icon-primary><img width=17 height=17 title="Open the record"></span>
+                  <span class=icon-secondary><img width=17 height=17 title="Clear the field"></span>
+                </div></div></div>""")
+
+                def link():
+                    return page.evaluate("s=>new Function(s)()", gnu.ui._OPEN_PATIENT)
+
+                self.assertEqual(link()["type"], "click")
+                page.locator(".icon-primary").evaluate("e=>e.style.opacity=0")
+                self.assertIsNone(link())
+                page.locator(".icon-primary").evaluate(
+                    "e=>{e.style.opacity=1;e.parentNode.append(e.cloneNode(true))}"
+                )
+                self.assertIsNone(link())
+            finally:
+                browser.close()
+
     def test_master_selection_needs_the_linked_patient_uid(self):
         rows = [dict(display=[("PUID", key)], selected=False) for key in ("PC12345", "PCABCDF")]
         pick = gnu.ui._master

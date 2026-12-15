@@ -26,6 +26,42 @@ return null;
 """
 
 
+# Sao exposes this many-to-one action as a clickable image, separately
+# from the Clear control. Only accept the painted patient editor.
+_OPEN_PATIENT = r"""
+const root=document.querySelector('#tabs');
+if (!root || document.querySelector('.modal.in,.modal.show'))return null;
+const hit=(e)=>{
+ if(!e)return null;
+ const b=e.getBoundingClientRect();
+ if(!b.width||!b.height||b.left<0||b.top<0||b.bottom>innerHeight||b.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement){
+   const s=getComputedStyle(n);
+   if(s.visibility!=='visible'||+s.opacity===0||s.display==='none')return null;
+ }
+ const x=Math.floor(b.left+b.width/2),y=Math.floor(b.top+b.height/2);
+ const over=document.elementFromPoint(x,y);
+ return e.contains(over)||(over&&over.contains(e)&&getComputedStyle(e).pointerEvents==='none')
+    ?{type:"click",x,y}:null;
+};
+const opens=[];
+for(const el of root.querySelectorAll('.form-many2one input:not([type=hidden])')){
+ if(!hit(el)||el.closest('.treeview,.filter-box')||el.scrollLeft) continue;
+ const input=el.closest('.input-group');
+ const label=document.getElementById(el.getAttribute("aria-labelledby"));
+ const patient=hit(label)&&/^patient\s*:?$/i.test(label.innerText.trim());
+ if(!input||(!patient&&!(el.scrollWidth<=el.clientWidth+2&&/^Case\s/i.test(el.value))))continue;
+ for(const icon of input.querySelectorAll('.icon-primary img')){
+   const action=hit(icon);
+   if (!action||icon.closest(".disabled,[aria-disabled=true]")) continue;
+   if([icon.title,icon.getAttribute("data-original-title"),icon.alt].some(
+     s=>/^Open( the record)?$/i.test((s||'').trim())))opens.push(action);
+ }
+}
+return opens.length===1?opens[0]:null;
+"""
+
+
 def _codes(display):
     return {value.strip() for _, value in display if _ADMIT.fullmatch(value.strip())}
 
@@ -144,7 +180,10 @@ class Desk(booking.Desk):
         patient = {}
         clinic.observe(patient, form["display"], self.locale, "patient")
         if "patient" not in patient:
-            link = clinic.wait(lambda: self.visits.probe("form").get("link"), "queue_booking_patient")
+            link = clinic.wait(
+                lambda: self.visits.probe("form").get("link") or self.gui.script(_OPEN_PATIENT),
+                "queue_booking_patient",
+            )
             self.visits._linked(perform, link, patient)
         if "patient" not in patient or self.active_booking() != self.q["booking"]:
             raise EpisodeError("queue_booking_changed")
@@ -218,7 +257,7 @@ class Desk(booking.Desk):
             view = self.visits.probe("form")
             clinic.observe(record, view["display"], self.locale, data.VITAL)
             if "patient" not in record:
-                link = view.get("link")
+                link = view.get("link") or self.gui.script(_OPEN_PATIENT)
                 if not link:
                     raise EpisodeError("queue_patient_control")
                 self.visits._linked(perform, link, record)
