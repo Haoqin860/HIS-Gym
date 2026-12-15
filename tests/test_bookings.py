@@ -368,6 +368,20 @@ class NativeAppointments(unittest.TestCase):
                 actual = probe(m._VIEW, "form", path)["values"]
                 self.assertEqual(actual["doctor"], r["doctor"])
                 self.assertEqual(actual["booking"], r["booking"])
+                page.evaluate("""()=>document.body.insertAdjacentHTML("beforeend",`<div class="modal">
+                   <div class="modal-header"><button aria-label="Close">×</button></div>
+                   <span>Permission denied for Healthcare Settings</span></div>`)""")
+                self.assertEqual(probe(m._VIEW, "form", path)["dismiss"]["type"], "click")
+                for error in (
+                    "No permission on Patient Appointment",
+                    "Permission denied for Healthcare Settings and Patient",
+                    "Settings unavailable",
+                    "Healthcare Settings setup",
+                    "Login denied on Healthcare Settings",
+                ):
+                    page.locator(".modal span").evaluate("(e,value)=>e.innerText=value", error)
+                    self.assertIsNone(probe(m._VIEW, "form", path))
+                page.locator(".modal").evaluate("e=>e.remove()")
                 page.locator("header").evaluate("e=>e.style.visibility='hidden'")
                 self.assertNotIn("booking", probe(m._VIEW, "form", path)["values"])
                 page.evaluate(

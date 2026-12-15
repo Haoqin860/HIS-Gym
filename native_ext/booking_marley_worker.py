@@ -296,7 +296,7 @@ if(mode==="diagnostic"){
     const text=modal.map(e=>e.innerText).join(" ");
     return {list:isList,tab:here.startsWith("/app/patient-appointment"), form:!!path && path===here,
         layout:all(document,".form-layout").some(box), related:link.test(here),
-        config:/settings|setup|configure/i.test(text), missing:/missing|not found|does not exist/i.test(text),
+        ancillary:/healthcare settings/i.test(text),config:/settings|setup|configure/i.test(text), missing:/missing|not found|does not exist/i.test(text),
         currency:/company|currency/i.test(text), reason:/mandatory|required/i.test(text),
         service:/service|unit|hospital/i.test(text), redirect:/login|access/i.test(here),
         freeze:!!overlay.length, notice:!!modal.length, denied:/permission|not permitted|denied/i.test(text),
@@ -306,6 +306,18 @@ if(mode==="diagnostic"){
         empty:all(document,".no-result,.no-results,.msg-box,.no-result-box").some(box),
         rows:!!rows.length, ten:rows.length===10, anchor:!!links.length, code:!!matches.length,
         hit:matches.some(e=>click(e)), ordinary:all(document,".list-view-container,.list-view").some(box)};
+}
+// The native invoice-button refresh may ask to read Healthcare Settings.
+// Dismiss only that one informational denial with its visible close control.
+// Never request settings, dismiss a clinical denial, or read occluded fields.
+if(mode==="form" && path===here && link.test(here) && modal.length===1 &&
+   all(document,".form-layout").some(box)){
+    const panel=modal[0], message=panel.innerText.replace(/\s+/g," ").trim();
+    if(/\bhealthcare settings\b/i.test(message) && /permission|not permitted|denied/i.test(message)
+            && !/patient|appointment|practitioner|save|cancel|confirm|delete|submit|login|sign in/i.test(message)){
+        const close=all(panel,'.modal-header .btn-modal-close,.modal-header [data-dismiss="modal"],.modal-header button[aria-label="Close"]').filter(e=>click(e));
+        if(close.length===1 && !close[0].disabled) return {dismiss:click(close[0])};
+    }
 }
 if(blocked) return null;
 if(mode==="list"){
@@ -425,6 +437,7 @@ class Desk(ward.Desk):
                 "currency",
                 "missing",
                 "config",
+                "ancillary",
                 "reason",
                 "service",
                 "invalid",
@@ -513,8 +526,14 @@ class Desk(ward.Desk):
             else:
                 raise shared._Diagnostic("booking_list_navigation")
             values = {}
+            dismissed = False
             for _ in range(8):
                 view = self.form(path)
+                if "dismiss" in view:
+                    check(not dismissed and view["dismiss"]["type"] == "click", "booking_notice_repeated")
+                    dismissed = True
+                    yield dict(action=view["dismiss"])
+                    continue
                 for name, value in view["values"].items():
                     check(
                         name != "conflict" and (name not in values or values[name] == value),
