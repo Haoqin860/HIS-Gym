@@ -22,9 +22,10 @@ from pathlib import Path
 from . import native, operator_kit, qualification, recheck, study_plan, vision
 from .bundle import RELEASE, inventory, require
 from .catalog import site_pins
-from .protocol import BadAction, Policy, decode, private_dir
+from .protocol import BadAction, decode, private_dir
 from .rubric import fingerprint
 from .study_plan import BUDGET, read, write
+from .takeover import TimedPolicy
 
 _ENTRY = """
 import sys
@@ -317,7 +318,7 @@ def _live(request, case, m, factory, stack):
         def _key():
             return key
 
-    class External(Policy):
+    class External(TimedPolicy):
         def choose(self, *values):
             try:
                 return super().choose(*values)

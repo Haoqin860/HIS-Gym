@@ -9,10 +9,10 @@ from .native import REVISION
 from .protocol import decode
 from .rubric import fingerprint
 
-PIN = "5eca6fa86d7d298acd7fb1cb399fb6b60a5e1a6c406183fd387aeb03bc1afb94"
+PIN = "23eee62ba9ec30444f5a8496c5d4bed1eaa8589f560e56880c8883e13f0174f8"
 RECORD = Path(__file__).with_name("qualified.json")
-EVENTS = {"inpatients", "encounters"}
-READS = EVENTS | {"choose", "index", "laboratory", "charts"}
+EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings"}
+READS = (EVENTS - {"cancellations", "reschedules", "postings"}) | {"choose", "index", "laboratory", "charts"}
 PAIRED = {"contact_v4", "index", "choose"} | EVENTS
 FAMILIES = PAIRED | {"agenda", "legacy", "laboratory", "charts"}
 
@@ -72,11 +72,14 @@ def inventory():
             and run["archive"]["project_copy_verified"] is True
             and run["commit"] == x["commit"]
             and len(x["seals"]) == len(set(x["seals"])) == 3
+            and len(x["gui_actions"]) == len(x["steps"]) == 3
+            and all(type(a) is type(s) is int and 0 < a < s <= 100
+                    for a,s in zip(x["gui_actions"], x["steps"], strict=True))
             and x["points"][0::2] == [100, 100]
             and 0 <= x["points"][1] < 100,
             "Unverified case",
         )
-        if x["family"] in READS:
+        if x["family"] in READS | EVENTS:
             fields = ("sql_digest", "events_sha256") if x["family"] in EVENTS else ("sql_digest",)
             require(
                 all(
@@ -100,6 +103,9 @@ def matches(cases):
     groups = defaultdict(dict)
     for name, r in cases.items():
         if r["family"] not in PAIRED:
+            continue
+        if r["family"] == "directory" and r["task"] == "UT-0B855A436A93":
+            # Product-specific classification axes are never interchangeable.
             continue
         fields = ("task", "family", "condition", "variant", "start", "profile", "stage")
         if r["family"] in EVENTS:

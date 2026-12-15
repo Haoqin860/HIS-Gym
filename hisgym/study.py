@@ -21,9 +21,10 @@ from . import comparisons, study_native, vision
 from . import study_plan as plan
 from .bundle import digest, require
 from .portable import ui
-from .protocol import Policy, private_dir
+from .protocol import private_dir
 from .rubric import fingerprint
 from .study_plan import read, write
+from .takeover import TimedPolicy, latency
 
 SCHEMA = "his/study-job/1"
 HEX = r"[0-9a-f]{64}"
@@ -229,6 +230,7 @@ def _outcome(row, summary, b, seeds):
     if safety == "violated" and points is not None:
         points = 0
     usage = _account(summary["policy"], b, row)
+    usage["first_frame_ms"] = latency(summary["policy"], summary["seconds"])
     if status == "scored":
         require(
             summary["steps"] > 0
@@ -352,7 +354,7 @@ def _runtime(study, cfg, b, kit, project):
                             return key
 
                     def play(row, path, seeds):
-                        policy = Policy(
+                        policy = TimedPolicy(
                             None,
                             client=Client(cfg, allow_remote=b["allow_remote"], strict_chat=True),
                             guide=plan.guide(row),
@@ -441,6 +443,14 @@ def _totals(records):
     for k in ("calls", "retries", "model_seconds", "input_tokens", "generated_tokens", "estimated_usd"):
         values = [u[k] for u in present]
         totals[k] = sum(values) if len(values) == len(records) and values and None not in values else None
+    times = sorted(u["first_frame_ms"] for u in present if u["first_frame_ms"] is not None)
+    totals["first_frame_ms"] = dict(
+        observed=len(times),
+        absent=len(records) - len(times),
+        median=(times[(len(times) - 1) // 2] + times[len(times) // 2]) / 2 if times else None,
+        p95=times[(95 * len(times) - 1) // 100] if times else None,
+        maximum=times[-1] if times else None,
+    )
     return totals
 
 

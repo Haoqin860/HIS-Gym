@@ -13,8 +13,8 @@ from pathlib import Path
 from . import __version__, holdout, qualification, vision
 from .bundle import digest, require
 from .catalog import check
-from .manual import manual
-from .portable import store, ui, validation
+from .interface_guides import card
+from .portable import store, validation
 from .protocol import decode, private_dir
 from .rubric import fingerprint
 
@@ -65,11 +65,7 @@ def stamp(text):
 def guide(r):
     if not r["manual"]:
         return ""
-    if r["track"] == "portable":
-        return ui.GUIDES[r["product"]]
-    if r["family"] == "contact_v4":
-        return manual("native", "contact_pair:" + r["product"] + "-")
-    return manual("native", r["product"])
+    return card(r["track"], r["product"])
 
 
 def _inputs(cohort):

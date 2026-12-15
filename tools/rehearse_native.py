@@ -27,7 +27,7 @@ from hisgym.study_plan import read, write
 from tools.operator_snapshot import rebuild
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = "his/native-rehearsal/1"
+SCHEMA = "his/native-rehearsal/2"
 MODEL = "local-empty-control"
 CONTROL = {"type": "finish", "answer": ""}
 MAX_BODY = 20 * 1024 * 1024
@@ -169,6 +169,7 @@ def _transport(folder, requests, guide):
     episode = folder / "episode"
     rows = (episode / "steps.jsonl").read_bytes().splitlines()
     require(len(rows) == len(requests) > 0, "Request count mismatch")
+    stages = []
     for i, (record, observation) in enumerate(zip(rows, requests, strict=True)):
         step = decode(record)
         stage = read(episode / f"stage-{i:02}.json")
@@ -182,6 +183,8 @@ def _transport(folder, requests, guide):
             and step["step"] == i,
             "Different stage observation",
         )
+        stages.append(fingerprint(stage))
+    return stages
 
 
 def control(kit, project, folder, row, plan, fmt):
@@ -219,7 +222,7 @@ def control(kit, project, folder, row, plan, fmt):
         report["phase"] = "outcome"
         result, usage = study._outcome(row, summary, binding, {})
         report["phase"] = "frames"
-        _transport(folder, requests, study_plan.guide(row))
+        stages = _transport(folder, requests, study_plan.guide(row))
         report["passed"] = bool(
             result["status"] == "scored"
             and result["score"] == summary["score"] == 0
@@ -229,6 +232,8 @@ def control(kit, project, folder, row, plan, fmt):
             and report["actions"] == 0
             and report["independent"]
         )
+        if report["passed"]:
+            report.update(stages=stages, first_frame_ms=usage["first_frame_ms"])
         report["phase"] = "done"
     except study_native.WorkerError as exc:
         report["phase"] = exc.phase
@@ -298,6 +303,7 @@ def main():
         source=os.environ["ORX_COMMIT"],
         kit=operator_kit.PIN,
         registry=qualification.PIN,
+        inputs=plan["inputs"],
         control=CONTROL,
         allocation=jobs,
         model_requests=0,

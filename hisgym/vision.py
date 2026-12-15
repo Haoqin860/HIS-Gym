@@ -76,7 +76,8 @@ def read_config(path, *, native, allow_remote):
     return validate_config(cfg, native=native, allow_remote=allow_remote)
 
 
-def validate_config(cfg, *, native, allow_remote):
+def _settings(cfg, *, native, allow_remote):
+    """Parse non-secret settings. Only validate_config authorizes a usable client."""
     defaults = {
         "format": "chat",
         "frames": 2,
@@ -127,6 +128,12 @@ def validate_config(cfg, *, native, allow_remote):
         "Invalid per-million token prices",
     )
     _endpoint(cfg["base_url"], allow_remote is True and not native)
+    return cfg
+
+
+def validate_config(cfg, *, native, allow_remote):
+    cfg = _settings(cfg, native=native, allow_remote=allow_remote)
+    revision = cfg["revision"]
     if cfg["auth"]:
         key = _credential()
         require(
