@@ -116,7 +116,9 @@ if(phase==="issue"){
   /filter/i.test(s)?"filter":"",/list/i.test(s)?"list":"",
   /report/i.test(s)?"report":"",/read/i.test(s)?"read":"",
   /write|create/i.test(s)?"write":"",/doctype|doc type/i.test(s)?"model":"",
-  /error/i.test(s)?"error":"",all(".filter-x-button,.clear-filters").some(b=>click(b))?"filtered":""]
+  /error/i.test(s)?"error":"",rows.some(r=>all("a[href]",r).some(e=>e.pathname.startsWith(base+"/")&&click(e)))?"link":"nolink",
+  all(".no-result,.no-results,.no-result-box,.list-view .msg-box").some(box)?"empty":"",
+  all(".filter-x-button,.clear-filters").some(b=>click(b))?"filtered":""]
  .filter(Boolean).join("_")||"unknown";
 }
 if(phase==="state"){
@@ -148,7 +150,15 @@ if(phase==="trace"){
  return {kind:doc,page:path,fields};
 }
 if(phase==="list"){
- if(!isList||rows.length!==(kind==="report"?2:4))return null;
+ if(!isList)return null;
+ if(rows.length!==(kind==="report"?2:4)){
+    if(kind==="order"){
+      const clear=all(".filter-x-button,.clear-filters,.filter-section button").find(e=>
+        !e.disabled&&click(e)&&(e.matches(".filter-x-button,.clear-filters")||/^clear (?:all )?filters?$/i.test(text(e))));
+      if(clear)return {clear:click(clear)};
+    }
+    return null;
+ }
  const entries=[];
  for(const row of rows){
    const a=all("a[href]",row).find(e=>e.origin===location.origin&&
@@ -267,6 +277,9 @@ class Desk(ward.Desk):
                 "model",
                 "error",
                 "filtered",
+                "link",
+                "nolink",
+                "empty",
                 "unknown",
             }
             if not isinstance(issue, str) or not (set(issue.split("_")) <= keys):
@@ -281,11 +294,20 @@ class Desk(ward.Desk):
         self.steps = self.reference()
 
     def request(self, phase, kind, path=None, name=None):
-        for _ in range(3):
+        cleared = False
+        for _ in range(5):
             result = self.probe(phase, kind, path, name)
-            if not isinstance(result, dict) or "notice" not in result:
+            if isinstance(result, dict) and "clear" in result:
+                if cleared:
+                    issue = self.browser.evaluate(_VIEW, "issue", kind, path, name)
+                    detail = "_links" if issue and "nolink" not in issue else "_no_links"
+                    raise shared._Diagnostic("pending_incomplete_after_clear" + detail)
+                cleared = True
+                yield dict(action=result["clear"])
+            elif isinstance(result, dict) and "notice" in result:
+                yield dict(action=result["notice"])
+            else:
                 return result
-            yield dict(action=result["notice"])
         raise shared._Diagnostic("pending_repeated_dictionary_notice")
 
     def field(self, kind, path, name):
