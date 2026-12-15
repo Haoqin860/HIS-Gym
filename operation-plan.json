@@ -1,10 +1,10 @@
 {
   "family": "laboratory",
   "selectors": [
-    "laboratory:gnuhealth-p01-result",
-    "laboratory:gnuhealth-p01-ledger",
-    "laboratory:openhospital-p01-result",
-    "laboratory:openhospital-p01-ledger",
-    "laboratory:marley-p01-result"
+    "laboratory:marley-p02-result",
+    "laboratory:marley-p03-result",
+    "laboratory:marley-p04-result",
+    "laboratory:marley-p05-result",
+    "laboratory:marley-p06-result"
   ]
 }
