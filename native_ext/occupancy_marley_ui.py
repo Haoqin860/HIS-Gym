@@ -102,8 +102,12 @@ if(phase==="diagnostic"){
  const hit=inside.some(e=>token(e,unitCode)===desired)?"key":inside.some(e=>text(e).includes(desired))?"partial":
    inside.some(e=>/W[A-F0-9]{6}-/.test(text(e)))?"foreign":inside.length?"misc":outer.length?"detached":"none";
  const focus=field===document.activeElement?"focus":"blur";
- const ok=inside.some(e=>click(e))?"live":"idle";
- return ["occupancy",problem,status,params,focus,hit,ok].join("_")
+ const ok=outer.some(e=>click(e))?"live":"idle";
+ const match=outer.find(e=>token(e,unitCode)===desired&&click(e));
+ const option=match?(match.closest("[role=listbox]")?"listbox":match.closest("ul")?"list":"single"):
+    outer.some(e=>text(e).includes(desired))?"part":outer.some(e=>token(e,unitCode))?"codes":"nokey";
+ const label=match&&text(match.querySelector("strong")||match)===desired?"label":"other";
+ return ["occupancy",problem,status,params,focus,hit,ok,option,label].join("_")
 }
 if(!card)return null;
 const title=card.querySelector(".modal-title");
@@ -118,9 +122,29 @@ if(phase==="suggestion"||phase==="vacant"){
  if(!link||link.value.trim()!==(phase==="vacant"?"":desired))return null;
  if(phase==="vacant"&&document.activeElement!==link)return null;
  const root=link.closest("[data-fieldname=service_unit]");
+ const anchor=box(link);
+ const options=document.querySelectorAll(".awesomplete li,[role=option]");
+ const rows=Array.from(options).filter(e=>click(e)&&root.contains(e));
+ if(!rows.length&&document.activeElement===link){
+   // A detached list must belong to this focused link. Some browser
+   // versions position the popup next to the link with no ARIA linkage.
+   const controls=(link.getAttribute("aria-controls")||link.getAttribute("aria-owns")||"").split(/\s+/).filter(Boolean);
+   if(Array.from(options).filter(e=>click(e)&&token(e,unitCode)===desired).length!==1)return null;
+   for(const e of options){
+     const owner=e.closest("[data-fieldname]");
+     if(owner&&owner!==root)continue;
+     const pane=e.closest("[role=listbox],.awesomplete>ul,ul[role],.awesomplete>div[role=listbox]");
+     if(!pane||!box(pane)||!click(e))continue;
+     const b=box(pane);
+     const adjacent=Math.min(Math.abs(b.top-anchor.bottom),Math.abs(b.bottom-anchor.top))<40&&
+        Math.min(b.right,anchor.right)-Math.max(b.left,anchor.left)>Math.min(anchor.width,b.width)/2;
+     if(controls.length?!controls.includes(pane.id):!adjacent)continue;
+     rows.push(e)
+   }
+ }
  // Frappe's autocomplete renders a div with an option role on some installations.
  // A description may repeat a different bed. Use only the visible leading label.
- const el=all(root,".awesomplete li,[role=option]").filter(row=>{
+ const el=rows.filter(row=>{
    const title=row.querySelector("strong")||row;
    return click(row)&&token(title,unitCode)===desired&&text(title)===desired;
  });

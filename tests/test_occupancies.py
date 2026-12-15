@@ -229,6 +229,15 @@ class Native(unittest.TestCase):
                 self.assertIsNone(pick(row, value=other))
                 self.assertIsNone(pick("<div hidden>" + row + "</div>"))
                 self.assertIsNone(pick(decoy, extra=row))
+                popup = f'<div role="listbox">{row}</div>'
+                self.assertEqual(pick("", value="", phase="vacant", extra=popup)["type"], "click")
+                self.assertIsNone(
+                    pick("", value="", phase="vacant", extra=f'<div data-fieldname="unrelated">{popup}</div>')
+                )
+                self.assertIsNone(
+                    pick("", value="", phase="vacant", extra='<div style="height:300px"></div>' + popup)
+                )
+                self.assertIsNone(pick("", value="", phase="vacant", extra=popup + popup))
                 self.assertIsNone(pick(row.replace(wanted, wanted + " XX")))
             finally:
                 browser.close()
