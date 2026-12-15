@@ -1,0 +1,13 @@
+<signal name="planned_cells" label="待校准组合" digits="0" />
+<signal name="runtime_errors" label="环境准备异常" digits="0" better="lower" />
+<signal name="verified_controls" label="界面与独立判分一致" digits="0" better="higher" />
+<signal name="blocked" label="前置失败未入场" digits="0" better="lower" />
+<signal name="confirmed" label="正例、反例、重置均通过" digits="0" better="higher" />
+<signal name="products" label="有新通过记录的产品" digits="0" better="higher" />
+<signal name="project_copy_verified" label="归档完整" digits="0" better="higher" />
+<view headline="confirmed verified_controls">
+  <chart phase="rollout" y="verified_controls" ghost="false"/>
+  <stats of="planned_cells runtime_errors verified_controls blocked"/>
+  <stats of="confirmed products project_copy_verified"/>
+  <text>脚本校准全程不调用模型。近错反例只翻转分流结论，应为 65 分、严格判零。</text>
+</view>

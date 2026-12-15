@@ -1,0 +1,250 @@
+"""Offline checks with synthetic SQLite rows and fake Swing controls only."""
+
+import sqlite3
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+try:
+    from native_ext import openhospital as adapter
+    from native_ext.common import grade, reply
+except ModuleNotFoundError as exc:
+    if exc.name != "pilot":
+        raise
+    raise unittest.SkipTest("Needs the pinned native worker archive") from None
+
+
+oh = adapter.oh
+identity = adapter.identity
+
+
+def reader(profile=1, pattern=1):
+    return adapter.Reader(Path(), Path(), profile, pattern)
+
+
+def sql_fixture(r, db):
+    """SQLite stands in only for the seed DML, never for native service evidence."""
+    cols = list(r.rows[0])
+    r.fields = {"oh_patient": cols, "oh_session_audit": ["SEA_US_ID_A"],
+                "oh_user": ["US_ID_A", "US_LAST_LOGIN", "US_ACTIVE"]}
+    r.fields.update({f"t{i}": ["id"] for i in range(61)})
+    db.execute("CREATE TABLE oh_patient (" + ",".join(c + " TEXT" for c in cols) + ", PRIMARY KEY(PAT_ID))")
+    db.execute("INSERT INTO oh_patient(PAT_ID,PAT_ACTIVE,PAT_DELETED) VALUES ('1','1','N')")
+
+    def snapshot():
+        tables = {name: [] for name in r.fields}
+        tables["oh_patient"] = sorted(
+            (tuple(adapter._hex(v) if v is not None else None for v in row)
+             for row in db.execute("SELECT * FROM oh_patient")), key=repr,
+        )
+        return tables
+
+    def execute(sql):
+        db.executescript(sql.replace("START TRANSACTION", "BEGIN TRANSACTION"))
+
+    src = snapshot()
+    r.source_fingerprint = oh.digest(r.fixture_sha.encode() + oh.projection_bytes(src))
+    r._sql = execute
+    r._snapshot = snapshot
+    r._database_role_is_read_only = Mock(return_value=True)
+    r._verified_role = Mock(return_value=True)
+
+    def bootstrap():
+        r._card()
+        r.initial = r._derive_initial(src)
+        r._target_profile(r._stored_profiles(r.initial))
+
+    with patch.object(oh.Adapter, "reset", side_effect=bootstrap):
+        r.reset()
+    r.baseline = snapshot()
+    r._ready = True
+    return src
+
+
+def component(kind, label, x=5, window=identity.VIEW):
+    return oh.Component(window, kind, label, x, 5, 4, 6)
+
+
+class OpenHospitalReader(unittest.TestCase):
+    def test_pinned_helpers_and_sites(self):
+        adapter._check_pins()
+        sites = [reader(profile) for profile in range(1, 7)]
+        self.assertEqual(len({r.fixture_sha for r in sites}), 6)
+        self.assertEqual(len({r.source_fingerprint for r in sites}), 6)
+        self.assertEqual(sites[0].restore_prefix, b"")
+        self.assertTrue(all(r.restore_prefix == oh.SEALED_FIXTURE_UTC_PREFIX for r in sites[1:]))
+        with patch.dict(adapter._PINS, {"openhospital.py": "0" * 64}):
+            with self.assertRaisesRegex(ValueError, "oh_helper_pin"):
+                adapter._check_pins()
+
+    def test_all_sites_patterns_restore_and_sql_readback(self):
+        bindings = set()
+        for site in range(1, 7):
+            for pattern in range(1, 6):
+                seen = []
+                for _ in range(2):
+                    r = reader(site, pattern)
+                    db = sqlite3.connect(":memory:")
+                    try:
+                        sql_fixture(r, db)
+                        seen.append(r.fingerprint())
+                        result = r.verify()
+                        self.assertEqual(result["tables"], 64)
+                        self.assertTrue(result["preserved"] and result["role"] and result["read_only"])
+                        self.assertEqual(db.execute(
+                            "SELECT PAT_ACTIVE,PAT_DELETED,COUNT(*) FROM oh_patient GROUP BY 1,2 ORDER BY 1"
+                        ).fetchall(), [("0", "Y", 2), ("1", "N", 2)])
+                        self.assertTrue({p["code"] for p in result["records"]}
+                                        == {p["PAT_ID"] for p in r.rows[:2]})
+                        # Reducer wiring only. A real reference must read the two Swing forms.
+                        for negative in (False, True):
+                            answer = reply(result["records"], negative=negative)
+                            self.assertEqual(grade(answer, result, site, pattern)["strict"], int(not negative))
+                    finally:
+                        db.close()
+                self.assertEqual(seen[0], seen[1])
+                self.assertRegex(seen[0], r"^[0-9a-f]{64}$")
+                bindings.add(seen[0])
+        self.assertEqual(len(bindings), 30)
+
+    def test_wrong_cold_pin_fails_before_writes(self):
+        r = reader()
+        r._sql = Mock()
+        with self.assertRaisesRegex(ValueError, "oh_cold_pin"):
+            r._derive_initial({f"t{i}": [] for i in range(64)})
+        r._sql.assert_not_called()
+
+    def test_unexpected_setup_mutation_rejected(self):
+        r = reader()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        source = sql_fixture(r, db)
+        r._sql = Mock()
+        r._snapshot = Mock(return_value={**r.initial, "t1": [("1",)]})
+        with self.assertRaisesRegex(ValueError, "oh_setup_collateral"):
+            r._derive_initial(source)
+
+    def test_state_including_disabled_and_other_audits(self):
+        r = reader()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        sql_fixture(r, db)
+        after = r._snapshot()
+        r._snapshot = lambda: after
+        after["oh_session_audit"].append((adapter._hex(oh.ACTOR),))
+        self.assertTrue(r.verify()["preserved"])
+        after["oh_session_audit"].append((adapter._hex("someone_else"),))
+        self.assertFalse(r.verify()["preserved"])
+        after["oh_session_audit"].clear()
+        after["oh_patient"].clear()
+        self.assertFalse(r.verify()["preserved"])
+        del after["t1"]
+        with self.assertRaises(adapter.EpisodeError):
+            r.verify()
+
+    def test_actor_stamp_only_on_login(self):
+        r = reader()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        sql_fixture(r, db)
+        actor = adapter._hex(oh.ACTOR)
+        r._before_login["oh_user"] = [(actor, None, "31")]
+        r.baseline["oh_user"] = [(actor, "31", "31")]
+        self.assertTrue(r._login_preserved())
+        r.baseline["oh_user"] = [(actor, "31", "30")]
+        self.assertFalse(r._login_preserved())
+        r.baseline["oh_user"] = [(actor, None, "31")]
+        with self.assertRaisesRegex(ValueError, "oh_login_stamp"):
+            r._login_preserved()
+
+    def test_read_only_grants(self):
+        r = reader()
+        grants = ["GRANT USAGE ON *.*"] + [f"GRANT {right} ON {scope}" for right, scope in identity.GRANTS]
+        r._sql = Mock(return_value="\n".join(grants).encode())
+        self.assertTrue(r._database_role_is_read_only())
+        r._sql.return_value += b"\nGRANT UPDATE ON oh_patient"
+        self.assertFalse(r._database_role_is_read_only())
+
+    def test_role_requires_exact_permissions_and_observer(self):
+        r = reader()
+        menus = "\n".join(oh.MENUS).encode()
+        allowed = "\n".join(identity.PERMISSIONS).encode()
+        for permissions in (allowed, allowed + b"\npatients.update"):
+            r._sql = Mock(side_effect=[b"1", menus, permissions])
+            self.assertIs(r._verified_role(), permissions == allowed)
+            self.assertTrue(all(call.kwargs == {"readonly": True} for call in r._sql.call_args_list))
+
+    def test_retry_only_once_on_unchanged_login_stamp(self):
+        for stamp, retries in (("initial", 1), ("advanced", 0)):
+            r = reader()
+            r._view = Mock(return_value=[component("field", "", window="Login"),
+                                         component("password", "", window="Login")])
+            r._wait = lambda probe, *args, **kw: [probe(), probe()]
+            r._last_login_stamp = Mock(return_value=stamp)
+            r._submit_login = Mock()
+            with patch.object(oh, "time") as clock:
+                clock.monotonic.side_effect = [0, 10, 11]
+                r._login_handoff("initial")
+            self.assertEqual(r._submit_login.call_count, retries)
+
+    def test_local_failure_is_redacted(self):
+        with patch.object(oh.Adapter, "_view", side_effect=OSError("private diagnostic")):
+            with self.assertRaisesRegex(adapter.EpisodeError, "^oh_swing_io$"):
+                reader()._view()
+
+    def test_entry_and_login_screenshot_guard(self):
+        r = reader()
+        r._binding = "test"
+        pair = [component("code", p["PAT_ID"]) for p in r.rows[:2]]
+        r._view = Mock(return_value=pair)
+        r._button = Mock(return_value=component("button", "Admission/Patient", window="MainMenu"))
+        r._login_preserved = Mock(return_value=True)
+        r.act = Mock()
+        with patch.object(identity.Adapter, "enter") as login:
+            r.enter()
+            login.assert_called_once_with(identity.ROLE)
+        r.act.assert_called_once_with(r._button.return_value.click())
+        r._view.return_value = pair + [component("code", r.rows[-1]["PAT_ID"])]
+        self.assertIsNone(r._candidates())
+        r._view.return_value = pair + [component("window", "", window=identity.EDITOR)]
+        self.assertIsNone(r._candidates())
+        r._view.return_value = pair + [component("password", "", window="Login")]
+        with self.assertRaisesRegex(ValueError, "oh_login_screen"):
+            r.observe()
+
+    def test_reference_uses_only_visible_controls_and_checks_modal(self):
+        r = reader()
+        r._ready = True
+        pair = [component("code", str(i), i) for i in (8, 9)]
+        browser = pair + [component("button", "Edit", 20), component("window", "")]
+        editor = [component("window", "", window=identity.EDITOR),
+                  component("button", "Cancel", 30, identity.EDITOR)]
+        r._view = Mock(return_value=browser)
+        r.xinput = Mock()
+        r.xinput.window_origin.return_value = (40, 50)
+        r._sql = Mock(side_effect=AssertionError("no SQL in reference"))
+        visible = [{"code": int(c.label), "birthDate": row["birthDate"], "telephone": row["telephone"]}
+                   for c, row in zip(pair, adapter.fixture(2, 4))]
+        r._visible_profile = Mock(side_effect=visible)
+        actions = []
+
+        def perform(action):
+            actions.append(action)
+            r._view.return_value = editor if action["x"] == 22 else browser
+
+        result = r.reference(perform)
+        self.assertTrue(result == [{**row, "code": str(row["code"])} for row in visible])
+        self.assertEqual([a["x"] for a in actions], [10, 22, 72, 11, 22, 72])
+        r._visible_profile = Mock(return_value=visible[-1])
+        with self.assertRaisesRegex(ValueError, "oh_wrong_modal"):
+            r.reference(perform)
+
+    def test_teardown_detects_live_process(self):
+        r = reader()
+        process = Mock()
+        process.poll.return_value = None
+        r.services = [("mock", process)]
+        with patch.object(oh.Adapter, "close", side_effect=r.services.clear):
+            with self.assertRaisesRegex(ValueError, "oh_teardown"):
+                r.close()
+        self.assertFalse(r._ready)
