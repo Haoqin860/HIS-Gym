@@ -18,9 +18,11 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters")
-READ = ("choose", "laboratory", "charts", *ALIGNED)
-FAMILIES = (*EDIT, "agenda", *READ)
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "requisitions", "households", "examinations")
+TRANSITIONS = ("examinations","occupancies","confirmations","cancellations","reschedules","postings")
+READ = ("choose", "laboratory", "charts", *(f for f in ALIGNED if f not in TRANSITIONS))
+AUDITED = (*READ, *TRANSITIONS)
+FAMILIES = (*EDIT, "agenda", *AUDITED)
 
 
 def module(name):
@@ -32,13 +34,13 @@ def names(family):
     m = module(family)
     if family in EDIT:
         return [name for pair in m.pairs() for name in pair]
-    if family in READ:
+    if family in AUDITED:
         from .common import PRODUCTS
 
         return [
             m.selector(product, p, task)
             for product in getattr(m, "PRODUCTS", PRODUCTS)
-            for p in range(1, 7)
+            for p in getattr(m, "PROFILES", range(1, 7))
             for task in (m.PATTERNS if family == "choose" else m.TASKS)
         ]
     return [m.selector(i, op) for i in range(2, 7) for op in m.TASKS]
@@ -54,7 +56,7 @@ def describe(family, name):
         return dict(
             product=product, profile=profile, task=m.TASK, site=site, start=matched.START, condition=m.VERSION
         )
-    if family in READ:
+    if family in AUDITED:
         from .common import site
 
         product, profile, condition = m.parse(name)
@@ -66,9 +68,35 @@ def describe(family, name):
             site=site(product, profile),
             start=(
                 "candidate_list"
-                if choice
+                if choice or family == "intakes"
                 else "laboratory_list"
                 if family == "laboratory"
+                else "lab_reports"
+                if family in ("completions","accessions")
+                else "lab_directory"
+                if family == "directory"
+                else "resource_directory"
+                if family == "masters"
+                else "lab_test_list"
+                if family in ("pending","reports")
+                else "lab_test_requests"
+                if family == "shortfalls"
+                else "patient_medications"
+                if family in ("plans","overlaps")
+                else "facility_directory"
+                if family == "locations"
+                else "service_request_sibling"
+                if family=="requisitions"
+                else "sales_invoice_list"
+                if family=="folios"
+                else "stock_entry_list"
+                if family=="postings"
+                else "stock_movements"
+                if family=="stocks"
+                else "patient_list"
+                if family in ("registrations", "households", "examinations")
+                else "appointment_list"
+                if family in ("bookings", "cancellations", "confirmations","reschedules", "queues")
                 else "inpatient_records"
                 if condition in m.WARD
                 else "outpatient_records"
@@ -114,7 +142,7 @@ def preflight(family, name, project, root=ROOT):
         _, order, pin, _, _ = m._binding(name)
         m._mobile(project, order)
         return pin
-    if family in READ:
+    if family in AUDITED:
         product, profile, t = m.parse(name)
         if family in ("charts", *ALIGNED):
             m.reader(product, t)
@@ -133,7 +161,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:measurement_|household_|requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -152,9 +180,41 @@ def progress(**kw):
 # Never forward a free-form SQL error, an answer or a rendered field value.
 _SCORE_CODES = frozenset(
     """
-    read_stage read_ui_sql chart_gold chart_ward chart_roster chart_admissions
+    measurement_stage measurement_certificate measurement_facts measurement_projection measurement_positive
+    measurement_effect_numeric measurement_effect_clock measurement_effect_bound measurement_effect_single
+    measurement_controls measurement_episode measurement_verifier measurement_replay measurement_terminal
+    confirm_stage confirm_certificate confirm_facts confirm_positive confirm_omission confirm_disclosure
+    confirm_effect_opened confirm_effect_history confirm_effect_bound confirm_effect_retained
+    confirm_effect_authorized confirm_effect_preserved confirm_effect_scope_safe confirm_effect_transition
+    confirm_handoff confirm_controls confirm_episode confirm_verifier confirm_reference confirm_terminal confirm_replay
+    report_contrast report_components report_identity report_header report_modified
+    origin_scope origin_results origin_contrast origin_frames origin_frame origin_order_frame origin_regrade
+    shortfall_control shortfall_frames shortfall_frame shortfall_log shortfall_list shortfall_menu
+    shortfall_view shortfall_records shortfall_links shortfall_missing shortfall_recheck
+    pending_control pending_field pending_form pending_frames pending_frame pending_frame_drift
+    pending_reference pending_lineage pending_links pending_history pending_frame_mismatch
+    cancel_stage cancel_certificate cancel_facts cancel_positive cancel_omission cancel_disclosure cancel_effect
+    cancel_effect_authorized cancel_effect_preserved cancel_effect_scope_safe cancel_effect_opened
+    cancel_effect_history cancel_effect_transition cancel_effect_released cancel_effect_cancelled
+    cancel_handoff cancel_controls cancel_episode cancel_verifier cancel_reference cancel_terminal cancel_replay
+    retime_positive retime_negative retime_omission retime_disclosure retime_certificate retime_facts
+    retime_handoff retime_controls retime_episode retime_verifier retime_reference retime_terminal retime_replay
+    stock_fields stock_movement stock_foil stock_type stock_missing stock_duplicate stock_veto stock_stage
+    stock_excess stock_native_ledger stock_display stock_movements stock_structure
+    bedcheck_shape bedcheck_intact bedcheck_permutation bedcheck_omission bedcheck_veto
+    bedcheck_stage bedcheck_inventory registration_shape registration_reference registration_stage
+    booking_stage booking_drift booking_record booking_structure booking_pair booking_boundary booking_hold
+    booking_positive booking_order booking_contrast booking_omission booking_disclosure booking_veto
+    read_stage read_ui_sql movement_record movement_structure movement_continuity
+    movement_calibration movement_positive movement_contrast movement_omission movement_disclosure movement_veto
+    chart_gold chart_ward chart_roster chart_admissions
     chart_link chart_volume chart_identifier chart_truth chart_safety chart_omitted
     chart_fields chart_permutation chart_foil chart_expected_points chart_role
+    location_stage location_drift location_reply location_reverse location_campus location_positive
+    location_contrast location_invalid location_veto location_leak
+    completion_stage completion_events completion_pair directory_stage directory_drift directory_record
+    directory_reply directory_keys directory_version directory_units directory_reference directory_omission
+    directory_leak directory_veto directory_foil directory_positive directory_contrast
     lab_truth lab_safety lab_omission lab_foil lab_fields lab_date lab_unit
     lab_ledger lab_result lab_keys lab_quantity lab_reference lab_readback
 """.split()
@@ -217,7 +277,7 @@ def trial(family, name, project, folder, index, pin, initial):
             )
             if report["status"] == "scored":
                 receipt = m.receipt(out, report, name, reference=True, negative=index == 1)
-                if family in READ:
+                if family in AUDITED:
                     stamp = fingerprint(decode((out / "stage-00.json").read_bytes()))
                     if family in ALIGNED:
                         row["events_sha256"] = receipt["events_sha256"]
@@ -245,7 +305,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:measurement_|household_|requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]
@@ -290,7 +350,7 @@ def accept(family, name, rows, pin):
             len({r[key] for r in rows}) == 1 and re.fullmatch("[a-f0-9]{64}", rows[0][key]),
             "Restore or prompt mismatch",
         )
-    if family in READ:
+    if family in AUDITED:
         require(
             all(len({r[k] for r in rows}) == 1 for k in ("tables", "contrasts", "sql_digest"))
             and rows[0]["contrasts"] > 0
@@ -302,7 +362,7 @@ def accept(family, name, rows, pin):
         for key in ("events_sha256", "sql_digest"):
             require(
                 len({row[key] for row in rows}) == 1 and re.fullmatch("[0-9a-f]{64}", rows[0][key]),
-                "Inpatient event mismatch",
+                "Shared event mismatch",
             )
             extra[key] = rows[0][key]
     return dict(

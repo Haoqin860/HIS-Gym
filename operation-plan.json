@@ -1,6 +1,6 @@
 {
-  "family": "charts",
+  "family": "examinations",
   "selectors": [
-    "charts:openhospital-p05-link"
+    "examinations:openhospital-p01-record"
   ]
 }
