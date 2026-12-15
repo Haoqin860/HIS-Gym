@@ -23,7 +23,7 @@ const [phase,base,prefix,key,arg,index]=arguments;
 const all=(s,root=document)=>Array.from(root.querySelectorAll(s));
 const txt=e=>(e.innerText||"").trim();
 const path=decodeURIComponent(location.pathname).replace(/\/$/,"");
-const list=path===base||path===base+"/view/list";
+const list=path.toLowerCase()===base||path.toLowerCase()===base+"/view/list";
 const dialogs=all(".modal,[role=dialog]").filter(box);
 const overlays=all("#freeze,.modal-backdrop").filter(box);
 const opened=all(".grid-row-open").filter(box);
@@ -51,7 +51,14 @@ function reveal(e) {
 function extract(e) {
  if(!visible(e))return null;
  if(e.tagName==="SELECT")return e.selectedOptions[0]?.innerText.trim();
- if(e.tagName==="INPUT")return e.type==="checkbox"?Number(e.checked):e.value.trim();
+ if(e.tagName==="INPUT"&&e.type==="checkbox"){
+    // Read-only Frappe formatters paint selection with CSS, not .checked.
+    const yes=e.classList.contains("disabled-selected"),no=e.classList.contains("disabled-deselected");
+    if(e.indeterminate||yes&&no||no&&e.checked||(yes||no)&&!e.disabled)return null;
+    if(yes||no)return Number(yes);
+    return getComputedStyle(e).appearance==="none"?null:Number(e.checked);
+ }
+ if(e.tagName==="INPUT")return e.value.trim();
  return txt(e);
 }
 function tokens(root){
@@ -191,9 +198,22 @@ if(phase==="clear"&&list){
 }
 if(phase!=="searchbox"&&phase!=="pasted"&&(path!==key||list||!form))return null;
 if(phase==="back"){
-  const link=all("#navbar-breadcrumbs a[href],.breadcrumb a[href]").find(e=>
-    (e.pathname===base||e.pathname===base+"/view/list")&&click(e));
-  return link?{action:click(link)}:null;
+  const link=all("#navbar-breadcrumbs a[href],.breadcrumb a[href], .page-head a[href],.navbar a[href]").find(e=>{
+    const route=e.pathname.toLowerCase().replace(/\/$/,"");
+    return e.origin===location.origin&&e.target!=="_blank"&&
+        (route===base||route===base+"/view/list")&&click(e);
+  });
+  if(link)return {action:click(link)};
+  // Tree-enabled installations may offer only a Tree breadcrumb.
+  const search=all("input#navbar-search, .navbar .search-bar input[type=text], .navbar input[type=search]")
+      .find(e=>click(e)&&!e.disabled&&!e.readOnly&&!e.value);
+  return search?{search:click(search)}:null;
+}
+if(phase==="lookup"){
+ const options=all(".navbar .awesomplete li,.navbar [role=option],#navbar-search-results li").filter(e=>
+    visible(e)&&click(e)&&/^(?:healthcare service units? list|list (?:of )?healthcare service units?)$/i
+       .test(txt(e).replace(/\s+/g," ")));
+ return options.length===1?{action:click(options[0])}:null;
 }
 if(phase==="heading"){
  const blocks=all(".page-head,.form-sidebar,.breadcrumb,#navbar-breadcrumbs,.form-dashboard-section").filter(box);
@@ -336,6 +356,16 @@ class Desk(ward.Desk):
             if "value" in step:
                 return step
         raise shared._Diagnostic("marley_directory_link_" + name)
+
+    def return_units(self, path):
+        step = self.probe("back", path)
+        if "search" in step:
+            yield {"action": step["search"]}
+            yield {"action": {"type": "type", "text": "Healthcare Service Unit"}}
+            yield self.probe("lookup", path)
+        else:
+            yield step
+        self.probe("screen")
 
     def select(self):
         args = (self.base, self.prefix, self.target, None, None)
@@ -519,7 +549,7 @@ class Desk(ward.Desk):
                 )
                 parent = branch["value"]
                 parent_label = yield from self.field(branch["path"], "healthcare_service_unit_name")
-                yield self.probe("back", branch["path"])
+                yield from self.return_units(branch["path"])
                 restored = yield from self.select()
                 check(
                     restored["path"] == path and (yield from field("healthcare_service_unit_name")) == label,
@@ -551,7 +581,7 @@ class Desk(ward.Desk):
                 # Appointment units hide the inpatient switch. Non-overlapping
                 # units can also hide their stored capacity.
                 saved = number((yield from field("service_unit_capacity"))) if overlap else None
-                yield self.probe("back", path)
+                yield from self.return_units(path)
                 check(self.probe("row")["path"] == path, "marley_directory_unit_return")
                 inpatient = yield from self.confirm_zero("inpatient_occupancy", path)
                 if saved is None:
