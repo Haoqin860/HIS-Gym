@@ -140,6 +140,44 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
+    def test_user_self_share_is_not_role_permission(self):
+        from types import SimpleNamespace
+
+        m = self.m
+        names = ["Administrator", "Guest", m.ACTOR, "other"]
+        personal = dict(share_name=m.ACTOR, user=m.ACTOR, everyone=0, write=1, share=1, submit=0)
+        shares = [personal]
+        writable = {m.ACTOR}
+
+        def with_grants(kind, op, *, user, doc=None):
+            self.assertEqual((kind, op, user), ("User", "write", m.ACTOR))
+            return doc in writable if doc else bool(writable)
+
+        def check_role(kind, op, *, user, ignore_share_permissions):
+            self.assertTrue(ignore_share_permissions)
+            self.assertEqual((kind, op, user), ("User", "write", m.ACTOR))
+            return False
+
+        site = SimpleNamespace(
+            get_all=lambda d, **kw: names if d == "User" else shares,
+            has_permission=with_grants,
+        )
+        m.no_user_admin(site, check_role)
+        with self.assertRaisesRegex(RuntimeError, "elevated_user_write"):
+            m.no_user_admin(site, lambda *a, **kw: True)
+        for patch in [dict(share_name="other"), dict(everyone=1), dict(submit=1), dict(write=0)]:
+            shares[0] = dict(personal, **patch)
+            with self.assertRaisesRegex(RuntimeError, "user_shares"):
+                m.no_user_admin(site, check_role)
+        shares[0] = personal
+        writable.add("other")
+        with self.assertRaisesRegex(RuntimeError, "user_document"):
+            m.no_user_admin(site, check_role)
+        writable.remove("other")
+        names.remove("Guest")
+        with self.assertRaisesRegex(RuntimeError, "user_set"):
+            m.no_user_admin(site, check_role)
+
     def test_two_all_site_effects(self):
         m = self.m
         for p in range(1, 7):

@@ -242,10 +242,42 @@ def _seed(frappe, records):
     frappe.db.commit()
 
 
+def no_user_admin(frappe, permission):
+    """A doctype check includes any single share. Prove the only share is the user's own card."""
+    options = dict(user=ACTOR)
+    check(
+        not permission("User", "write", ignore_share_permissions=True, **options),
+        "posting_elevated_user_write",
+    )
+    names = frappe.get_all("User", pluck="name")
+    check(
+        len(names) == len(set(names)) and {ACTOR, "Administrator", "Guest"} <= set(names), "posting_user_set"
+    )
+    shares = frappe.get_all(
+        "DocShare",
+        filters={"share_doctype": "User"},
+        fields=["share_name", "user", "everyone", "write", "share", "submit"],
+    )
+    personal = [s for s in shares if s["everyone"] or s["user"] == ACTOR]
+    check(
+        len(personal) == 1
+        and personal[0]["share_name"] == ACTOR
+        and not personal[0]["everyone"]
+        and personal[0]["write"] == 1
+        and not personal[0]["submit"],
+        "posting_user_shares",
+    )
+    for name in names:
+        can_write = bool(frappe.has_permission("User", "write", doc=name, **options))
+        check(can_write == (name == ACTOR), "posting_user_document")
+    check(frappe.has_permission("User", "write", **options), "posting_user_self_share")
+
+
 def install(site, password, demo, zone):
     import frappe
     from frappe import defaults
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
+    from frappe.permissions import has_permission as effective_permission
     from frappe.utils.password import update_password
 
     frappe.init(site=site, sites_path="/work/bench/sites")
@@ -283,6 +315,9 @@ def install(site, password, demo, zone):
             check(frappe.has_permission(ENTRY, op, user=ACTOR), "posting_no_" + op)
         for model in ("User", "Patient", "Patient Encounter", "Journal Entry", "Payment Entry"):
             for op in ("write", "create", "submit", "delete"):
+                if model == "User" and op == "write":
+                    stage("accounts", no_user_admin, frappe, effective_permission)
+                    continue
                 label = model.lower().replace(" ", "_")
                 check(not frappe.has_permission(model, op, user=ACTOR), f"posting_elevated_{label}_{op}")
         stage("catalog", _seed, frappe, demo["records"])
@@ -599,6 +634,33 @@ class Oracle(ward.Oracle):
             check(value.isdecimal(), "posting_checksum")
             results[table] = value
         results["actor"] = self.rows("tabUser", ["name", "enabled", "user_type"])
+        if protected is SENSITIVE:
+            names = [r.split("\t")[0] for r in self.sql("SHOW COLUMNS FROM " + tick("tabUser")).splitlines()]
+            check(
+                len(names) == len(set(names)) and {"name", "modified", "enabled", "user_type"} <= set(names),
+                "posting_user_columns",
+            )
+            own = self.quote(ACTOR)
+            # Only automatic session stamps on this login may vary. Never fetch a user payload.
+            fields = [
+                f"IF(BINARY name={own},NULL,{tick(c)})"
+                if c in {"last_login", "last_active", "last_ip"}
+                else tick(c)
+                for c in names
+            ]
+            users = self.sql(
+                "SELECT SHA2(JSON_ARRAY("
+                + ",".join(fields)
+                + "),256) FROM "
+                + tick("tabUser")
+                + " ORDER BY BINARY name"
+            ).splitlines()
+            check(
+                len(users) == len(results["actor"]) >= 3
+                and all(re.fullmatch("[0-9a-f]{64}", h) for h in users),
+                "posting_accounts",
+            )
+            results["accounts"] = users
         return results
 
     def verify(self, sid, current):
