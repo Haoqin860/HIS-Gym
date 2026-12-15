@@ -1,7 +1,6 @@
 {
-  "family": "locations",
+  "family": "plans",
   "selectors": [
-    "locations:gnuhealth-p01-wards",
-    "locations:gnuhealth-p01-units"
+    "plans:gnuhealth-p01-course"
   ]
 }

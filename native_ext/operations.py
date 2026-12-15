@@ -18,7 +18,7 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations")
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans")
 TRANSITIONS = ("cancellations","reschedules","postings")
 READ = ("choose", "laboratory", "charts", *(f for f in ALIGNED if f not in TRANSITIONS))
 AUDITED = (*READ, *TRANSITIONS)
@@ -75,6 +75,10 @@ def describe(family, name):
                 if family == "completions"
                 else "lab_directory"
                 if family == "directory"
+                else "resource_directory"
+                if family == "masters"
+                else "patient_medications"
+                if family == "plans"
                 else "facility_directory"
                 if family == "locations"
                 else "stock_entry_list"
