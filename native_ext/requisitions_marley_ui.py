@@ -23,11 +23,21 @@ const id=/\bB[a-f0-9]{14}\b/, panel=/\bPanel-[a-f0-9]{8}-[12]\b/;
 const list=/^\/app\/service-request(\/view\/list)?$/i.test(path);
 const modals=all(".modal,[role=dialog]").filter(box);
 const rows=all(".list-row").filter(box);
+// The root scrollport clips at the viewport, already checked below.
+// Its document-space rectangle moves with scrolling. Body overflow
+// propagates to that same viewport when root overflow is visible.
+function viewportClip(a){
+ if(a===document.documentElement||a===document.scrollingElement)return true;
+ if(a!==document.body)return false;
+ const html=getComputedStyle(document.documentElement);
+ return html.overflowX==="visible"&&html.overflowY==="visible"
+}
 function rendered(element, r){
  const css=getComputedStyle(element);
  if(!box(element)||!r||css.fontSize==="0px"||!r.width||!r.height||
     r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)return false;
  for(let a=element.parentElement;a;a=a.parentElement){
+   if(viewportClip(a))continue;
    const style=getComputedStyle(a), bounds=a.getBoundingClientRect();
    if(style.overflowX!=="visible"&&(r.left<bounds.left-1||r.right>bounds.right+1))return false;
    if(style.overflowY!=="visible"&&(r.top<bounds.top-1||r.bottom>bounds.bottom+1))return false;
@@ -45,6 +55,7 @@ function rangeReason(element,r){
  const css=getComputedStyle(element);
  if(css.fontSize==="0px"||/rgba\(.*,\s*0\)$/.test(css.color)||css.visibility!=="visible")return "style";
  for(let a=element;a;a=a.parentElement){
+    if(viewportClip(a))continue;
     const style=getComputedStyle(a),b=a.getBoundingClientRect();
     const edges=[["left",b.left-r.left,style.overflowX],["right",r.right-b.right,style.overflowX],
                  ["top", b.top-r.top,style.overflowY],["bottom", r.bottom-b.bottom,style.overflowY]];

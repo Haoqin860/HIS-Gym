@@ -244,5 +244,22 @@ class Inputs(unittest.TestCase):
                 self.assertGreater(priority()["action"]["dy"], 0)
                 tab.locator(".control-value").evaluate("e=>e.scrollIntoView({block:'center'})")
                 self.assertEqual(priority(), dict(value="Routine-Priority"))
+                tab.set_content("""<!doctype html>
+                  <style>html {height:100%;overflow-y:scroll}body {margin:0}</style>
+                  <div style="height:1550px"></div>
+                  <div class="form-layout">
+                   <div class="frappe-control" data-fieldname="priority">
+                     <label class="control-label">Priority</label>
+                     <div class="control-value"><span>Urgent-Priority</span></div>
+                   </div></div><div style="height:1450px"></div>""")
+                self.assertNotIn("value", priority() or {})
+                tab.locator(".control-value").evaluate("e=>e.scrollIntoView({block:'center'})")
+                self.assertLess(tab.evaluate("document.documentElement.getBoundingClientRect().bottom"), 0)
+                self.assertEqual(priority(), dict(value="Urgent-Priority"))
+                tab.locator(".form-layout").evaluate("e=>e.style.cssText='height:19px;overflow:hidden'")
+                self.assertNotIn("value", priority() or {})
+                tab.locator(".form-layout").evaluate("e=>e.removeAttribute('style')")
+                tab.evaluate("window.scrollTo(0,0)")
+                self.assertNotIn("value", priority() or {})
             finally:
                 browser.close()
