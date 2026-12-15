@@ -144,7 +144,7 @@ for (const el of root.querySelectorAll('input:not([type=hidden]):not([type=passw
     if (!hit || !(hit===el||el.contains(hit)||hit.contains(el))) continue;
     const typ=el.type==='date'?'calendar':el.type==='text'?'text':el.type==='number'?'numeric':'other';
     const result=el.value===''?'blank':el.clientWidth+2<el.scrollWidth?'narrow':values.has(el.value.trim())?'readable':'other';
-    inputs.push({r,typ,result});
+    inputs.push({r,typ,result,active:!el.disabled, width:el.clientWidth});
     inc('field_'+typ+'_'+result);
 }
 for (const el of root.querySelectorAll('label,.form-label,.control-label')) {
@@ -159,6 +159,10 @@ for (const el of root.querySelectorAll('label,.form-label,.control-label')) {
         .sort((a,b)=>a.r.left-b.r.left);
     const v=toRight[0];
     inc(k+'_'+(v?v.typ+'_'+v.result:'unpaired'));
+    if(k==='date'&&v){
+        inc(v.active?'date_focusable':'date_disabled');
+        inc(v.width<50?'date_tiny':v.width<90?'date_short':v.width<130?'date_medium':'date_large');
+    }
 }
 return {values:[...values],flags:[...flags],plan,stats,widen};
 """
@@ -168,10 +172,10 @@ class Reader(base.Reader):
     def enter(self):
         # Both policies and scripts start with the same desktop geometry.
         super().enter()
-        self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
+        self.gui.command("POST", "/window/rect", {"width": 3200, "height": 1280})
         self._await("queue")
         self.screen = base.dimensions(super().observe())
-        if self.screen[0] < 1900:
+        if self.screen[0] < 3000:
             raise EpisodeError("gnu_narrow_desktop")
 
     def _form(self, perform, details, path):
@@ -234,6 +238,7 @@ def _sanitized(items):
     kinds={"numeric","text","calendar","other"}
     outcomes={"blank","narrow","readable","other"}
     allowed={"_".join((label,k,r)) for label in labels for k in kinds for r in outcomes}
-    allowed.update({"code_unpaired","date_unpaired"})
+    allowed.update({"code_unpaired","date_unpaired","date_focusable","date_disabled",
+                    "date_tiny","date_short","date_medium","date_large"})
     return [{k:v for k,v in view.items() if k in allowed and type(v) is int and 0<v<=40}
             for view in items[:10]]
