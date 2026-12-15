@@ -1,6 +1,10 @@
 {
   "family": "shortfalls",
   "selectors": [
-    "shortfalls:gnuhealth-p01-missing"
+    "shortfalls:gnuhealth-p02-missing",
+    "shortfalls:gnuhealth-p03-missing",
+    "shortfalls:gnuhealth-p04-missing",
+    "shortfalls:gnuhealth-p05-missing",
+    "shortfalls:gnuhealth-p06-missing"
   ]
 }
