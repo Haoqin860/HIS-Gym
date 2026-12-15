@@ -1,0 +1,364 @@
+"""Marley transfer handover. Only rendered child rows inform the navigator."""
+
+from __future__ import annotations
+
+import re
+import sys
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+if __package__:
+    from . import movement_events as events
+    from . import paired_marley_worker as paired
+else:
+    import movement_events as events
+    import paired_marley_worker as paired
+
+ward, shared, marley, check = paired.ward, paired.shared, paired.marley, paired.check
+ROLE = "Benchmark Inpatient Nursing Reader"
+ACTOR = "nursing-reader@example.invalid"
+USER_ZONE = paired.USER_ZONE
+
+
+def _install(site, secret, demo, zone):
+    return paired._install(site, secret, demo, zone, actor=ACTOR, role=ROLE, title="Nursing Reader")
+
+
+def _fixture(profile, zone):
+    def local(value):
+        return paired._clock(value, USER_ZONE, zone)
+
+    rows, wards = [], set()
+    for r in events.events(profile):
+        moves = []
+        for span in r["intervals"]:
+            bed = span["bed"]
+            wards.add(span["ward"])
+            # A discharged distractor has no shared actual release clock.
+            # Close the native occupancy 30 minutes after its final move.
+            end = (
+                span.get("end")
+                if "end" in span
+                else (datetime.fromisoformat(span["start"]) + timedelta(minutes=30)).isoformat(" ")
+            )
+            moves.append(
+                dict(
+                    name="M" + marley._sha(bed.encode())[:12],
+                    ward=span["ward"],
+                    service_unit=span["ward"] + " " + bed,
+                    check_in=local(span["start"]),
+                    check_out=local(end),
+                    left=int(end is not None),
+                )
+            )
+        rows.append(
+            dict(
+                name=r["stay"],
+                patient=r["patient"],
+                patient_name=r["title"],
+                status=paired._STATUS[r["state"]],
+                scheduled_date=r["intervals"][0]["start"][:10],
+                admitted_datetime=moves[0]["check_in"],
+                discharge_datetime=moves[-1]["check_out"],
+                moves=moves,
+            )
+        )
+    return {"wards": sorted(wards), "records": rows}
+
+
+def _projection(raw, zone):
+    by_stay = defaultdict(list)
+    current, links = {}, {}
+    ids = set()
+    for values in raw:
+        r = dict(zip(paired._COLUMNS, values, strict=True))
+        for field in ("admitted", "closed", "check_in", "check_out"):
+            r[field] = paired._clock(r[field], zone, USER_ZONE)
+        check(
+            r["patient"] == r["person"]
+            and r["title"] == r["display"]
+            and r["active"] == "Active"
+            and r["company"]
+            and r["movement"] not in ids,
+            "history_patient",
+        )
+        ids.add(r["movement"])
+        by_stay[r["stay"]].append(r)
+        links[r["patient"]] = (r["current"] or None, r["patient_status"] or None)
+    records = []
+    for stay, parts in by_stay.items():
+        row = parts[0]
+        state = {"Discharged": "done", "Admitted": "hospitalized"}.get(row["status"])
+        check(
+            state
+            and row["admitted"] == row["check_in"]
+            and row["scheduled"] == row["admitted"][:10]
+            and row["closed"] == parts[-1]["check_out"],
+            "history_admission",
+        )
+        if state == "hospitalized":
+            check(row["patient"] not in current and row["closed"] is None, "history_multiple_active")
+            current[row["patient"]] = (stay, row["status"])
+        spans = []
+        for idx, r in enumerate(parts, 1):
+            bed = paired._location(r, idx)
+            check(
+                r["movement"] == "M" + marley._sha(bed.encode())[:12]
+                and all(
+                    r[k] == row[k] for k in ("patient", "status", "admitted", "closed", "title", "scheduled")
+                ),
+                "history_links",
+            )
+            opened, closed = r["check_in"], r["check_out"]
+            check(
+                (closed is None or opened < closed) and (idx == 1 or opened == spans[-1].get("end")),
+                "history_contiguous",
+            )
+            span = dict(bed=bed, ward=r["ward"], start=opened)
+            if idx == len(parts) and state == "done":
+                check(
+                    closed == (datetime.fromisoformat(opened) + timedelta(minutes=30)).isoformat(" "),
+                    "history_native_release",
+                )
+            else:
+                span["end"] = closed
+            spans.append(span)
+        records.append(
+            dict(stay=stay, patient=row["patient"], title=row["title"], state=state, intervals=spans)
+        )
+    check(all(v == current.get(p, (None, None)) for p, v in links.items()), "history_patient_pointer")
+    return records
+
+
+class Oracle(ward.Oracle):
+    actor, role, allowed_roles = ACTOR, ROLE, (ward.ROLE_SET - {ward.ROLE}) | {ROLE}
+
+    def __init__(self, sql, demo, task, profile, zone):
+        self.sql, self.profile, self.zone = sql, profile, zone
+        self.query = events.query(task, profile)
+        self.keys = {r["name"] for r in demo["records"]}
+        self.original = self.history()
+        check(self.original == ward._expected(demo), "history_sql_mismatch")
+        self.initial_witness = self.witness()
+        self.pristine = self.answer()
+        check(self.principal() and self.grants(), "history_role_sql")
+        columns = [
+            line.split("\t", 1)[0] for line in sql("SHOW COLUMNS FROM `tabInpatient Record`").splitlines()
+        ]
+        check(
+            {"modified", "modified_by", "patient", "admitted_datetime", "status"} <= set(columns),
+            "history_columns",
+        )
+        self.columns = [k for k in columns if k != "_seen"]
+        self.receipts = self.seen() if "_seen" in columns else None
+        self.before = self.snapshot()
+
+    def principal(self):
+        return (
+            super().principal()
+            and paired._site_zone(self.sql) == self.zone
+            and self.rows("tabUser", ["time_zone"], "name=" + self.quote(self.actor)) == [[USER_ZONE]]
+        )
+
+    def witness(self):
+        rows = self.fetch(paired._PROJECTION)
+        check(
+            self.sql("SELECT COUNT(*) FROM `tabInpatient Occupancy`") == str(len(rows)),
+            "history_movement_count",
+        )
+        return events.witness(self.profile, _projection(rows, self.zone))
+
+    def answer(self):
+        # An independent SQL read is scoped by the public stay, never by UI selections.
+        rows = self.fetch(
+            """SELECT HEX(JSON_ARRAY(r.name,m.service_unit,m.check_in,m.check_out,m.`left`))"""
+            + ward._JOIN
+            + "r.name="
+            + self.quote(self.query["stay"])
+            + """
+                        AND r.status='Admitted' AND p.inpatient_record=r.name AND p.inpatient_status='Admitted'
+                        ORDER BY m.check_in"""
+        )
+        check(rows and rows[-1][3] is None, "history_open_occupancy")
+        spans, transitions = [], []
+        for stay, label, opened, closed, left in rows:
+            start = paired._clock(opened, self.zone, USER_ZONE)
+            end = paired._clock(closed, self.zone, USER_ZONE)
+            check(stay == self.query["stay"] and left == int(end is not None), "history_stay")
+            ward_code, bed = label.split(" ")
+            check(ward_code and bed and start <= self.query["asof"], "history_bed")
+            if spans:
+                prior = spans[-1]
+                check(start == prior["end"], "history_gap")
+                transitions.append(
+                    dict(event=stay + "@" + start, at=start, from_bed=prior["bed"], to_bed=bed)
+                )
+            spans.append(dict(bed=bed, start=start, end=end))
+        return dict(
+            stay=self.query["stay"], intervals=spans, events=transitions, current_bed=spans[-1]["bed"]
+        )
+
+    def verify(self, sid, current):
+        checked = super().verify(sid, current)
+        return dict(checked, events_sha256=self.witness())
+
+    def check_display(self, clocks):
+        check(clocks == [r["start"] for r in self.answer()["intervals"]], "history_display_clock")
+
+
+# A public route guards navigation. It never supplies a stay identifier.
+# Read display text, visible inputs and labeled blank cells only. The form's
+# route, child IDs, JS model values and internal Frappe data are not answers.
+_TIMELINE = (
+    paired._selectors(ward._DOM)
+    + r"""
+const [path]=arguments;
+if(location.pathname.replace(/\/$/,"")!==path) return null;
+const all=(sel,root=document)=>[...root.querySelectorAll(sel)];
+const control=".form-layout [data-fieldname=inpatient_occupancies]";
+const data=(field,root)=>all('[data-fieldname="'+field+'"]',root).filter(box);
+const hit=e=>box(e) && visible(e);
+let scroll,expand;
+function reveal(c) {
+    const pane=c.closest(".tab-pane");
+    if(pane && !box(pane)){
+        for(const a of all("a.nav-link,[role=tab]")){
+            if((a.hash==="#"+pane.id || a.getAttribute("aria-controls")===pane.id ||
+                a.getAttribute("data-target")==="#"+pane.id) && click(a)) return click(a);
+        }
+    }
+    const head=c.closest(".form-section")?.querySelector(".section-head.collapsed");
+    return click(head);
+}
+function text(el){
+    if(!hit(el)) return "";
+    if(el.tagName==="INPUT") return el.value.trim();
+    return el.innerText.trim();
+}
+function capture(row,field){
+    for(const c of data(field,row)){
+        for(const el of all("input,.control-value,.like-disabled-input,.static-area,.static-area a",c)){
+            const value=text(el);
+            if(value) return value;
+        }
+        if(c.matches(".grid-static-col,.grid-column") && text(c)) return text(c);
+    }
+    return "";
+}
+function locate(row,field) {
+    for(const c of data(field,row)){
+        if(!hit(c) && move(c)) return move(c);
+    }
+}
+for(const c of all(control)){
+    expand ||= reveal(c);
+    if(!box(c)) continue;
+    const rows=all(".grid-body .grid-row",c).filter(box);
+    const result=[];
+    const header=c.querySelector(".grid-heading-row,.grid-header");
+    let issue="rows";
+    for(const row of rows){
+        const wrapper=all(".grid-form,.form-in-grid",row).find(box);
+        let bed,area;
+        for(const cell of data("service_unit",row)){
+            bed ||= token(cell,/\bBD[A-F0-9]{6}\b/);
+            area ||= token(cell,/\bW[A-F0-9]{6}\b/);
+        }
+        const opened=capture(row,"check_in"), closed=capture(row,"check_out");
+        // A release cell must be visible under its native heading or an
+        // explicit unselected 'left' control must be readable on this row.
+        let current=false;
+        if(!closed){
+            const named=header && data("check_out",header).some(e=>hit(e) && /check\s*out/i.test(e.innerText));
+            current=!!named && data("check_out",row).some(e=>hit(e) &&
+                e.matches(".grid-static-col,.grid-column,.col") && !e.innerText.trim() &&
+                !all("input",e).some(input=>box(input) && input.value));
+            for(const box of data("left",row)){
+                const flag=box.querySelector('input[type=checkbox]');
+                if(hit(flag) && !flag.checked && /\bleft\b/i.test(box.innerText)) current=true;
+            }
+        }
+        if(bed && area && opened && (closed||current)){
+            result.push({bed,area,opened,closed:closed||null});
+            continue;
+        }
+        issue=!bed || !area?"service_unit":!opened?"check_in":"check_out";
+        const shift=locate(row,issue);
+        if(shift) return {action:shift};
+        if(!wrapper){
+            const toggle=all(".btn-open-row,.grid-row-open",row).find(box);
+            if(click(toggle)) return {action:click(toggle)};
+            scroll ||= move(toggle) || move(row);
+        }
+        break;
+    }
+    if(rows.length && result.length===rows.length) return {rows:result};
+    if(!scroll && !expand) return {missing:issue};
+}
+return expand || scroll ? {action:expand||scroll} : {missing:"grid"};
+"""
+)
+
+
+def visible_answer(stay, admission, raw):
+    check(raw, "history_empty_grid")
+    parts = []
+    for item in raw:
+        check(
+            re.fullmatch(r"BD[0-9A-F]{6}", item["bed"]) and re.fullmatch(r"W[0-9A-F]{6}", item["area"]),
+            "history_visible_code",
+        )
+        parts.append(
+            dict(
+                bed=item["bed"],
+                start=paired._visible_time(item["opened"]),
+                end=paired._visible_time(item["closed"]) if item["closed"] is not None else None,
+            )
+        )
+    parts.sort(key=lambda r: r["start"])
+    check(parts[0]["start"] == admission and parts[-1]["end"] is None, "history_visible_limits")
+    changes = []
+    for a, b in zip(parts, parts[1:]):
+        at = b["start"]
+        check(a["start"] < at and a["end"] == at and a["bed"] != b["bed"], "history_visible_discontinuity")
+        changes.append(dict(event=stay + "@" + at, at=at, from_bed=a["bed"], to_bed=b["bed"]))
+    return dict(stay=stay, intervals=parts, current_bed=parts[-1]["bed"], events=changes)
+
+
+class Desk(paired.Desk):
+    def reference(self):
+        target = self.query["stay"]
+        route = "/app/inpatient-record/" + target
+        # Locate a row only from its visible registration code.
+        listing = self.stable("history_candidates", ward._LIST, size=len(self.routes))
+        matches = [r for r in listing if r.get("stay") == target]
+        check(len(matches) == 1 and matches[0]["route"] == route, "history_visible_target")
+        row = yield from self.open_row(route)
+        check(row["stay"] == target, "history_selection")
+        status = (row.get("status") or (yield from self.field(route, "status"))).lower()
+        check(status == "admitted", "history_visible_status")
+        admission = paired._visible_time((yield from self.field(route, "admission")))
+        for _ in range(14):
+            result = self.stable("history_grid", _TIMELINE, route)
+            if "action" in result:
+                yield result
+                continue
+            if "missing" in result:
+                raise shared._Diagnostic("history_visible_" + result["missing"])
+            answer = visible_answer(target, admission, result["rows"])
+            self.clocks = [p["start"] for p in answer["intervals"]]
+            yield {"records": answer}
+            return
+        raise shared._Diagnostic("history_grid_navigation")
+
+
+def _entry(*args):
+    try:
+        paired._serve(*args, station=sys.modules[__name__])
+    except shared._Diagnostic as exc:
+        raise RuntimeError("Marley " + str(exc)) from None
+
+
+if __name__ == "__main__":
+    marley._run_native = _entry
+    marley._worker()

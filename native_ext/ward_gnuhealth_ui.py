@@ -548,6 +548,23 @@ function historyRows() {
             !all('li.active a,.panel-title,legend,label,.one2many .title',root)
                 .some(e=>visible(e) && /transfer/i.test(e.innerText))) continue;
         if (!body.rows.length) return [];
+        if (mode==='timeline') {
+            // Both clock components must be readable. Only shown cells enter the
+            // handover. The column order follows the native Date, Time, From, To.
+            const dates=headers.filter(h=>/^(date|time)\b/i.test(rendered(h)));
+            if (dates.length!==2 || dates[1].cellIndex+1!==from.cellIndex) continue;
+            const result=[];
+            for (const row of body.rows) {
+                const [day,clock,left,right]=[...dates,from,to].map(h=>{
+                    const cell=row.cells[h.cellIndex];
+                    return cell ? rendered(cell) : '';
+                });
+                const a=codes(left,true), b=codes(right,true);
+                if (!day || !clock || a.length!==1 || b.length!==1) return null;
+                result.push([day,clock,a[0],b[0]]);
+            }
+            return result;
+        }
         if (body.rows.length!==1) return null;
         const pair=[];
         for (const h of [from,to]) {

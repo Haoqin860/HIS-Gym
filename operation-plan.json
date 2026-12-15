@@ -1,9 +1,7 @@
 {
-  "family": "inpatients",
+  "family": "movements",
   "selectors": [
-    "inpatients:gnuhealth-p01-roster",
-    "inpatients:gnuhealth-p01-admissions",
-    "inpatients:marley-p01-roster",
-    "inpatients:marley-p01-admissions"
+    "movements:gnuhealth-p01-history",
+    "movements:marley-p01-history"
   ]
 }

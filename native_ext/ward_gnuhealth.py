@@ -107,24 +107,40 @@ def _values(rows):
 _MODELS_SQL = ",".join(map(_literal, _MODELS))
 
 
-def _seed(p):
-    rows = _plan(p)
+def _seed(p, *, rows=None, login=_LOGIN, group=_GROUP, extra_beds=(), transfers=()):
+    """Seed only the disposable clone. Old census tasks still use one transfer at most."""
+    rows = _plan(p) if rows is None else rows
+    _literal(login)
+    _literal(group)
+    additional = ""
+    if transfers:
+        require(all(r["previous"] is None and r["moved"] is None for r in rows), "ambiguous_transfers")
+        additional = f"""
+        INSERT INTO gnuhealth_bed_transfer(registration,bed_from,bed_to,transfer_date)
+          SELECT r.id,b.id,x.id,v.moved::timestamp-interval '8 hours'
+          FROM (VALUES {_values(transfers)}) AS v(stay,src,dst,moved)
+          JOIN gnuhealth_inpatient_registration r ON r.name=v.stay
+          JOIN product_product src ON src.code=v.src
+          JOIN gnuhealth_hospital_bed b ON b.product=src.id
+          JOIN product_product dst ON dst.code=v.dst
+          JOIN gnuhealth_hospital_bed x ON x.product=dst.id
+          ORDER BY v.stay,v.moved DESC;"""
     stays = _values([tuple(r[k] for k in ("stay", "patient", "title", "state", "admitted",
                                           "estimate", "bed", "previous", "moved")) for r in rows])
     beds = _values([(r["bed"], r["ward"], r["status"]) for r in rows if r["bed"]] +
-                   [(r["previous"], r["original"], "free") for r in rows if r["previous"]])
+                   [(r["previous"], r["original"], "free") for r in rows if r["previous"]] + list(extra_beds))
     # An additional account only. Never grant rights to any original login.
     return f"""BEGIN;
-    INSERT INTO res_group(name,active) VALUES ('{_GROUP}',TRUE);
+    INSERT INTO res_group(name,active) VALUES ('{group}',TRUE);
     INSERT INTO res_user(name,login,active,menu,language)
-      SELECT '{_GROUP}','{_LOGIN}',TRUE,menu,language FROM res_user
+      SELECT '{group}','{login}',TRUE,menu,language FROM res_user
       WHERE active AND login='{gh.ACCOUNTS["front"]}';
     INSERT INTO "res_user-res_group" ("user","group")
       SELECT u.id,g.id FROM res_user u CROSS JOIN res_group g
-      WHERE u.login='{_LOGIN}' AND g.name='{_GROUP}';
+      WHERE u.login='{login}' AND g.name='{group}';
     INSERT INTO ir_model_access(model,"group",active,perm_read,perm_create,perm_write,perm_delete)
       SELECT m.id,g.id,TRUE,TRUE,FALSE,FALSE,FALSE FROM ir_model m CROSS JOIN res_group g
-      WHERE g.name='{_GROUP}' AND m.model IN ({_MODELS_SQL});
+      WHERE g.name='{group}' AND m.model IN ({_MODELS_SQL});
     -- Give only the new group visibility of the existing restricted menu
     -- paths. Never restrict a previously public menu or add a new action.
     DO $$ BEGIN
@@ -137,7 +153,7 @@ def _seed(p):
         )
         INSERT INTO "ir_ui_menu-res_group"(menu,"group")
           SELECT p.id,g.id FROM paths p CROSS JOIN res_group g
-          WHERE g.name='{_GROUP}' AND EXISTS
+          WHERE g.name='{group}' AND EXISTS
             (SELECT 1 FROM "ir_ui_menu-res_group" x WHERE x.menu=p.id);
       END IF;
     END $$;
@@ -174,6 +190,7 @@ def _seed(p):
       JOIN gnuhealth_inpatient_registration r ON r.name=s.stay
       JOIN product_product p ON p.code=s.previous
       JOIN gnuhealth_hospital_bed prior ON prior.product=p.id WHERE s.moved IS NOT NULL ORDER BY s.stay;
+    {additional}
     {base._LOCK}
     COMMIT;"""
 
@@ -230,28 +247,36 @@ def _instruction(task, s):
 
 class Reader(base.Reader):
     roles = (ROLE,)
+    login, group, tasks, desk_class = _LOGIN, _GROUP, TASKS, ui.Desk
+    make_rows = staticmethod(_plan)
+    make_scope = staticmethod(_scope)
+
+    def _seed_sql(self):
+        return _seed(self.profile)
+
+    def _protected_ids(self, rows):
+        return {r[k] for r in rows for k in ("patient", "ward", "bed", "previous") if r[k]}
 
     def __init__(self, root: Path, work: Path, task: str, profile: int):
-        require(task in TASKS, "ward_task")
+        require(task in self.tasks, "ward_task")
         gh.Adapter.__init__(self, root, work)
         self.profile, self.task = profile, task
         self.site = site("gnuhealth", profile)
         kind = self.site.rsplit("/", 1)[1]
         self.dump = self.dump.with_name(kind + ".dump")
         self.pin = base._PINS[kind]
-        self.query = _scope(profile)
+        self.query = self.make_scope(profile)
         self.initial = self.work_mode = self.screen = None
 
     def instruction(self):
         return _instruction(self.task, self.query)
 
     def _precheck(self):
-        rows = _plan(self.profile)
-        ids = ",".join(_literal(v) for v in sorted({r[k] for r in rows
-                       for k in ("patient","ward","bed","previous") if r[k]}))
+        rows = self.make_rows(self.profile)
+        ids = ",".join(_literal(v) for v in sorted(self._protected_ids(rows)))
         checks = self._sql(f"""SELECT
-          NOT EXISTS(SELECT 1 FROM res_user WHERE login='{_LOGIN}'),
-          NOT EXISTS(SELECT 1 FROM res_group WHERE name='{_GROUP}'),
+          NOT EXISTS(SELECT 1 FROM res_user WHERE login='{self.login}'),
+          NOT EXISTS(SELECT 1 FROM res_group WHERE name='{self.group}'),
           (SELECT count(*) FROM res_user WHERE login='{gh.ACCOUNTS["front"]}' AND active)=1,
           (SELECT count(*) FROM ir_model WHERE model IN ({_MODELS_SQL}))=4,
           EXISTS(SELECT 1 FROM gnuhealth_institution),
@@ -268,7 +293,7 @@ class Reader(base.Reader):
         uid = self._sql(f"""SELECT u.id FROM res_user u
             JOIN "res_user-res_group" x ON x."user"=u.id
             JOIN res_group g ON g.id=x."group"
-            WHERE u.active AND u.login='{_LOGIN}' AND u.id>1 AND g.name='{_GROUP}' AND g.active
+            WHERE u.active AND u.login='{self.login}' AND u.id>1 AND g.name='{self.group}' AND g.active
               AND (SELECT count(*) FROM "res_user-res_group" WHERE "user"=u.id)=1""")
         require(uid.isdecimal() and int(uid)>1, "ward_actor")
         return int(uid)
@@ -277,7 +302,7 @@ class Reader(base.Reader):
         return self._sql(f"""WITH actor_grants AS (
            SELECT a.*,m.model AS model_name FROM ir_model_access a JOIN ir_model m ON a.model=m.id
            WHERE a.active AND a."group"=(SELECT "group" FROM "res_user-res_group"
-             WHERE "user"={self.users[ROLE]}))
+             WHERE "user"={self.users[self.roles[0]]}))
            SELECT NOT is_called,
              (SELECT count(*)=4 AND count(DISTINCT model_name)=4 AND
                bool_and(model_name IN ({_MODELS_SQL}) AND perm_read AND
@@ -346,8 +371,8 @@ class Reader(base.Reader):
             path.chmod(0o400)
             self._assign(path)
         port = self.service / "port"
-        password = self.secrets[ROLE] = secrets.token_urlsafe(30)
-        data = json.dumps(dict(login=_LOGIN, password=password, uid=self.users[ROLE],
+        password = self.secrets[self.roles[0]] = secrets.token_urlsafe(30)
+        data = json.dumps(dict(login=self.login, password=password, uid=self.users[self.roles[0]],
                                cohort=[r["id"] for r in rows], database=gh.DB))
         env = self.env | {"LD_LIBRARY_PATH": str(runtime / "lib"),
                           "PYTHONPATH": str(runtime / "site-packages")}
@@ -379,11 +404,11 @@ class Reader(base.Reader):
             self.old_sessions = self._sql("SELECT count(*) FROM ir_session")
             require(self.old_sessions.isdecimal(), "ward_sessions")
             stage = "seed"
-            self._sql(_seed(self.profile))
+            self._sql(self._seed_sql())
             stage = "actor"
-            self.users[ROLE] = self._actor()
+            self.users[self.roles[0]] = self._actor()
             self.date_format = self._sql(f"""SELECT l.date FROM res_user u JOIN ir_lang l
-                ON l.id=u.language WHERE u.id={self.users[ROLE]}""") or "%m/%d/%Y"
+                ON l.id=u.language WHERE u.id={self.users[self.roles[0]]}""") or "%m/%d/%Y"
             stage = "binding"
             _, rows = self._records()
             self.tables = self._scope()
@@ -392,7 +417,7 @@ class Reader(base.Reader):
             self.baseline = self._snapshot()
             files = (Path(__file__), _SERVER, Path(ui.__file__), Path(base.__file__))
             self.initial = fingerprint([VERSION, self.site, self.pin, self.task, self.profile,
-                self.instruction(), BASIS, rows, self.users[ROLE], self.date_format,
+                self.instruction(), BASIS, rows, self.users[self.roles[0]], self.date_format,
                 gh.RUNTIME_KEY, base._PILOT, [hashlib.sha256(f.read_bytes()).hexdigest() for f in files]])
             stage = "tryton"
             self._serve(runtime, rows)
@@ -404,9 +429,9 @@ class Reader(base.Reader):
         events = self.audit.read_text().splitlines()
         require(events and set(events) <= {"login", "cohort", "ward_read", "mutation", "actor_change"},
                 "ward_receipts")
-        matched = (self.role == ROLE and events[0] == "login" and events.count("login") == 1
+        matched = (self.role == self.roles[0] and events[0] == "login" and events.count("login") == 1
                    and "cohort" in events and "ward_read" in events and "actor_change" not in events
-                   and self._actor() == self.users[ROLE] and self._sql("SELECT count(*) FROM ir_session") == str(int(self.old_sessions)+1))
+                   and self._actor() == self.users[self.roles[0]] and self._sql("SELECT count(*) FROM ir_session") == str(int(self.old_sessions)+1))
         return matched, "mutation" not in events
 
     def _list_diagnostics(self):
@@ -422,25 +447,25 @@ class Reader(base.Reader):
         require(self.initial is not None and self.role is None, "ward_order")
         stage = "login"
         try:
-            profile = self.service / ROLE
+            profile = self.service / self.roles[0]
             self._directory(profile)
             self.gui = gh._Firefox(self.driver, self.browser, profile,
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
             # Keep the same native viewport for the policy and scripted reader.
             self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
             send, click = self.gui.act, self.gui.click_on
-            for selector, text in (("#database", gh.DB), ("#login", _LOGIN)):
+            for selector, text in (("#database", gh.DB), ("#login", self.login)):
                 send(click(".login-dialog " + selector))
                 send({"type": "type", "text": text})
             send(click(".login-dialog button[type='submit']"))
             send(click(".ask-dialog #ask-dialog-entry[type='password']"))
-            send({"type": "type", "text": self.secrets.pop(ROLE)})
+            send({"type": "type", "text": self.secrets.pop(self.roles[0])})
             send(click(".ask-dialog .modal-footer button.btn-primary"))
             click("#global-search-entry")
-            self.role = ROLE
+            self.role = self.roles[0]
             stage = "list"
-            self.desk = ui.Desk(self.gui, self.query["series"], self.date_format,
-                                expected=len(_plan(self.profile)))
+            self.desk = self.desk_class(self.gui, self.query["series"], self.date_format,
+                                expected=len(self.make_rows(self.profile)))
             self.desk.open_list()
             stage = "handoff"
             require(not self._visible("login") and self._session() == (True, True) and self._readonly() and
@@ -476,7 +501,7 @@ class Reader(base.Reader):
         return self.desk.read(perform, self.task == ROSTER, self.query)
 
     def verify(self):
-        require(self.initial and self.screen and self.role == ROLE, "ward_no_session")
+        require(self.initial and self.screen and self.role == self.roles[0], "ward_no_session")
         role, clean = self._session()
         require(self._scope() == self.tables, "ward_scope_changed")
         answer, _ = self._records()

@@ -21,8 +21,10 @@ def _command(root, case, sandbox):
 
 
 class Reader(bootstrap.Reader):
+    question = staticmethod(parameters)
+
     def __init__(self, root: Path, work: Path, task: str, profile: int):
-        self.query = parameters(task, profile)
+        self.query = self.question(task, profile)
         self.profile, self.task = profile, task
         self.root, self.work = root.resolve(), work.absolute()
         self.case_key = f"p{profile:02}-contact"
