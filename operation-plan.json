@@ -1,6 +1,7 @@
 {
-  "family": "households",
+  "family": "radiology",
   "selectors": [
-    "households:gnuhealth-p01-roster"
+    "radiology:gnuhealth-p01-order",
+    "radiology:gnuhealth-p01-report"
   ]
 }
