@@ -1,6 +1,10 @@
 {
   "family": "folios",
   "selectors": [
-    "folios:marley-p01-line"
+    "folios:marley-p02-line",
+    "folios:marley-p03-line",
+    "folios:marley-p04-line",
+    "folios:marley-p05-line",
+    "folios:marley-p06-line"
   ]
 }
