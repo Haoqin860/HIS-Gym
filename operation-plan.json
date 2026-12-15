@@ -1,11 +1,7 @@
 {
-  "family": "directory",
+  "family": "stocks",
   "selectors": [
-    "directory:gnuhealth-p01-directory",
-    "directory:gnuhealth-p01-units",
-    "directory:gnuhealth-p01-rules",
-    "directory:marley-p01-directory",
-    "directory:marley-p01-units",
-    "directory:marley-p01-rules"
+    "stocks:marley-p01-source",
+    "stocks:marley-p01-period"
   ]
 }
