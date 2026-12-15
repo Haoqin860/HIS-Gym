@@ -1,0 +1,151 @@
+"""Historical input and independent scoring checks for all six profiles."""
+
+import json
+import os
+import sqlite3
+import unittest
+from copy import deepcopy
+from types import SimpleNamespace
+
+from native_ext import operations
+from native_ext import requisitions as family
+from native_ext import requisitions_events as events
+from native_ext import requisitions_marley_seed as seed
+
+
+class Inputs(unittest.TestCase):
+    def setUp(self):
+        self.assertEqual(len(operations.names("requisitions")), 6)
+
+    def test_six(self):
+        for p in events.PROFILES:
+            plan = events.plan(p)
+            name = family.selector("marley", p, events.TASK)
+            self.assertEqual(operations.describe("requisitions", name)["start"], events.START)
+            self.assertEqual(events.PINS[p], plan["original"])
+            d = plan["fixture"]
+            rows = {}
+            for l, o in d["orders"].items():
+                visit = d["visits"][o["parent"]]
+                item = d["tests"][o["test"]]
+                rows[l] = dict(
+                    request=o["number"],
+                    patient=visit["chart"],
+                    encounter=visit["number"],
+                    test=item["name"],
+                    code=item["code"],
+                    quantity=1,
+                    priority=o["priority"],
+                    status=o["state"],
+                    docstatus=1,
+                )
+            self.assertEqual(events.digest(plan), events.witness(p, rows))
+            corrupt = deepcopy(rows)
+            corrupt["D"]["priority"] = rows["A"]["priority"]
+            with self.assertRaises(ValueError):
+                events.witness(p, corrupt)
+            r = rows["A"]
+            checked = dict(records=r, role=True, preserved=True, read_only=True)
+            self.assertEqual(family.contrasts(checked), 33)
+            for other in "BCD":
+                self.assertEqual(family.marking(json.dumps(rows[other]), checked)["adjusted_points"], 0)
+            self.assertEqual(family.marking(family.response(r, True), checked)["adjusted_points"], 75)
+            self.assertEqual(
+                seed.seen_keys(events.TASK, rows)[events.TEST], {d["tests"][k]["name"] for k in (0, 1)}
+            )
+            self.assertEqual(rows["A"]["patient"], rows["C"]["patient"])
+            self.assertNotEqual(rows["D"]["patient"], rows["A"]["patient"])
+            self.assertEqual(rows["A"]["encounter"], rows["B"]["encounter"])
+
+    def test_seed_sql(self):
+        class Ledger:
+            def __init__(self):
+                self.docs = {}
+                self.db = SimpleNamespace(
+                    exists=lambda t, k: t == events.CODE,
+                    get_value=lambda *args, **kwargs: "Company",
+                    set_value=lambda *args, **kwargs: None,
+                    get_single_value=lambda *args: "UTC",
+                )
+
+            def get_meta(self, k):
+                return SimpleNamespace(is_submittable=True)
+
+            def get_doc(self, d):
+                def save():
+                    self.docs.setdefault(d["doctype"], []).append(d)
+
+                return SimpleNamespace(db_insert=save)
+
+        for p in events.PROFILES:
+            data = Ledger()
+            seed.seed_matrix(data, events.site(p))
+            with sqlite3.connect(":memory:") as db:
+                db.create_function("HEX", 1, lambda x: x.encode().hex())
+                data.docs[events.CODE] = [
+                    dict(name=x, code_system=x.split("-")[-1], code_value=x.rsplit("-", 1)[0])
+                    for x in (*events.PRIORITIES, *events.STATES)
+                ]
+                for model, items in data.docs.items():
+                    keys = sorted(items[0])
+                    db.execute(
+                        "CREATE TABLE [tab" + model + "](" + ",".join("[" + k + "]" for k in keys) + ")"
+                    )
+                    db.executemany(
+                        "INSERT INTO [tab" + model + "] VALUES (" + ",".join("?" for _ in keys) + ")",
+                        [[r[k] for k in keys] for r in items],
+                    )
+
+                def sql(cmd):
+                    return "\n".join(x[0] for x in db.execute(cmd))
+
+                def read(t, keys, guard):
+                    return db.execute(
+                        "SELECT " + ",".join(keys) + " FROM [" + t + "] WHERE " + guard
+                    ).fetchall()
+
+                c = SimpleNamespace(
+                    profile=p,
+                    task=events.TASK,
+                    query=events.query(events.TASK, p),
+                    rows=read,
+                    quote=lambda x: "'" + x + "'",
+                    sql=sql,
+                )
+                demo = events.plan(p)["fixture"]
+                all_rows, goal = seed.reference(c, demo)
+                self.assertEqual(all_rows["A"], goal)
+                db.execute("UPDATE [tabLab Prescription] SET idx=3 WHERE idx=2")
+                with self.assertRaises(ValueError):
+                    seed.reference(c, demo)
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "Local Chromium")
+    def test_visible(self):
+        from playwright.sync_api import sync_playwright
+
+        from native_ext import requisitions_marley_ui as ui
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                tab = browser.new_page()
+                ctx = "/app/service-request/B123456abcdef12"
+                tab.route("**/*", lambda r: r.fulfill(content_type="text/html", body="<body></body>"))
+                tab.goto("http://request.test" + ctx)
+                tab.set_content(
+                    '<div class="form-layout"><div class="frappe-control" data-fieldname="quantity"><input hidden value="3"><div class="control-value">1</div></div></div>'
+                )
+
+                def view():
+                    return tab.evaluate(
+                        "([script,...args])=>new Function(script)(...args)",
+                        [ui._VIEW, "field", ctx, "quantity"],
+                    )
+
+                self.assertEqual(view(), dict(value="1"))
+                tab.locator(".control-value").evaluate("e=>e.hidden=true")
+                self.assertIsNone(view())
+                with self.assertRaises(ui.shared._Diagnostic):
+                    ui.read_code("1 outside", "quantity")
+            finally:
+                browser.close()

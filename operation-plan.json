@@ -1,6 +1,6 @@
 {
-  "family": "pending",
+  "family": "requisitions",
   "selectors": [
-    "pending:marley-p01-missing"
+    "requisitions:marley-p01-order"
   ]
 }
