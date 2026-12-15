@@ -214,6 +214,10 @@ class Projections(unittest.TestCase):
         self.assertEqual(m._display("date", "13-05-2030 00:00:00", "dd-mm-yyyy"), data["date"])
         with self.assertRaises(RuntimeError):
             m._display("date", "not yet completed", "dd-mm-yyyy")
+        for wrong in ("12/05/2030", "2030-05-11 2030-05-12", "pending"):
+            with self.assertRaisesRegex(RuntimeError, "completion_visible_date"):
+                m._display("date", wrong, "yyyy-mm-dd")
+        self.assertEqual(m._display("date", "2030-05-12 00:00:00", "yyyy-mm-dd"), "2030-05-12")
         for source in (m._LIST, m._FORM):
             self.assertIn("submitted_date", source)
             self.assertNotIn("result_date", source)

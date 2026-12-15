@@ -69,6 +69,7 @@ def _seed(frappe, cohort):
 
 def _install(site, actor, password, cohort):
     import frappe
+    from frappe import defaults
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.utils.password import update_password
 
@@ -98,6 +99,12 @@ def _install(site, actor, password, cohort):
             roles=[{"role": ROLE}],
         ).insert()
         update_password(actor, password, logout_all_sessions=False)
+        # Use an explicit, unambiguous user preference in this clone. Do
+        # not infer an ambiguous 12/05 display from the expected report day.
+        defaults.set_user_default("date_format", "yyyy-mm-dd", user=actor)
+        check(
+            defaults.get_defaults(user=actor).get("date_format") == "yyyy-mm-dd", "completion_iso_preference"
+        )
         _guard("lab_seed_failed", _seed, frappe, cohort)
         frappe.db.commit()
         roles = set(frappe.get_roles(actor))
@@ -111,7 +118,7 @@ def _install(site, actor, password, cohort):
                 "lab_not_read_only",
             )
         check(frappe.db.get_value("User", actor, "time_zone") == zone, "completion_user_zone")
-        return frappe.db.get_single_value("System Settings", "date_format")
+        return "yyyy-mm-dd"
     finally:
         frappe.destroy()
 
@@ -196,6 +203,10 @@ class Oracle(lab.Oracle):
     def principal(self):
         return (
             super().principal()
+            and self.rows(
+                "tabDefaultValue", ["defvalue"], "defkey='date_format' AND parent=" + self.quote(self.actor)
+            )
+            == [["yyyy-mm-dd"]]
             and self.sql(
                 "SELECT COUNT(*) FROM tabUser u JOIN tabSingles z ON z.doctype='System Settings' "
                 "AND z.field='time_zone' AND z.value=u.time_zone WHERE u.name=" + self.quote(self.actor)
@@ -280,6 +291,15 @@ def _display(field, value, date_format):
     if field in patterns:
         check(re.fullmatch(patterns[field], value), "completion_visible_" + field)
         return value
+    if field == "date":
+        try:
+            return shared._parse("dob", value, date_format)
+        except shared._Diagnostic as exc:
+            kind = next(
+                (k for k in ("ambiguous", "multiple", "invalid", "missing", "unsupported") if k in str(exc)),
+                "other",
+            )
+            raise shared._Diagnostic("completion_visible_date_" + kind) from None
     return lab._display(field, value, date_format)
 
 
@@ -323,10 +343,7 @@ class Desk(lab.Desk):
             if hit and not row["status"]:
                 hit = yield from self.field(route, "status")
             if hit:
-                if row.get("completionDate"):
-                    day = _display("date", row["completionDate"], self.date_format)
-                else:
-                    day = yield from self.field(route, "date")
+                day = yield from self.field(route, "date")
                 if target or day == self.query["day"]:
                     record = {"report": code, "date": day}
                     for key in ("patient", "test"):

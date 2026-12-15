@@ -1,9 +1,6 @@
 {
   "family": "completions",
   "selectors": [
-    "completions:gnuhealth-p01-result",
-    "completions:gnuhealth-p01-ledger",
-    "completions:marley-p01-result",
     "completions:marley-p01-ledger"
   ]
 }
