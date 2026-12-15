@@ -1,0 +1,15 @@
+{
+  "family": "agenda",
+  "selectors": [
+    "agenda:gnuhealth-p02-check-in",
+    "agenda:gnuhealth-p02-no-show",
+    "agenda:gnuhealth-p03-check-in",
+    "agenda:gnuhealth-p03-no-show",
+    "agenda:gnuhealth-p04-check-in",
+    "agenda:gnuhealth-p04-no-show",
+    "agenda:gnuhealth-p05-check-in",
+    "agenda:gnuhealth-p05-no-show",
+    "agenda:gnuhealth-p06-check-in",
+    "agenda:gnuhealth-p06-no-show"
+  ]
+}
