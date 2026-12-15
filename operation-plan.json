@@ -1,7 +1,20 @@
 {
   "family": "bookings",
   "selectors": [
-    "bookings:marley-p01-preview",
-    "bookings:marley-p01-holds"
+    "bookings:marley-p02-conflict",
+    "bookings:marley-p02-preview",
+    "bookings:marley-p02-holds",
+    "bookings:marley-p03-conflict",
+    "bookings:marley-p03-preview",
+    "bookings:marley-p03-holds",
+    "bookings:marley-p04-conflict",
+    "bookings:marley-p04-preview",
+    "bookings:marley-p04-holds",
+    "bookings:marley-p05-conflict",
+    "bookings:marley-p05-preview",
+    "bookings:marley-p05-holds",
+    "bookings:marley-p06-conflict",
+    "bookings:marley-p06-preview",
+    "bookings:marley-p06-holds"
   ]
 }
