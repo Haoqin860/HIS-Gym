@@ -1,9 +1,6 @@
 {
   "family": "encounters",
   "selectors": [
-    "encounters:gnuhealth-p01-link",
-    "encounters:gnuhealth-p01-volume",
-    "encounters:marley-p01-link",
-    "encounters:marley-p01-volume"
+    "encounters:gnuhealth-p01-link"
   ]
 }
