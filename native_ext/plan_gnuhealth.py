@@ -5,6 +5,8 @@ import secrets
 import shutil
 from pathlib import Path
 
+from pilot.runner import EpisodeError
+
 from . import plan_events as e
 from . import plan_gnuhealth_ui as ui
 from . import ward_gnuhealth as ward
@@ -200,19 +202,33 @@ class Reader(ward.Reader):
         self.port = gh._wait(lambda: self._web_port(port), "plan_wsgi", 100)
 
     def _list_diagnostics(self):
-        # No ward-specific role information or private record data.
-        pass
+        # Fixed categories only. Preserve the original gate on all other failures.
+        if self.role != ROLE or not self.audit.is_file():
+            return
+        events = self.audit.read_text().splitlines()
+        if "login" not in events or "actor_change" in events:
+            raise EpisodeError("gnu_plan_login")
+        if "mutation" in events or not self._readonly():
+            raise EpisodeError("gnu_plan_readonly")
+        if self._sql("SELECT count(*) FROM ir_session") != "1":
+            raise EpisodeError("gnu_plan_session_count")
+        if self._snapshot() != self.baseline:
+            raise EpisodeError("gnu_plan_protected")
+        if "location_read" in events and "cohort" not in events:
+            raise EpisodeError("gnu_plan_scope_read")
 
     def reset(self):
         super().reset()
         require(_TABLES <= set(self.tables), "plan_table_coverage")
+        # Unlike the ward fixture, the plan fixture invalidates cold sessions.
+        require(self._sql("SELECT count(*) FROM ir_session") == "0", "plan_stale_session")
         self.initial = fingerprint([self.initial, VERSION, BASIS, self._witness])
 
     def _session(self):
         log = self.audit.read_text().splitlines()
         require(
             log and set(log) <= {"login", "actor_change", "cohort", "location_read", "mutation"},
-            "location_receipts",
+            "plan_receipts",
         )
         role = (
             self.role == ROLE
@@ -222,7 +238,7 @@ class Reader(ward.Reader):
             and "cohort" in log
             and "location_read" in log
             and self._actor() == self.users[ROLE]
-            and self._sql("SELECT count(*) FROM ir_session") == str(int(self.old_sessions) + 1)
+            and self._sql("SELECT count(*) FROM ir_session") == "1"
         )
         return role, "mutation" not in log
 

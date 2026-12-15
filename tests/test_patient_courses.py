@@ -124,3 +124,22 @@ class PatientCourses(unittest.TestCase):
                 self.assertIsNone(fields())
             finally:
                 b.close()
+
+    def test_cold_sessions_are_invalidated_and_one_new_login_is_required(self):
+        from unittest.mock import Mock
+
+        reader = object.__new__(self.m.Reader)
+        reader.old_sessions = "3"
+        reader.users = {e.ROLE: 13}
+        reader.role = e.ROLE
+        reader._actor = lambda: 13
+        reader.audit = Mock()
+        reader.audit.read_text.return_value = "login\ncohort\nlocation_read\n"
+        for n in ("0", "1", "2", "4"):
+            reader._sql = Mock(return_value=n)
+            self.assertEqual(reader._session(), (n == "1", True))
+        reader._sql = Mock(return_value="1")
+        reader.audit.read_text.return_value += "mutation\n"
+        self.assertEqual(reader._session(), (True, False))
+        reader.audit.read_text.return_value += "actor_change\n"
+        self.assertEqual(reader._session(), (False, False))
