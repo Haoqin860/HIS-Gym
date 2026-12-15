@@ -62,6 +62,32 @@ return opens.length===1?opens[0]:null;
 """
 
 
+_READONLY_CLOSE = r"""
+const dialogs=[...document.querySelectorAll(".modal.in,.modal.show")].filter(d=>d.getClientRects().length);
+const topDialog=dialogs.at(-1);
+if(!topDialog?.matches(".window-form.modal"))return null;
+const hit=e=>{
+ const b=e.getBoundingClientRect();
+ if(!b.width||!b.height||b.left<0||b.top<0||b.bottom>innerHeight||b.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement){
+    const s=getComputedStyle(n);
+    if(s.visibility!=="visible"||+s.opacity===0||s.display==="none")return null;
+ }
+ const x=Math.floor(b.left+b.width/2),y=Math.floor(b.top+b.height/2);
+ if([.15,.5,.85].some(f=>!e.contains(document.elementFromPoint(b.x+f*b.width,y))))return null;
+ return {type:"click",x,y};
+};
+const buttons=[...topDialog.querySelectorAll("form.modal-content>.modal-footer>:is(button,input[type=submit])")]
+ .filter(b=>b.closest(".modal")===topDialog&&hit(b));
+if(buttons.length!==1)return null;
+const b=buttons[0],labels=[b.title,b.getAttribute("aria-label"),b.getAttribute("data-original-title")];
+if(!b.matches("button.btn-primary[type=submit]")||b.disabled||b.matches(".disabled,[aria-disabled=true]")||
+    b.innerText.trim()!=="Close"||![b.title,labels[2]].includes("Close")||
+    labels.some(s=>s&&s.trim()!=="Close"))return null;
+return hit(b);
+"""
+
+
 def _codes(display):
     return {value.strip() for _, value in display if _ADMIT.fullmatch(value.strip())}
 
@@ -173,6 +199,16 @@ class Desk(booking.Desk):
         clinic.wait(lambda: self.active_booking() == self.q["booking"], "queue_booking_form")
         return self.active_booking()
 
+    def _linked(self, perform, link, record):
+        def action(step):
+            if step == {"type": "press", "key": "Escape"}:
+                # The read-only native window disables keyboard dismissal.
+                # Its unique visible Close is the only submit we can use.
+                step = self.gui.script(_READONLY_CLOSE) or step
+            perform(step)
+
+        self.visits._linked(action, link, record)
+
     def _evaluations(self, perform):
         # The all-patient action exposes only a reporting tree. First verify
         # the appointment's own linked PUID before locating the same master.
@@ -184,7 +220,7 @@ class Desk(booking.Desk):
                 lambda: self.visits.probe("form").get("link") or self.gui.script(_OPEN_PATIENT),
                 "queue_booking_patient",
             )
-            self.visits._linked(perform, link, patient)
+            self._linked(perform, link, patient)
         if "patient" not in patient or self.active_booking() != self.q["booking"]:
             raise EpisodeError("queue_booking_changed")
         self.visits._menu(perform, "Evaluations")
@@ -260,7 +296,7 @@ class Desk(booking.Desk):
                 link = view.get("link") or self.gui.script(_OPEN_PATIENT)
                 if not link:
                     raise EpisodeError("queue_patient_control")
-                self.visits._linked(perform, link, record)
+                self._linked(perform, link, record)
             missing = [k for k in ("patient", "day", "time", "done") if k not in record]
             if missing:
                 raise EpisodeError("queue_missing_" + "_".join(missing))

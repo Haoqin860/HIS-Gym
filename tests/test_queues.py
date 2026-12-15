@@ -171,6 +171,35 @@ class SaoQueue(unittest.TestCase):
             finally:
                 browser.close()
 
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "local Chromium probe")
+    def test_only_readonly_close_on_top(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.set_content("""<div class="window-form modal in"><form class=modal-content>
+                  <div class=modal-body><button type=submit class=btn-primary title=Close>Close</button></div>
+                  <div class=modal-footer><button type=submit class=btn-primary title=Close>Close</button></div>
+                  </form></div>""")
+
+                def close():
+                    return page.evaluate("s=>new Function(s)()", gnu.ui._READONLY_CLOSE)
+
+                self.assertEqual(close()["type"], "click")
+                b = page.locator(".modal-footer button")
+                for code in (
+                    "e.innerText='Save'",
+                    "e.innerText='Close';e.title='OK'",
+                    "e.title='Close';e.disabled=true",
+                    "e.disabled=false;e.parentNode.append(e.cloneNode(true))",
+                ):
+                    b.first.evaluate("e=>{" + code + "}")
+                    self.assertIsNone(close())
+            finally:
+                browser.close()
+
     def test_master_selection_needs_the_linked_patient_uid(self):
         rows = [dict(display=[("PUID", key)], selected=False) for key in ("PC12345", "PCABCDF")]
         pick = gnu.ui._master
