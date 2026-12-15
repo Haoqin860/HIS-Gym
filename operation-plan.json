@@ -1,6 +1,10 @@
 {
   "family": "pending",
   "selectors": [
-    "pending:marley-p01-missing"
+    "pending:marley-p02-missing",
+    "pending:marley-p03-missing",
+    "pending:marley-p04-missing",
+    "pending:marley-p05-missing",
+    "pending:marley-p06-missing"
   ]
 }
