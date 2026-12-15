@@ -148,3 +148,39 @@ class Readers(unittest.TestCase):
                 self.assertIsNone(probe("uid"))
             finally:
                 browser.close()
+
+    def test_registered_document_independently_verified(self):
+        import zipfile
+        from tempfile import TemporaryDirectory
+
+        from native_ext import intake_openhospital as oh
+
+        for profile in range(1, 7):
+            rows = oh._seed(profile)
+            fields = list(rows[0])
+
+            def snapshot():
+                return [tuple(oh.base._hex(r[k]) for k in fields) for r in rows]
+
+            verdict, stamp = oh.verified(profile, fields, snapshot()[::-1])
+            actual = c.from_view(
+                e.query(e.TASK, profile),
+                [dict(code=r["PAT_ID"], credential=r["PAT_TAXCODE"]) for r in rows[:2]],
+            )
+            self.assertEqual(stamp, e.seal(e.plan(profile)))
+            self.assertEqual(actual, verdict)
+            selected = next(r for r in rows if r["PAT_ID"] == verdict["code"])
+            rows.append(dict(selected, PAT_NAME="Different", PAT_ID="77777"))
+            with self.assertRaises(ValueError):
+                oh.verified(profile, fields, snapshot())
+            rows.pop()
+            rows[2]["PAT_ACTIVE"] = "1"
+            with self.assertRaises(ValueError):
+                oh.verified(profile, fields, snapshot())
+            k = c.selector("openhospital", profile, e.TASK)
+            self.assertEqual(c.factory(k).case_id, c.factory(k, True).case_id)
+        with TemporaryDirectory() as scratch:
+            with zipfile.ZipFile(oh.probe.install(Path(scratch))) as jar:
+                self.assertEqual(set(jar.namelist()), {"META-INF/MANIFEST.MF", "TaxField.class"})
+        for text in ("getModel(", "getValueAt(", "doClick(", "setText(", "setValue(", "invokeAndWait("):
+            self.assertNotIn(text, oh.probe.SOURCE)
