@@ -1,7 +1,10 @@
 {
   "family": "drafts",
   "selectors": [
-    "drafts:gnuhealth-p01-note",
-    "drafts:marley-p01-note"
+    "drafts:marley-p02-note",
+    "drafts:marley-p03-note",
+    "drafts:marley-p04-note",
+    "drafts:marley-p05-note",
+    "drafts:marley-p06-note"
   ]
 }
