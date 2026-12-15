@@ -156,6 +156,25 @@ class Operator(unittest.TestCase):
             with self.assertRaises(self.error):
                 self.ui.validate(panel, q, clock + timedelta(hours=1))
 
+    def test_unit_without_heart_rate_label_is_not_an_anchor(self):
+        ui = self.ui
+        W = ui.Widget
+        fields = [
+            W("label", 100, 55, True, False, "Heart rate"),
+            W("box", 30, 55, True, False, ""),
+            W("field", 490, 55, True, False, "74"),
+            W("label", 420, 55, True, False, "bpm"),
+            W("label", 100, 165, True, False, "Respiratory rate"),
+            W("label", 420, 165, True, False, "bpm"),
+            W("box", 30, 165, True, False, ""),
+            W("field", 490, 165, True, False, "15"),
+        ]
+        self.assertEqual(ui.field(fields, "hr_switch"), fields[1])
+        self.assertEqual(ui.field(fields, "hr"), fields[2])
+        for name in ("hr_switch", "hr"):
+            with self.assertRaises(self.error):
+                ui.field(fields[1:], name)
+
     def test_require_stable_readback(self):
         ui = self.ui
         day = ui.Widget("field", 60, 30, True, False, "01/02/2026")

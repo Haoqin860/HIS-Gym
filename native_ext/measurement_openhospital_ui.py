@@ -17,7 +17,9 @@ DIALOG = "PatientExaminationEdit"
 LABELS = dict(
     height={"height", "cm", "heightcm"},
     weight={"weight", "kg", "weightkg"},
-    hr={"heartrate", "hr", "bpm", "heartratebpm", "pulse", "heartbeat"},
+    # The same unit can appear beside respiratory rate. Only a named
+    # heart-rate row can authorize toggling or editing the pulse.
+    hr={"heartrate", "hr", "heartratebpm", "pulse", "heartbeat", "heartfrequency", "pulserate"},
     temp={"temperature", "temp", "°c", "temperature°c", "bodytemperature"},
 )
 DATES = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y-%m-%d")
