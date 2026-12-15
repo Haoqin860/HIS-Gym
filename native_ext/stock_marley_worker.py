@@ -246,10 +246,9 @@ def _install(site, secret, demo, zone):
             "Healthcare Practitioner",
             "Patient Encounter",
         ):
-            check(
-                not any(frappe.has_permission(model, op, user=ACTOR) for op in ward.MUTATIONS),
-                "stock_mutation_grant",
-            )
+            for op in ward.MUTATIONS:
+                tag=model.lower().replace(" ","_")
+                check(not frappe.has_permission(model, op, user=ACTOR), f"stock_mutation_grant_{tag}_{op}")
         check(
             frappe.db.get_value("User", ACTOR, "time_zone") == paired.USER_ZONE
             and frappe.db.get_single_value("System Settings", "time_zone") == zone,
