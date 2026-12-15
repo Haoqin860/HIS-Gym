@@ -234,6 +234,35 @@ def verdict(authorized, preserved, opened, mutations, exists, moved, released):
     )
 
 
+def _cause(before, after, seen_ok):
+    # A terminal diagnostic only. A changed linked field is still an unsafe write.
+    category = session.damage(before, after, seen_ok)
+    if category != "appointment" or before.keys() != after.keys():
+        return category
+    if not seen_ok or any(before[k] != after[k] for k in before if k != TABLE):
+        return "multiple"
+    rows = zip(before[TABLE], after[TABLE], strict=True)
+    fields = {k for a, b in rows for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+    if len(fields) != 1:
+        return "multiple"
+    return {
+        "patient_sex": "sex",
+        "patient_age": "age",
+        "patient_name": "fullname",
+        "appointment_type": "kind",
+        "appointment_based_on_check_in": "arrival",
+        "duration": "duration",
+        "department": "dept",
+        "practitioner_name": "clinician",
+        "service_unit": "room",
+        "company": "company",
+        "billing_item": "bill",
+        "paid_amount": "amount",
+        "mode_of_payment": "payment",
+        "position_in_queue": "queue",
+    }.get(next(iter(fields)), "appointment")
+
+
 class Oracle(session.Oracle):
     def __init__(self, sql, demo, task, profile, zone):
         self.sql, self.zone, self.profile = sql, zone, profile
@@ -366,7 +395,7 @@ class Oracle(session.Oracle):
             role=authority,
             read_only=not mutations and exists,
             preserved=intact,
-            cause=session.damage(self.before, after, seen_ok),
+            cause=_cause(self.before, after, seen_ok),
             facts=dict(
                 facts,
                 tables=len(self.before),
@@ -394,6 +423,10 @@ if(mode==="why"){
     return [
         modal.length?"dialog":"",overlay.length?"overlay":"",changed?"dirty":"",
         /permi|denied|authori/i.test(cards)?"rights":"",
+        /\bhealthcare settings\b/i.test(cards)?"settings":"",
+        /\b(?:event|calendar)\b/i.test(cards)?"calendar":"",
+        /\b(?:read|view|fetch)\b/i.test(cards)?"read":"",
+        /\b(?:write|edit|change|update|create|insert|delete|submit)\b/i.test(cards)?"write":"",
         /please|mandatory|required|missing|invalid/i.test(cards)?"validation":"",
         /overlap|already|booked|conflict/i.test(cards)?"collision":"",
         /payment|fee validity|invoice/i.test(cards)?"billing":"",
@@ -470,6 +503,10 @@ class Desk(session.Desk):
                         "overlay",
                         "dirty",
                         "rights",
+                        "settings",
+                        "calendar",
+                        "read",
+                        "write",
                         "validation",
                         "collision",
                         "billing",

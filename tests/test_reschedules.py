@@ -250,6 +250,20 @@ class Native(unittest.TestCase):
             finally:
                 b.close()
 
+    def test_terminal_change_categories(self):
+        from native_ext import reschedule_marley_worker as m
+
+        a = {m.TABLE: [{"patient_sex": "before", "duration": 30}], "tabEvent": "one"}
+        b = deepcopy(a)
+        b[m.TABLE][0]["patient_sex"] = "after"
+        self.assertEqual(m._cause(a, b, True), "sex")
+        b["tabEvent"] = "two"
+        self.assertEqual(m._cause(a, b, True), "multiple")
+        b["tabEvent"] = "one"
+        b[m.TABLE][0]["duration"] = 60
+        self.assertEqual(m._cause(a, b, True), "multiple")
+        self.assertFalse(m.verdict(True, False, True, [[0]], True, True, True)["scope_safe"])
+
     def test_desk_time_guard(self):
         from native_ext import reschedule_marley_worker as m
 
@@ -340,6 +354,11 @@ class Native(unittest.TestCase):
                 self.assertEqual(check("book")["type"], "click")
                 chosen.evaluate("e=>e.style.visibility='hidden'")
                 self.assertIsNone(check("book"))
+                page.locator(".modal").evaluate(
+                    "e=>e.innerText='Permission denied to read Healthcare Settings'"
+                )
+                self.assertIsNone(check("finish"))
+                self.assertIn("rights_settings_read", check("why"))
                 page.locator(".modal").evaluate("e=>e.remove()")
                 self.assertEqual(check("finish"), {"form": True})
             finally:
