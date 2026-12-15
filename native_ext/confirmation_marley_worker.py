@@ -75,8 +75,17 @@ def _install(site, secret, demo, zone):
             all(frappe.has_permission(APPOINTMENT, op, user=ACTOR) for op in ("read", "write")),
             "confirm_permission",
         )
-        for model in ("Patient", "Patient Encounter", "Healthcare Practitioner", "Fee Validity", "Event"):
-            check(not frappe.has_permission(model, "write", user=ACTOR), "confirm_cross_write")
+        forbidden = {
+            "Patient": "patient",
+            "Patient Encounter": "visit",
+            "Healthcare Practitioner": "staff",
+            "Fee Validity": "fee",
+            "Event": "event",
+        }
+        problems = [
+            key for model, key in forbidden.items() if frappe.has_permission(model, "write", user=ACTOR)
+        ]
+        check(not problems, "confirm_cross_write_" + "_".join(problems))
         for op in ward.MUTATIONS[1:]:
             check(not frappe.has_permission(APPOINTMENT, op, user=ACTOR), "confirm_permissions_" + op)
         check(
