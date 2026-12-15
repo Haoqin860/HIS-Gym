@@ -181,6 +181,19 @@ class Stations(unittest.TestCase):
                     )
 
                 self.assertEqual([r["bed"] for r in read()["lines"]], ["BD123456"])
+                page.set_viewport_size({"width": 800, "height": 110})
+                page.evaluate("""() => {
+                    const a = document.createElement('a');
+                    a.href='/app/healthcare-service-unit/WA01234';
+                    a.textContent='WA01234'; document.querySelector('.list-row').appendChild(a);
+                    for(const x of document.querySelectorAll('.list-row')) x.style.height="93px";
+                }""")
+                found = read()
+                self.assertEqual(found["count"], 2)
+                self.assertEqual(found["scanned"], [0])
+                self.assertEqual(found["lines"][0]["parent"], "WA01234")
+                self.assertIsNone(read()["up"])
+                page.set_viewport_size({"width": 800, "height": 400})
                 page.locator("a").first.evaluate("e=>e.innerText='unknown'")
                 self.assertIsNone(read())
             finally:

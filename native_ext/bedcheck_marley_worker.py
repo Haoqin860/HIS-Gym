@@ -143,7 +143,8 @@ if (phase==="suggestion"){
     const matches=items.filter(e=>{
         const a=e.querySelector("a[href]");
         if(a && a.origin===location.origin && index.test(a.pathname)) return true;
-        return /^(?:healthcare service units? list|list (?:of )?healthcare service units?)(?:\s+list)?$/i.test(e.innerText.replace(/\s+/g," ").trim());
+        const label=(e.querySelector("span")?.innerText||e.innerText).split("\n")[0].replace(/\s+/g," ").trim();
+        return /^(?:healthcare service units? list|list (?:of )?healthcare service units?)(?:\s+list)?$/i.test(label);
     });
     if (matches.length===1) return click(matches[0]);
     return null;
@@ -158,11 +159,28 @@ if (phase==="diagnostic"){
         status:!!find("[data-fieldname=occupancy_status]").length,table:!!find(".list-view").length};
 }
 if (phase==="directory"){
+    if(/^\/app\/healthcare-service-unit\/view\/tree$/i.test(here)){
+        const choices=find(".page-head a,.page-head button,.page-head .dropdown-item,.tree-toolbar a");
+        const list=choices.find(e=>/^list(?: view)?$/i.test(e.innerText.trim()) ||
+            (e.pathname&&index.test(e.pathname)));
+        const selector=choices.find(e=>/^(?:tree(?: view)?|view)$/i.test(e.innerText.trim()));
+        const action=click(list||selector);
+        return action?{toggle:action}:null;
+    }
     if(!index.test(here))return null;
     const items=[...document.querySelectorAll(".list-row")].filter(box);
     if(!items.length) return null;
     const lines=[];
-    for(const item of items){
+    let down=null,up=null;
+    const scanned=[];
+    for(const [i,item] of items.entries()){
+        const rect=box(item);
+        if(rect.bottom>innerHeight || rect.top<0 || !click(item)){
+            if(rect.y+rect.height/2 > innerHeight/2) down ||= move(item);
+            else up=move(item)||up;
+            continue;
+        }
+        scanned.push(i);
         const links=[...item.querySelectorAll("a[href]")].filter(e=>box(e)&&e.pathname.startsWith(base+"/"));
         if(!links.length) return null;
         const label=token(item,unitLabel), area=token(item,room);
@@ -179,9 +197,12 @@ if (phase==="directory"){
         if(parent!==ward) continue;
         const a=links.find(e=>click(e));
         if(!a)return null;
-        lines.push({bed,path:route,state:token(item,state),action:click(a)});
+        const parents=[...item.querySelectorAll("a[href]")].filter(e=>
+            box(e)&&decodeURIComponent(e.pathname).replace(/\/$/,"")===base+"/"+ward &&
+            token(e,room)===ward);
+        lines.push({bed,path:route,state:token(item,state),action:click(a),parent:parents.length?ward:null});
     }
-    if(lines.length) return {lines};
+    if(scanned.length) return {lines,scanned,count:items.length,down,up};
     return null;
 }
 if (here!==path || !path.startsWith(base+"/") || ![...document.querySelectorAll(".form-layout")].some(box)) return null;
@@ -213,7 +234,11 @@ if (phase==="detail"){
             }
         }
     }
-    return {values,scroll:scroll||null};
+    const heading=find(".form-layout .section-head,.form-layout .section-head a,.form-layout .section-head .section-title")
+        .find(e=>/^tree details$/i.test(e.innerText.trim()) &&
+            (e.closest(".collapsed,.collapse-button,.collapsed-section") ||
+            ![...document.querySelectorAll(".form-layout [data-fieldname=parent_healthcare_service_unit]")].some(box)));
+    return {values,scroll:scroll||null,expand:click(heading)};
 }
 return null;
 """
@@ -267,37 +292,53 @@ class Desk(paired.Desk):
         yield dict(action=self.page("suggestion"))
         inventory = []
         expected = None
-        for _ in range(26):
+        scanned = set()
+        for _ in range(32):
             listing = self.page("directory")
-            if listing.get("scroll"):
-                yield dict(action=listing["scroll"])
+            if listing.get("toggle") or listing.get("scroll"):
+                yield dict(action=listing.get("toggle") or listing["scroll"])
                 continue
             rows = listing["lines"]
             keys = {r["bed"] for r in rows}
             if expected is None:
-                expected = keys
-            check(expected == keys and len(keys) == len(rows), "bedcheck_list_change")
+                expected = listing["count"]
+            check(expected == listing["count"] and len(keys) == len(rows), "bedcheck_list_change")
             todo = [r for r in rows if r["bed"] not in {v["bed"] for v in inventory}]
             if not todo:
-                return inventory
+                scanned.update(listing["scanned"])
+                missing = set(range(expected)) - scanned
+                if not missing:
+                    check(inventory, "bedcheck_empty_list")
+                    return inventory
+                step = listing["down"] if max(missing) > max(listing["scanned"]) else listing["up"]
+                check(step, "bedcheck_list_clipped")
+                yield dict(action=step)
+                continue
             item = todo[0]
             path = item["path"]
             state = item["state"]
             if not state:
                 yield dict(action=item["action"])
-                values = {}
-                for _ in range(5):
+                # A separate visible parent link corroborates the embedded ward.
+                values = {"parent": item["parent"]} if item.get("parent") else {}
+                expanded = False
+                for _ in range(7):
                     record = self.page("detail", path)
                     for k, v in record["values"].items():
                         check(values.setdefault(k, v) == v, "bedcheck_identity")
                     if all(k in values for k in ("label", "status", "parent")):
                         break
+                    if "parent" not in values and not expanded and record.get("expand"):
+                        expanded = True
+                        yield dict(action=record["expand"])
+                        continue
                     if not record["scroll"]:
                         raise shared._Diagnostic(
                             "bedcheck_missing_"
                             + "_".join(k for k in ("label", "status", "parent") if k not in values)
                         )
                     yield dict(action=record["scroll"])
+                check({"label", "status", "parent"} <= values.keys(), "bedcheck_unit_incomplete")
                 check(
                     values["label"] == self.query["ward"] + " " + item["bed"]
                     and values["parent"] == self.query["ward"],
