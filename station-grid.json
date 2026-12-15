@@ -1,6 +1,34 @@
 {
   "names": [
-    "index:gnuhealth-p01-c04"
+    "index:gnuhealth-p01-c01",
+    "index:gnuhealth-p01-c02",
+    "index:gnuhealth-p01-c03",
+    "index:gnuhealth-p01-c05",
+    "index:gnuhealth-p02-c01",
+    "index:gnuhealth-p02-c02",
+    "index:gnuhealth-p02-c03",
+    "index:gnuhealth-p02-c04",
+    "index:gnuhealth-p02-c05",
+    "index:gnuhealth-p03-c01",
+    "index:gnuhealth-p03-c02",
+    "index:gnuhealth-p03-c03",
+    "index:gnuhealth-p03-c04",
+    "index:gnuhealth-p03-c05",
+    "index:gnuhealth-p04-c01",
+    "index:gnuhealth-p04-c02",
+    "index:gnuhealth-p04-c03",
+    "index:gnuhealth-p04-c04",
+    "index:gnuhealth-p04-c05",
+    "index:gnuhealth-p05-c01",
+    "index:gnuhealth-p05-c02",
+    "index:gnuhealth-p05-c03",
+    "index:gnuhealth-p05-c04",
+    "index:gnuhealth-p05-c05",
+    "index:gnuhealth-p06-c01",
+    "index:gnuhealth-p06-c02",
+    "index:gnuhealth-p06-c03",
+    "index:gnuhealth-p06-c04",
+    "index:gnuhealth-p06-c05"
   ],
   "reconcile": true
 }
