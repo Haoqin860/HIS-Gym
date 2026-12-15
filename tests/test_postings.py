@@ -431,6 +431,7 @@ class Native(unittest.TestCase):
                 self.assertEqual(probe("field", "line", "batch_no")["value"], "B54321")
                 page.locator(".form-in-grid input").evaluate("e=>e.style.visibility='hidden'")
                 self.assertIsNone(probe("field", "line", "batch_no"))
+                self.assertEqual(probe("ready"), {"ready": True})
                 self.assertEqual(probe("submit")["type"], "click")
                 self.assertIsNone(probe("posted"))
                 page.evaluate("""()=>{const dialog=document.createElement("div");dialog.className="modal";
@@ -444,5 +445,26 @@ class Native(unittest.TestCase):
                     "e=>e.innerText='Permission Error on illegal form. PRIVATE-TEXT'"
                 )
                 self.assertEqual(probe("probe"), "rights_unknown_general_single_draft_alert")
+                dialog = page.locator(".modal")
+                dialog.evaluate(
+                    """e=>{e.innerHTML='<div class="modal-header"><button class="btn-modal-close">×</button></div><p></p>'}"""
+                )
+                notice = dialog.locator("p")
+                notice.evaluate("e=>e.innerText='Permission Error for Stock Settings'")
+                self.assertEqual(probe("ready")["action"]["type"], "click")
+                self.assertIsNone(probe("submit"))
+                self.assertIsNone(probe("confirm"))
+                for text in (
+                    "Access denied to Stock Settings and Stock Entry",
+                    "Stock Settings",
+                    "No permission to submit, Stock Settings",
+                    "Permission Error for Warehouse",
+                    "Permission denied for Stock Settings. Continue?",
+                ):
+                    notice.evaluate("(e,t)=>e.innerText=t", text)
+                    self.assertIsNone(probe("ready"))
+                notice.evaluate("e=>e.innerText='Permission Error for Stock Settings'")
+                dialog.evaluate("e=>e.parentNode.append(e.cloneNode(true))")
+                self.assertIsNone(probe("ready"))
             finally:
                 browser.close()

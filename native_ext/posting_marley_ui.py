@@ -83,6 +83,21 @@ if(mode==="probe"){
        /mandatory|required/i.test(text)?"required":"",/submit|confirm/i.test(text)?"confirm":""
    ].filter(Boolean).join("_")||"none";
 }
+if(mode==="ready"){
+    if(!draft)return null;
+    if(!dialogs.length)return !overlay&&click(bar)?{ready:true}:null;
+    // The Desk opens Stock Settings while displaying an existing voucher.
+    // Only acknowledge this one ancillary access notice before inspection.
+    if(dialogs.length!==1)return null;
+    const pane=dialogs[0], text=txt(pane);
+    if(!/\bstock settings\b/i.test(text)||!/permi|authori|denied/i.test(text)||
+       /submit|stock entry|write|modify|save|create|cancel|delete|amend|override|proceed|continue|clinical|patient|warehouse|stock ledger|\bconfirm\b/i.test(text))
+       return null;
+    const closes=all(pane,".modal-header .btn-modal-close,.modal-header .close,button[data-dismiss=modal],button[aria-label=Close]")
+        .filter(e=>live(e)&&/^([×x]|close|ok)?$/i.test(txt(e)));
+    const close=closes.length===1?click(closes[0]):find(pane,".modal-footer button",/^(close|ok)$/i);
+    return close?{action:close}:null;
+}
 if(mode==="confirm"){
     if(dialogs.length!==1)return null;
     const pane=dialogs[0];
@@ -209,6 +224,10 @@ class Desk(ward.Desk):
         target = [r for r in rows if r["order"] == q["order"] and r["draft"]]
         check(len(target) == 1, "posting_draft_link")
         yield {"action": target[0]["action"]}
+        initial = self.probe("ready")
+        if "action" in initial:
+            yield initial
+            check(self.probe("ready") == {"ready": True}, "posting_draft_prompt")
         for key, expected in (
             ("stock_entry_type", data.TYPES[bool(q["source"])]),
             ("posting_date", q["day"]),
