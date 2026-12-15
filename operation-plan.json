@@ -1,9 +1,10 @@
 {
   "family": "masters",
   "selectors": [
-    "masters:marley-p01-consulting",
-    "masters:marley-p01-bed",
-    "masters:marley-p01-supplier",
-    "masters:marley-p01-product"
+    "masters:marley-p02-product",
+    "masters:marley-p03-product",
+    "masters:marley-p04-product",
+    "masters:marley-p05-product",
+    "masters:marley-p06-product"
   ]
 }
