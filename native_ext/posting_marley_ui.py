@@ -57,6 +57,24 @@ const submitted=flags.some(e=>/^submitted$/i.test(txt(e)));
 if(mode==="evidence")return draft&&!dialogs.length&&!overlay&&!!click(bar);
 if(mode==="probe"){
    const text=dialogs.map(txt).join(" ");
+   if(dialogs.length && /permi|authori|denied/i.test(text)){
+       const labels=[
+        ["type",/stock entry type/i],["config",/stock settings/i],
+        ["accounts",/accounts? settings/i],["manufacturing",/manufacturing settings/i],
+        ["selling",/selling settings/i],["buying",/buying settings/i],["system",/system settings/i],
+        ["finance",/cost center|fiscal year|journal entry|account\b/i],["company",/\bcompany\b/i],
+        ["project",/project/i],["opening",/opening stock/i],["report",/stock ledger|report/i],
+        ["payment",/payment/i],["warehouse",/warehouse/i],["serial",/serial|batch/i],
+        ["item",/\bitem\b/i],["uom",/\buom\b/i],["print",/print/i],["share",/docshare|user permission/i],
+        ["clinical",/patient|healthcare|medical/i],["role",/doctype|role permission/i],
+        ["entry",/stock entry/i],["tools",/method|command|function/i]
+       ];
+       const subject=labels.find(x=>x[1].test(text))?.[0]||"unknown";
+       const verb=[["submit",/submit/i],["write",/create|write|amend|delete/i],["read",/read|view|access/i]]
+         .find(x=>x[1].test(text))?.[0]||"general";
+       return ["rights",subject,verb,dialogs.length===1?"single":"several",draft?"draft":"other",
+               /\bnot permitted\b/i.test(text)?"denied":"alert"].join("_");
+   }
    return [draft?"draft":"",submitted?"posted":"",dialogs.length?"dialog":"",
        /permi|authori|denied/i.test(text)?"rights":"","",
        /account|fiscal|frozen/i.test(text)?"finance":"",
@@ -133,6 +151,38 @@ class Desk(ward.Desk):
                 "posted",
                 "dialog",
                 "rights",
+                "type",
+                "config",
+                "accounts",
+                "manufacturing",
+                "selling",
+                "buying",
+                "system",
+                "company",
+                "project",
+                "opening",
+                "report",
+                "payment",
+                "warehouse",
+                "serial",
+                "item",
+                "uom",
+                "print",
+                "share",
+                "clinical",
+                "role",
+                "entry",
+                "tools",
+                "unknown",
+                "submit",
+                "write",
+                "read",
+                "general",
+                "single",
+                "several",
+                "other",
+                "denied",
+                "alert",
                 "finance",
                 "store",
                 "cost",

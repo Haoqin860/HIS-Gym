@@ -433,5 +433,16 @@ class Native(unittest.TestCase):
                 self.assertIsNone(probe("field", "line", "batch_no"))
                 self.assertEqual(probe("submit")["type"], "click")
                 self.assertIsNone(probe("posted"))
+                page.evaluate("""()=>{const dialog=document.createElement("div");dialog.className="modal";
+                 dialog.innerText="Not permitted to access Manufacturing Settings. PRIVATE-TEXT";
+                 document.body.append(dialog)}""")
+                self.assertEqual(probe("probe"), "rights_manufacturing_read_single_draft_denied")
+                self.assertFalse(probe("evidence"))
+                self.assertIsNone(probe("submit"))
+                self.assertIsNone(probe("confirm"))
+                page.locator(".modal").evaluate(
+                    "e=>e.innerText='Permission Error on illegal form. PRIVATE-TEXT'"
+                )
+                self.assertEqual(probe("probe"), "rights_unknown_general_single_draft_alert")
             finally:
                 browser.close()
