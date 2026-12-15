@@ -34,9 +34,17 @@ class ViewTest(unittest.TestCase):
 
     @patch("native_ext.party.time.sleep")
     def test_no_raw_diagnostic(self, _):
-        raw = [{"name":"redacted","field_text_blank":3,"date_text_readable":"private",
-                 "date_unpaired":True,"code_text_narrow":67,"field_calendar_other":1}]
-        self.assertEqual(party._sanitized(raw),[{"field_text_blank":3,"field_calendar_other":1}])
+        raw = [
+            {
+                "name": "redacted",
+                "field_text_blank": 3,
+                "date_text_readable": "private",
+                "date_unpaired": True,
+                "code_text_narrow": 67,
+                "field_calendar_other": 1,
+            }
+        ]
+        self.assertEqual(party._sanitized(raw), [{"field_text_blank": 3, "field_calendar_other": 1}])
 
     @patch("native_ext.party.time.sleep")
     def test_redacted_error(self, _):
@@ -84,5 +92,52 @@ class ViewTest(unittest.TestCase):
                 self.assertNotIn("88776655", read()["values"])
                 page.locator("#outer").evaluate("el => el.scrollTop=el.scrollHeight")
                 self.assertIn("1986-11-01", read()["values"])
+            finally:
+                browser.close()
+
+    def test_scroll_to_end_needs_two_complete_overlapping_observations(self):
+        first = {"click": {"x": 101, "y": 100}, "edge": "home", "shown": "03/04/2???"}
+        last = dict(first, edge="end", shown="???04/2001")
+        self.assertEqual(party._joined(first, last), "03/04/2001")
+        for wrong in (
+            None,
+            dict(last, edge="home"),
+            dict(last, shown="???05/2001"),
+            dict(last, shown="??????2001"),
+            dict(last, shown="?????????1"),
+            dict(last, click={}),
+        ):
+            self.assertIsNone(party._joined(first, wrong))
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "optional local date widget")
+    def test_visible_slices_need_actual_horizontal_scroll(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                p = browser.new_page(viewport={"width": 500, "height": 300})
+                p.set_content("""
+                <div id=tabs><label>Date of Birth</label>
+                <input style='padding:5px;width:83px;font:16px monospace;text-align:left;text-overflow:clip'
+                value='01/02/2003' readonly></div>""")
+
+                def view():
+                    return p.evaluate("()=>{" + party._PAINT + "}")
+
+                v = view()
+                self.assertNotIn("01/02/2003", v["values"])
+                self.assertEqual(set(v["dateView"]), {"click"})
+                click = v["dateView"]["click"]
+                p.mouse.click(click["x"], click["y"])
+                p.mouse.wheel(-240, 0)
+                p.wait_for_timeout(150)
+                a = view()["dateView"]
+                p.mouse.wheel(240, 0)
+                p.wait_for_timeout(150)
+                b = view()["dateView"]
+                self.assertEqual(party._joined(a, b), "01/02/2003")
+                p.locator("input").evaluate("el=>el.disabled=true")
+                self.assertIsNone(view()["dateView"])
             finally:
                 browser.close()

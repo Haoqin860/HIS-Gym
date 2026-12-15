@@ -36,6 +36,7 @@ class Snapshot(worker.Oracle):
     def __init__(self, expected):
         self.data = sorted(copy.deepcopy(expected))
         self.write = 0
+        self.display = [[worker.DATE_STYLE]]
         self.access = True
         self.count = "1"
         self.readers = {row[0]: None for row in expected}
@@ -54,6 +55,8 @@ class Snapshot(worker.Oracle):
     def rows(self, table, columns, where="1"):
         if table == "tabUser":
             return [[1, "System User"]]
+        if table == "tabDefaultValue":
+            return self.display
         if table == "tabHas Role":
             return [[worker.ROLE]] if self.access else []
         if table == "tabCustom DocPerm":
@@ -125,6 +128,12 @@ class MarleyReader(unittest.TestCase):
         audit.readers[rows[2][0]] = json.dumps([worker.ACTOR])
         self.assertFalse(audit.verify("x", "x")["preserved"])
 
+    def test_unverified_account_preferences_block_attribution(self):
+        audit = Snapshot(cases(reader()))
+        for display in ([], [["dd-mm-yyyy"]], [["yyyy-mm-dd"]]*2):
+            audit.display = display
+            self.assertFalse(audit.verify("x", "x")["role"])
+
     def test_cold_binding_and_teardown(self):
         with (patch.object(adapter.marley, "_check_work_directory"),
               patch.object(adapter.tempfile, "TemporaryDirectory") as scratch,
@@ -137,7 +146,7 @@ class MarleyReader(unittest.TestCase):
                 r = reader(pattern=pattern)
                 r._call = Mock(side_effect=[{"baseline": r.case.baseline_sha256,
                                              "cohort": adapter.fingerprint(cases(r)),
-                                             "role": worker.ROLE}, True])
+                                             "role": worker.ROLE, "date_style": worker.DATE_STYLE}, True])
                 r.reset()
                 hashes.append(r.fingerprint())
                 r.close()
@@ -290,6 +299,25 @@ class MarleyReader(unittest.TestCase):
         r.scratch.name = "mock"
         with patch.object(Path, "lstat"), self.assertRaises(adapter.MarleyScratchError):
             r.close()
+
+    def test_isolated_display_override(self):
+        defaults = Mock()
+        defaults.get_defaults.return_value = {"date_format": "yyyy-mm-dd"}
+        self.assertEqual(worker._reader_display(defaults), "yyyy-mm-dd")
+        defaults.set_user_default.assert_called_once_with("date_format", "yyyy-mm-dd", user=worker.ACTOR)
+        defaults.get_defaults.assert_called_once_with(user=worker.ACTOR)
+        defaults.get_defaults.return_value = {"date_format": "dd-mm-yyyy"}
+        with self.assertRaisesRegex(RuntimeError, "Marley reader format"):
+            worker._reader_display(defaults)
+
+    def test_wrong_renderer_stops_even_when_day_unique(self):
+        browser = Mock()
+        browser.evaluate.return_value = {"value":"27-12-1996"}
+        desk = worker.Desk(browser, "yyyy-mm-dd")
+        desk.route = "/app/patient/23456789"
+        desk.record = {"code":"23456789"}
+        with self.assertRaisesRegex(RuntimeError,"date display mismatch"):
+            desk.visible()
 
     def test_year_last_rendering_on_iso_site(self):
         from datetime import date
