@@ -112,6 +112,25 @@ class MasterVerification(unittest.TestCase):
             raise unittest.SkipTest("sealed pilot")
         cls.ui, cls.data = ui, data
 
+    def test_desk_item_guard_only_revokes_a_preexisting_share_bit(self):
+        from unittest.mock import Mock
+
+        deny = self.data._deny_inherited_share
+        f, update = Mock(), Mock()
+        deny(f, "Supplier", update)
+        f.get_all.assert_not_called()
+        for rows in ([], [dict(name="r", share=0)]):
+            f.get_all.return_value = rows
+            deny(f, "Item", update)
+        update.assert_not_called()
+        f.get_all.return_value = [dict(name="r", share=1)]
+        f.db.get_value.return_value = 0
+        deny(f, "Item", update)
+        update.assert_called_once_with("Item", "Desk User", 0, "share", 0)
+        f.db.get_value.return_value = 1
+        with self.assertRaisesRegex(self.data.shared._Diagnostic, "master_inherited_share"):
+            deny(f, "Item", update)
+
     def test_seen_receipts_allow_single_role_and_closed_scope_only(self):
         for t in e.TASKS:
             for p in range(1, 7):

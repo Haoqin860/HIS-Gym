@@ -182,17 +182,20 @@ def flag(value):
         return 1
     if value == "No" or value == "0" or type(value) is int and value == 0:
         return 0
-    raise shared._Diagnostic("directory_flag")
+    raise shared._Diagnostic("marley_directory_flag")
 
 
 def number(value):
-    check(type(value) is str and re.fullmatch(r"(?:0|[1-9][0-9]{0,3})(?:\.0+)?", value), "directory_number")
+    check(
+        type(value) is str and re.fullmatch(r"(?:0|[1-9][0-9]{0,3})(?:\.0+)?", value),
+        "marley_directory_number",
+    )
     return int(value.split(".")[0])
 
 
 def native_key(texts, label):
     hits = {x for x in texts if x.startswith(label + " - ") and len(x) > len(label) + 3}
-    check(len(hits) == 1, "directory_visible_key")
+    check(len(hits) == 1, "marley_directory_visible_key")
     return hits.pop()
 
 
@@ -215,7 +218,7 @@ class Desk(ward.Desk):
             ):
                 reason = "unknown"
             raise shared._Diagnostic(
-                "dir_" + phase + "_" + (field or self.query["kind"]) + "_" + reason
+                "marley_dir_" + phase + "_" + (field or self.query["kind"]) + "_" + reason
             ) from None
 
     def open(self):
@@ -229,7 +232,7 @@ class Desk(ward.Desk):
             if "value" in step:
                 return step["value"]
             yield step
-        raise shared._Diagnostic("directory_scroll_" + name)
+        raise shared._Diagnostic("marley_directory_scroll_" + name)
 
     def link(self, path, name, base):
         for _ in range(9):
@@ -237,7 +240,7 @@ class Desk(ward.Desk):
             yield dict(action=step["action"])
             if "value" in step:
                 return step
-        raise shared._Diagnostic("directory_link_" + name)
+        raise shared._Diagnostic("marley_directory_link_" + name)
 
     def select(self):
         args = (self.base, self.prefix, self.target, None, None)
@@ -270,7 +273,7 @@ class Desk(ward.Desk):
                     break
                 yield step
             else:
-                raise shared._Diagnostic("directory_grid_expand")
+                raise shared._Diagnostic("marley_directory_grid_expand")
             code = yield from self.field(path, "item_code", i)
             unit = yield from self.field(path, "stock_uom", i)
             products.append(dict(code=code, unit=unit))
@@ -280,7 +283,7 @@ class Desk(ward.Desk):
                 if step["action"]["type"] == "click":
                     break
             else:
-                raise shared._Diagnostic("directory_grid_close")
+                raise shared._Diagnostic("marley_directory_grid_close")
         return products
 
     def reference(self):
@@ -293,7 +296,7 @@ class Desk(ward.Desk):
 
         if kind == "product":
             definition = yield from field("generic_name")
-            check(definition == self.target, "directory_definition")
+            check(definition == self.target, "marley_directory_definition")
             record = dict(
                 definition=definition,
                 code=(yield from field("national_drug_code")),
@@ -305,7 +308,7 @@ class Desk(ward.Desk):
             )
         elif kind == "supplier":
             supplier = next((x for x in row["titles"] if x == self.target), None)
-            check(supplier is not None, "directory_supplier_key")
+            check(supplier is not None, "marley_directory_supplier_key")
             name = yield from field("supplier_name")
             category = yield from field("supplier_type")
             disabled = flag((yield from field("disabled")))
@@ -321,7 +324,7 @@ class Desk(ward.Desk):
             )
         else:
             label = yield from field("healthcare_service_unit_name")
-            check(label == self.target, "directory_unit_name")
+            check(label == self.target, "marley_directory_unit_name")
             code = self.entry(row, label)
             if kind == "bed":
                 company = yield from field("company")
@@ -335,16 +338,16 @@ class Desk(ward.Desk):
                 restored = yield from self.select()
                 check(
                     restored["path"] == path and (yield from field("healthcare_service_unit_name")) == label,
-                    "directory_bed_return",
+                    "marley_directory_bed_return",
                 )
-                check(native_key([parent], parent_label) == parent, "directory_parent")
+                check(native_key([parent], parent_label) == parent, "marley_directory_parent")
                 unit = yield from self.link(path, "service_unit_type", "healthcare-service-unit-type")
                 unit_name = yield from self.field(unit["path"], "service_unit_type")
-                check(unit_name == unit["value"], "directory_type_link")
+                check(unit_name == unit["value"], "marley_directory_type_link")
                 item = yield from self.link(unit["path"], "item", "item")
                 item_code = yield from self.field(item["path"], "item_code")
                 item_label = yield from self.field(item["path"], "item_name")
-                check(item_code == item["value"], "directory_item_link")
+                check(item_code == item["value"], "marley_directory_item_link")
                 record = dict(
                     bed=code,
                     number=label,
@@ -373,5 +376,5 @@ class Desk(ward.Desk):
                     overlap_limit=saved if overlap else None,
                 )
             else:
-                raise shared._Diagnostic("directory_kind")
+                raise shared._Diagnostic("marley_directory_kind")
         yield dict(records=record)

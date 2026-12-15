@@ -64,6 +64,20 @@ def _check_permissions(frappe, task):
             check(not frappe.has_permission(model, op, user=username), "master_mutation_" + op)
 
 
+def _deny_inherited_share(frappe, model, update):
+    # The built-in Desk User can share Item even with a read-only custom role.
+    # Limit the *disposable* site to the predeclared read-only contract. Only
+    # touch an existing grant. No DocPerm creation or grant of extra rights.
+    if model != seed.ITEM:
+        return
+    filters = dict(parent=model, role="Desk User", permlevel=0, if_owner=0)
+    rows = frappe.get_all("Custom DocPerm", filters=filters, fields=["name", "share"])
+    check(len(rows) <= 1, "master_desk_item_perm")
+    if rows and rows[0]["share"]:
+        update(model, "Desk User", 0, "share", 0)
+        check(not frappe.db.get_value("Custom DocPerm", rows[0]["name"], "share"), "master_inherited_share")
+
+
 def install(site, secret, t, p, zone):
     import frappe
     from frappe import defaults
@@ -91,6 +105,7 @@ def install(site, secret, t, p, zone):
             add_permission(model, role, permlevel=0, ptype="read")
             for op in ("share", "print", "export", "email", "report"):
                 update_permission_property(model, role, 0, op, 0)
+            _deny_inherited_share(frappe, model, update_permission_property)
             frappe.clear_cache(doctype=model)
         user = frappe.get_doc(
             doctype="User",
