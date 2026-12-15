@@ -1,6 +1,7 @@
 {
   "family": "folios",
   "selectors": [
-    "folios:marley-p01-balance"
+    "folios:marley-p01-refund",
+    "folios:marley-p01-period"
   ]
 }
