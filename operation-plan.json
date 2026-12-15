@@ -1,6 +1,10 @@
 {
   "family": "examinations",
   "selectors": [
-    "examinations:openhospital-p01-record"
+    "examinations:openhospital-p02-record",
+    "examinations:openhospital-p03-record",
+    "examinations:openhospital-p04-record",
+    "examinations:openhospital-p05-record",
+    "examinations:openhospital-p06-record"
   ]
 }
