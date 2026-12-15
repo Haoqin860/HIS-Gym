@@ -23,12 +23,55 @@ const id=/\bB[a-f0-9]{14}\b/, panel=/\bPanel-[a-f0-9]{8}-[12]\b/;
 const list=/^\/app\/service-request(\/view\/list)?$/i.test(path);
 const modals=all(".modal,[role=dialog]").filter(box);
 const rows=all(".list-row").filter(box);
+function rendered(element, r){
+ const css=getComputedStyle(element);
+ if(!box(element)||!r||css.fontSize==="0px"||!r.width||!r.height||
+    r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)return false;
+ for(let a=element.parentElement;a;a=a.parentElement){
+   const style=getComputedStyle(a), bounds=a.getBoundingClientRect();
+   if(style.overflowX!=="visible"&&(r.left<bounds.left-1||r.right>bounds.right+1))return false;
+   if(style.overflowY!=="visible"&&(r.top<bounds.top-1||r.bottom>bounds.bottom+1))return false;
+ }
+ return [r.left+1,r.left+r.width/2,r.right-1].every(x=>{
+    const h=document.elementFromPoint(x,r.top+r.height/2);
+    return !!h&&(element.contains(h)||(css.pointerEvents==="none"&&h.contains(element)));
+ });
+}
+function painted(element){
+ return !element.scrollLeft&&(!element.clientWidth||element.scrollWidth<=element.clientWidth+2)&&
+   rendered(element,box(element))
+}
+const topBlocks=all(".page-head,#navbar-breadcrumbs,.breadcrumb,.form-sidebar,.form-layout [data-fieldname=name]").filter(box);
+function codeInForm(){
+ const seen=new Set();
+ for(const b of topBlocks){
+    const walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+        const node=walker.currentNode, s=node.data.trim();
+        if(!/^B[a-f0-9]{14}$/.test(s))continue;
+        const range=new Range();
+        range.setStart(node,node.data.indexOf(s));
+        range.setEnd(node,node.data.indexOf(s)+s.length);
+        if(rendered(node.parentElement,range.getBoundingClientRect()))seen.add(s);
+    }
+    if(b.matches("[data-fieldname=name]")){
+       for(const c of all("input:not([type=hidden]):not([type=password])",b)){
+          if((c.disabled||c.readOnly)&&painted(c)&&/^B[a-f0-9]{14}$/.test(c.value))seen.add(c.value)
+       }
+    }
+ }
+ if(seen.size!==1)return null;
+ const code=[...seen][0];
+ return path==="/app/service-request/"+code?code:null
+}
 if(phase==="issue"){
  const s=modals.map(text).join(" ");
  return [modals.length?/permission|authori|denied/i.test(s)?"denied":"dialog":"plain",
   /code value|code system/i.test(s)?"code":/template/i.test(s)?"test":/service request/i.test(s)?"order":"other",
   list?(rows.length===4?"four":rows.length===0?"zero":rows.length<4?"short":"extra"):all(".form-layout").some(box)?"form":"else",
-  all(".filter-button,.filter-pill,.filter-field,.filter-x-button").some(box)?"filter":"default"].join("_")
+  all(".filter-button,.filter-pill,.filter-field,.filter-x-button").some(box)?"filter":"default",
+  !/^\/app\/service-request\/B[a-f0-9]{14}$/.test(path)?"route":codeInForm()?"seen":topBlocks.some(b=>id.test(text(b)))?"clip":"absent",
+  all("#freeze,.modal-backdrop,.grid-row-open").some(box)?"overlay":"clear"].join("_")
 }
 if(modals.length===1){
  const pane=modals[0],msg=text(pane);
@@ -51,10 +94,9 @@ if(modals.length||all("#freeze,.modal-backdrop,.grid-row-open").some(box))return
 if(phase==="after"||phase==="initial"){
  if(!/^\/app\/service-request\/B[a-f0-9]{14}$/.test(path)||!all(".form-layout").some(box))return null;
  if((phase==="after")===(path===expected))return null;
- const blocks=all(".page-head,#navbar-breadcrumbs,.breadcrumb,.form-sidebar").filter(box);
- const order=blocks.map(b=>token(b,id)).find(Boolean);
+ const order=codeInForm();
  if(!order)return null;
- return {order,route:path,submitted:blocks.some(b=>token(b,/\bSubmitted\b/i))}
+ return {order,route:path,submitted:topBlocks.some(b=>token(b,/\bSubmitted\b/i))}
 }
 if(path!==expected||!all(".form-layout").some(box))return null;
 if(phase==="adjacent"){
@@ -96,7 +138,7 @@ for(const w of widgets){
    if(a)return {action:click(a),route:decodeURIComponent(a.pathname).replace(/\/$/,""),name:token(a,panel)};
  }
  for(const el of all("input:not([type=hidden]),select,.control-value,.like-disabled-input,.static-area",w).filter(box)){
-   if(!visible(el)){scroll ||= move(el);continue}
+   if(!painted(el)){scroll ||= move(el);continue}
    if(phase==="follow")continue;
    const s=el.tagName==="SELECT"?el.selectedOptions[0]?.innerText.trim():
           el.tagName==="INPUT"?el.value.trim():text(el);
@@ -159,7 +201,7 @@ class Desk(ward.Desk):
         except shared._Diagnostic:
             hint = self.browser.evaluate(_VIEW, "issue", path, key)
             if not re.fullmatch(
-                r"(?:plain|denied|dialog)_(?:code|test|order|other)_(?:form|zero|short|extra|else|four)_(?:default|filter)",
+                r"(?:plain|denied|dialog)_(?:code|test|order|other)_(?:form|zero|short|extra|else|four)_(?:default|filter)_(?:route|seen|clip|absent)_(?:overlay|clear)",
                 hint or "",
             ):
                 hint = "unknown"

@@ -141,6 +141,29 @@ class Inputs(unittest.TestCase):
                 first = tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx])
                 self.assertEqual(first["order"], ctx.split("/")[-1])
                 self.assertFalse(first["submitted"])
+
+                def bound():
+                    return tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx])
+
+                tab.set_content("""<div class="page-head"><b style="pointer-events:none">B123456abcdef12</b></div>
+                   <div class="form-layout">Form</div>""")
+                self.assertEqual(bound()["order"], ctx.split("/")[-1])
+                tab.locator("b").evaluate("e=>e.hidden=true")
+                self.assertIsNone(bound())
+                tab.locator("b").evaluate("e=>{e.hidden=false;e.innerText='B123456abcdef13'}")
+                self.assertIsNone(bound())
+                tab.locator("b").evaluate("e=>e.innerText='B123456abcdef12'")
+                tab.locator(".page-head").evaluate("e=>{e.style.width='15px';e.style.overflow='hidden'}")
+                self.assertIsNone(bound())
+                tab.locator(".page-head").evaluate(
+                    "e=>{e.removeAttribute('style');e.innerHTML+='<i>B123456abcdef13</i>'}"
+                )
+                self.assertIsNone(bound())
+                tab.locator(".page-head").evaluate("e=>e.innerHTML=''")
+                tab.locator(".form-layout").evaluate(
+                    """e=>e.innerHTML='<div data-fieldname="name"><input readonly value="B123456abcdef12"></div>'"""
+                )
+                self.assertEqual(bound()["order"], ctx.split("/")[-1])
                 self.assertIsNone(tab.evaluate("([s,p])=>new Function(s)('submitted',p)", [ui._VIEW, ctx]))
                 tab.set_content("""<div class="page-head"><div class="inner-group-button">
                     <button data-toggle="dropdown">Create</button>
