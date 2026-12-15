@@ -5,6 +5,7 @@ of one form. An order number is recorded only when visibly painted.
 """
 
 import re
+import time
 from hashlib import sha256
 
 if __package__:
@@ -131,7 +132,7 @@ if(phase==="state"){
 // Desk may ask to look up the optional status dictionary while
 // drawing this queue. Close only that notice. Never read the dictionary,
 // alter permissions, dismiss a denied request, or waive a required field.
-if(modal.length===1 && kind==="order" && ["list","open","field","back"].includes(phase)){
+if(modal.length===1 && kind==="order" && ["list","open","field","back","adjacent","reached"].includes(phase)){
  const pane=modal[0], msg=text(pane).replace(/\s+/g," ");
  if(/\bCode (?:Value|System)\b/i.test(msg)&&/permi|denied|authori/i.test(msg)&&
        !/service request|patient|encounter|lab test|practitioner|create|save|submit|delete|write|update|are you sure/i.test(msg)){
@@ -173,8 +174,18 @@ if(phase==="lookup"){
     painted(e)&&click(e)&&/^(?:service requests? list|list (?:of )?service requests?)$/i.test(text(e).replace(/\s+/g," ")));
  return choices.length===1?{action:click(choices[0])}:null;
 }
+if(phase==="reached"){
+ if(!form||kind!=="order"||doc!=="order"||expect===path||!read("order"))return null;
+ return {route:path};
+}
 if(!form||doc!==kind||expect!==path)return null;
 if(phase==="open")return true;
+if(phase==="adjacent"){
+ const dir=field==="previous"?"prev":"next";
+ const candidates=all(".page-head button."+dir+"-doc").filter(e=>!e.disabled&&click(e)&&
+  (e.title||e.getAttribute("data-original-title")||e.getAttribute("aria-label")||"").toLowerCase()===field+" document");
+ return candidates.length===1?{action:click(candidates[0])}:null;
+}
 if(phase==="back"){
  const a=all("#navbar-breadcrumbs a[href],.breadcrumb a[href], .page-head a[href],.navbar a[href]").find(e=>{
     const route=e.pathname.toLowerCase().replace(/\/$/,"");
@@ -187,8 +198,9 @@ if(phase==="orders"){
    e.target!=="_blank"&&painted(e)&&token(text(e))&&click(e)&&e.pathname==="/app/service-request/"+text(e));
  const search=all("input#navbar-search, .navbar .search-bar input[type=text], .navbar input[type=search]")
     .find(e=>click(e)&&!e.disabled&&!e.readOnly&&!e.value);
- // Prefer the unfiltered desk list to a link form that may start a related query.
- return search?{search:click(search)}:a?{action:click(a),route:a.pathname}:null;
+ // An authorized detail page can have working sibling controls even
+ // when Desk cannot render the status dictionary in the list.
+ return a?{action:click(a),route:a.pathname}:search?{search:click(search)}:null;
 }
 if(phase!=="field")return null;
 const s=read(field);if(s)return {value:s};
@@ -336,16 +348,55 @@ class Desk(ward.Desk):
                 yield (yield from self.request("back", kind, path))
         return docs, routes[-1]
 
+    def adjacent(self, path, direction):
+        step = yield from self.request("adjacent", "order", path, direction)
+        yield step
+        # At a boundary Desk leaves the current record in place, without
+        # disabling the button. Only a new stable heading proves a move.
+        previous = None
+        for _ in range(25):
+            s = self.browser.evaluate(_VIEW, "reached", "order", path, None)
+            if s and s.get("notice"):
+                yield dict(action=s["notice"])
+                previous = None
+            elif s and s == previous:
+                return s["route"]
+            else:
+                previous = s
+            time.sleep(0.14)
+        return None
+
+    def traverse(self, path):
+        docs = {}
+        direction = "next"
+        for _ in range(10):
+            if path not in docs:
+                doc = {}
+                for name in ("order", "patient", "group", "test"):
+                    doc[name] = yield from self.field("order", path, name)
+                check(path == BASE["order"] + "/" + doc["order"], "pending_id_conflict")
+                docs[path] = doc
+                if len(docs) == SIZE["order"]:
+                    return list(docs.values())
+            following = yield from self.adjacent(path, direction)
+            if following:
+                path = following
+            elif direction == "next":
+                direction = "previous"
+            else:
+                break
+        raise shared._Diagnostic("pending_incomplete_siblings_" + ("zero", "one", "two", "three")[len(docs)])
+
     def reference(self):
         reports, path = yield from self.forms("report", ("test", "status", "patient", "order"))
         step = self.probe("orders", "report", path)
         if "route" in step:
             yield {"action": step["action"]}
             yield from self.request("open", "order", step["route"])
-            yield (yield from self.request("back", "order", step["route"]))
+            orders = yield from self.traverse(step["route"])
         else:
             yield {"action": step["search"]}
             yield {"action": dict(type="type", text="Service Request")}
             yield self.probe("lookup", "order")
-        orders, _ = yield from self.forms("order", ("order", "patient", "group", "test"))
+            orders, _ = yield from self.forms("order", ("order", "patient", "group", "test"))
         yield dict(records=reconcile(self.query, orders, reports))

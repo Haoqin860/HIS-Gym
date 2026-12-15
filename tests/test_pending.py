@@ -347,3 +347,29 @@ class Native(unittest.TestCase):
                 self.assertIsNone(try_close("You are not permitted for Service Request"))
             finally:
                 browser.close()
+
+    def test_native_form_walk_counts_distinct_documents_only(self):
+        docs = example(1)[0]
+        ui = self.ui
+        paths = [ui.BASE["order"] + "/" + d["order"] for d in docs]
+        for idx in range(4):
+            desk = ui.Desk(None, e.query(e.TASK, 1))
+
+            def adjacent(path, direction):
+                p = paths.index(path) + (1 if direction == "next" else -1)
+                yield {"action": {"type": "click", "x": 10, "y": 20}}
+                return paths[p] if 0 <= p < len(paths) else None
+
+            def field(kind, path, key):
+                yield from ()
+                return docs[paths.index(path)][key]
+
+            desk.adjacent, desk.field = adjacent, field
+            steps = desk.traverse(paths[idx])
+            with self.assertRaises(StopIteration) as end:
+                for _ in range(15):
+                    next(steps)
+            self.assertCountEqual(end.exception.value, docs)
+        paths.pop()
+        with self.assertRaisesRegex(ui.shared._Diagnostic, "incomplete_siblings_three"):
+            list(desk.traverse(paths[1]))
