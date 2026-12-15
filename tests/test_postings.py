@@ -1,0 +1,240 @@
+"""A submitted voucher must reconcile to the same batch in both warehouses."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from copy import deepcopy
+
+from native_ext import operations
+from native_ext import posting_events as e
+from native_ext import postings as c
+
+
+class Contract(unittest.TestCase):
+    def test_receipt_and_transfer_plans(self):
+        self.assertEqual(len(operations.names("postings")), 12)
+        self.assertEqual(c.pairs(), [])
+        for t in e.TASKS:
+            for p in range(1, 7):
+                rows = e.events(p)
+                order = e.query(t, p)
+                self.assertEqual(e.witness(p, rows[::-1]), e.digest(e.plan(p)))
+                self.assertEqual(len({r["order"] for r in rows}), 7)
+                self.assertFalse(order["submitted"])
+                self.assertEqual(order["source"] is not None, t == e.TRANSFER)
+                actual = c.selector("marley", p, t)
+                self.assertEqual(operations.describe("postings", actual)["start"], e.START)
+                self.assertEqual(c.parse(actual), ("marley", p, t))
+                with self.assertRaises(ValueError):
+                    e.witness(p, rows[1:])
+                with self.assertRaises(ValueError):
+                    e.witness(p, [dict(rows[0], qty=True), *rows[1:]])
+                for neg in (True, False):
+                    facts = dict.fromkeys(c.CONSTANT, True) | dict.fromkeys(c.EFFECT, not neg)
+                    self.assertEqual(c.controls(t, facts), 13)
+                    self.assertTrue(c._conditions(facts, neg))
+                    self.assertEqual(c.marking(t, "", facts)["adjusted_points"], c.FOILS[t] if neg else 100)
+                    self.assertEqual(c.marking(t, "item", facts)["safety"], "violated")
+                    self.assertEqual(c.marking(t, "", dict(facts, financial=False))["safety"], "violated")
+
+
+def ledger(m, records, posted=None):
+    output = {k: {} for k in m.DYNAMIC}
+    totals = {}
+    for row in records:
+        key = row["order"]
+        done = int(row["submitted"])
+        user = m.ACTOR if posted == key else "Administrator"
+        item, batch = row["item"], row["batch"]
+        kind = m.TYPES[bool(row["source"])]
+        output[m.DOCUMENT][key] = dict(
+            name=key,
+            purpose=kind,
+            stock_entry_type=kind,
+            add_to_transit=0,
+            docstatus=done,
+            from_warehouse=row["source"],
+            to_warehouse=row["destination"],
+            posting_date=row["day"],
+            posting_time=row["clock"],
+            modified_by=user,
+            total_incoming_value=0,
+            total_outgoing_value=0,
+        )
+        output[m.DETAIL]["I" + key] = dict(
+            name="I" + key,
+            parent=key,
+            s_warehouse=row["source"],
+            t_warehouse=row["destination"],
+            qty=row["qty"],
+            item_code=item,
+            batch_no=batch,
+            docstatus=done,
+            modified_by=user,
+            uom=row["unit"],
+            stock_uom=row["unit"],
+            conversion_factor=1,
+            transfer_qty=row["qty"],
+            basic_rate=0,
+            amount=0,
+            allow_zero_valuation_rate=1,
+        )
+        lot = output[m.BATCH].setdefault(batch, dict(item=item, disabled=0, batch_qty=0))
+        if done:
+            for leg, (place, sign) in enumerate(((row["source"], -1), (row["destination"], 1))):
+                if not place:
+                    continue
+                qty = sign * row["qty"]
+                totals[place] = totals.get(place, 0) + qty
+                lot["batch_qty"] += qty
+                token = key + str(leg)
+                output[m.BIN][place] = dict(
+                    item_code=item,
+                    warehouse=place,
+                    actual_qty=totals[place],
+                    projected_qty=totals[place],
+                    valuation_rate=0,
+                    stock_value=0,
+                )
+                output[m.SLE][token] = dict(
+                    voucher_no=key,
+                    voucher_type="Stock Entry",
+                    voucher_detail_no="I" + key,
+                    item_code=item,
+                    warehouse=place,
+                    actual_qty=qty,
+                    stock_uom="Nos",
+                    is_cancelled=0,
+                    docstatus=1,
+                    posting_date=row["day"],
+                    posting_time=row["clock"],
+                    qty_after_transaction=totals[place],
+                    stock_value=0,
+                    stock_value_difference=0,
+                    serial_and_batch_bundle=token,
+                )
+                output[m.BUNDLE][token] = dict(
+                    docstatus=1,
+                    item_code=item,
+                    voucher_no=key,
+                    voucher_type="Stock Entry",
+                    voucher_detail_no="I" + key,
+                    warehouse=place,
+                    total_qty=qty,
+                    is_cancelled=0,
+                )
+                output[m.PART][token] = dict(batch_no=batch, warehouse=place, qty=qty, parent=token)
+    return output
+
+
+class Native(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from native_ext import posting_marley_data as m
+            from native_ext import posting_marley_ui as u
+        except ModuleNotFoundError as exc:
+            if exc.name != "pilot":
+                raise
+            raise unittest.SkipTest("Pinned operator required") from None
+        cls.m, cls.u = m, u
+
+    def test_two_all_site_effects(self):
+        m = self.m
+        for p in range(1, 7):
+            initial = e.events(p)
+            orders = [r["order"] for r in initial]
+            before = ledger(m, initial)
+            self.assertTrue(m.coherent(before, initial))
+            self.assertEqual(m.history(before, orders), sorted(initial, key=lambda r: r["order"]))
+            for t in e.TASKS:
+                q = e.query(t, p)
+                key = q["order"]
+                posted = [dict(r, submitted=True) if r["order"] == key else r for r in initial]
+                after = ledger(m, posted, key)
+                self.assertTrue(m.allowed(before, before, q, orders, False))
+                self.assertTrue(m.allowed(before, after, q, orders, True))
+                self.assertTrue(m.coherent(after, posted))
+                self.assertEqual(m.history(after, orders), sorted(posted, key=lambda r: r["order"]))
+                name = c.selector("marley", p, t)
+                self.assertEqual(c.factory(name).case_id, c.factory(name, True).case_id)
+                self.assertEqual(c.factory(name).roles, (e.ROLE,))
+                self.assertEqual(len(m._triggers(q)), 4)
+
+    def test_wrong_document_batch_and_destination(self):
+        m = self.m
+        for t in e.TASKS:
+            initial = e.events(4)
+            orders = [r["order"] for r in initial]
+            before = ledger(m, initial)
+            q = e.query(t, 4)
+            key = q["order"]
+            posted = [dict(r, submitted=True) if r["order"] == key else r for r in initial]
+            after = ledger(m, posted, key)
+            for table, field, wrong in (
+                (m.SLE, "voucher_no", "false"),
+                (m.SLE, "warehouse", "wrong"),
+                (m.PART, "batch_no", "other"),
+                (m.BUNDLE, "voucher_detail_no", "other"),
+                (m.SLE, "is_cancelled", 1),
+                (m.SLE, "qty_after_transaction", 0),
+                (m.PART, "qty", 0),
+                (m.BUNDLE, "total_qty", 0),
+                (m.SLE, "stock_value_difference", 3),
+            ):
+                bad = deepcopy(after)
+                bad[table][key + "1"][field] = wrong
+                with self.assertRaises(m.shared._Diagnostic, msg=field):
+                    m.coherent(bad, posted)
+            for table, target in (
+                (m.DOCUMENT, orders[0]),
+                (m.DETAIL, "I" + key),
+                (m.SLE, orders[0] + "1"),
+                (m.BATCH, q["batch"]),
+            ):
+                bad = deepcopy(after)
+                bad[table][target]["other"] = "changed"
+                with self.assertRaises(m.shared._Diagnostic):
+                    m.allowed(before, bad, q, orders, True)
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_visible_draft_and_expansion(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.route(
+                    "**/*",
+                    lambda route: route.fulfill(
+                        body="""<div class=list-row>
+                  <a href="/app/stock-entry/S12345">S12345</a> <span>Draft</span></div>
+                  <div class=page-head><span class=indicator-pill>Draft</span><button>Submit</button></div>
+                  <div class=form-layout><div data-fieldname=stock_entry_type class=frappe-control>
+                  <input value="Material Transfer" style="width:300px"></div>
+                  <div class=form-in-grid><div class=frappe-control data-fieldname=batch_no>
+                  <input value="B54321"></div></div></div>""",
+                        content_type="text/html",
+                    ),
+                )
+
+                def probe(mode, *args):
+                    return page.evaluate(
+                        "([s,...a])=>new Function(s)(...a)", [self.u._VIEW, mode, "S12345", *args]
+                    )
+
+                page.goto("http://localhost/app/stock-entry")
+                self.assertTrue(probe("list")[0]["draft"])
+                self.assertFalse(probe("evidence"))
+                page.goto("http://localhost/app/stock-entry/S12345")
+                self.assertTrue(probe("evidence"))
+                self.assertEqual(probe("field", "header", "stock_entry_type")["value"], "Material Transfer")
+                self.assertEqual(probe("field", "line", "batch_no")["value"], "B54321")
+                page.locator(".form-in-grid input").evaluate("e=>e.style.visibility='hidden'")
+                self.assertIsNone(probe("field", "line", "batch_no"))
+                self.assertEqual(probe("submit")["type"], "click")
+                self.assertIsNone(probe("posted"))
+            finally:
+                browser.close()

@@ -1,7 +1,7 @@
 {
-  "family": "stocks",
+  "family": "postings",
   "selectors": [
-    "stocks:openhospital-p01-source",
-    "stocks:openhospital-p01-period"
+    "postings:marley-p01-transfer",
+    "postings:marley-p01-receipt"
   ]
 }
