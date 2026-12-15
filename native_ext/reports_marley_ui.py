@@ -71,6 +71,21 @@ if(phase==="state"){
      fields.some(seen)?"format":"clip"].join("_");
 }
 if(modal.length||overlays.length&&!(grid.length===1&&overlays.every(e=>e.matches("#freeze.modal-backdrop.grid-form"))))return null;
+if(phase==="narrow"||phase==="hit"){
+ if(!list||kind!=="report")return null;
+ const ids=all('.standard-filter-section input[data-fieldname=name],.standard-filter-section [data-fieldname=name] input,.standard-filter-section input[placeholder=ID]')
+     .filter(e=>click(e)&&!e.disabled&&!e.readOnly);
+ if(ids.length!==1)return null;
+ const input=ids[0];
+ if(phase==="narrow")return !input.value?{action:click(input)}:null;
+ // Search by the ID supplied by the user, never select from hidden URLs.
+ // An exact filter with a single visible row must match the route guard.
+ if(!key.test(expected)||rows.length!==1||input.value.trim()!==expected)return null;
+ const buttons=all("a[href]",rows[0]).filter(e=>e.origin===location.origin&&click(e)&&
+     e.pathname.replace(/\/$/,"")===base+"/"+expected);
+ if(!buttons.length)return null;
+ return {action:click(buttons[0])};
+}
 if(phase==="list"){
  if(!list||rows.length!==(kind==="unit"?2:3))return null;
  const out=[];
@@ -232,7 +247,17 @@ class Desk(ward.Desk):
         check(kind == "unit", "report_not_found")
 
     def reference(self):
-        path, report = yield from self.candidate("report")
+        narrow = self.browser.evaluate(_VIEW, "narrow", "report", None, None, None)
+        if narrow:
+            report = self.query["report"]
+            yield narrow
+            yield dict(action=dict(type="type", text=report))
+            yield dict(action=dict(type="press", key="Enter"))
+            yield self.probe("hit", "report", report)
+            path = "/app/lab-test/" + report
+            self.probe("opened", "report", path)
+        else:
+            path, report = yield from self.candidate("report")
         state = yield from self.value("report", path, "status")
         check(state == "Approved", "report_version")
         at = approved((yield from self.value("report", path, "approved_date")))

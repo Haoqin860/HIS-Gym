@@ -162,3 +162,31 @@ class Native(unittest.TestCase):
                 self.assertIsNone(read("approved_date"))
             finally:
                 browser.close()
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_named_search_needs_single_link_and_a_matching_filter(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.route(
+                    "**/*", lambda route: route.fulfill(body="<main></main>", content_type="text/html")
+                )
+                page.goto("https://test.invalid/app/lab-test/view/list")
+                code = e.key("rnow")
+
+                def hit(value, link, n):
+                    page.set_content(
+                        f'<div class="standard-filter-section"><input placeholder="ID" value="{value}"></div>'
+                        + f'<div class="list-row"><a href="/app/lab-test/{link}">Result</a></div>' * n
+                    )
+                    return page.evaluate("([s,k])=>new Function(s)('hit','report',k)", [self.ui._VIEW, code])
+
+                self.assertIsNone(hit("", code, 1))
+                self.assertIsNone(hit(code, e.key("rold"), 1))
+                self.assertIsNone(hit(code, code, 2))
+                self.assertEqual(hit(code, code, 1)["action"]["type"], "click")
+            finally:
+                browser.close()
