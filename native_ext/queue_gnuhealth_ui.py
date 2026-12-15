@@ -92,6 +92,22 @@ def _open_visit(rows, perform, probe):
     clinic.wait(lambda: probe("opened"), "queue_encounter_activate")
 
 
+def _master(rows, expected, locale, *, selected=False):
+    found = {}
+    for row in rows:
+        record = {}
+        clinic.observe(record, row["display"], locale, "patient")
+        key = record.get("patient")
+        if not key or key in found:
+            raise EpisodeError("queue_master_ambiguous")
+        found[key] = row
+    if len(found) != 2 or expected not in found:
+        raise EpisodeError("queue_master_mismatch")
+    if selected:
+        return [key for key, row in found.items() if row["selected"]] == [expected]
+    return found[expected]
+
+
 class Desk(booking.Desk):
     def __init__(self, gui, q, locale):
         super().__init__(gui, q["series"], locale, 8)
@@ -122,14 +138,51 @@ class Desk(booking.Desk):
         return self.active_booking()
 
     def _evaluations(self, perform):
+        # The all-patient action exposes only a reporting tree. First verify
+        # the appointment's own linked PUID before locating the same master.
+        form = clinic.wait(lambda: self.visits.probe("form"), "queue_booking_detail")
+        patient = {}
+        clinic.observe(patient, form["display"], self.locale, "patient")
+        if "patient" not in patient:
+            link = clinic.wait(lambda: self.visits.probe("form").get("link"), "queue_booking_patient")
+            self.visits._linked(perform, link, patient)
+        if "patient" not in patient or self.active_booking() != self.q["booking"]:
+            raise EpisodeError("queue_booking_changed")
         self.visits._menu(perform, "Evaluations")
         time.sleep(0.5)
         if action := self.visits.probe("all"):
             perform(action)
         self.visits._search(perform, 'Code: "' + self.q["prefix"] + '%"')
         rows = clinic.wait(lambda: self.visits.probe("rows"), "queue_encounter_list")
-        _open([{**r, "action": r["click"]} for r in rows], perform, self.visits.probe)
-        return {r["visit"]: r for r in rows}
+        names = {r["person"] for r in rows}
+        if len(names) != 1 or not next(iter(names)):
+            raise EpisodeError("queue_report_population")
+        name = names.pop()
+        index = {r["visit"]: r for r in rows}
+        self.visits._menu(perform, "Patients")
+        self.visits._search(perform, '"' + name + '"')
+
+        def masters():
+            return self.visits.probe("masters", name)
+
+        chosen = _master(clinic.wait(masters, "queue_masters"), patient["patient"], self.locale)
+        if not chosen["selected"]:
+            perform(chosen["click"])
+        clinic.wait(
+            lambda: _master(masters() or [], patient["patient"], self.locale, selected=True),
+            "queue_master_selection",
+        )
+        perform(clinic.wait(lambda: self.visits.probe("relate"), "queue_relate"))
+        perform(clinic.wait(lambda: self.visits.probe("eval_action"), "queue_related_evaluations"))
+
+        def probe(mode):
+            return self.visits.probe("related" if mode == "rows" else mode)
+
+        related = clinic.wait(lambda: probe("rows"), "queue_related_list")
+        if not {r["visit"] for r in related} < index.keys() or len(related) < 2:
+            raise EpisodeError("queue_related_scope")
+        _open([{**r, "action": r["click"]} for r in related], perform, probe)
+        return {r["visit"]: index[r["visit"]] for r in related}, patient["patient"]
 
     def _administrative(self, perform):
         current = lambda: _codes(self.visits.probe("form")["display"])
@@ -144,9 +197,9 @@ class Desk(booking.Desk):
         booking_id = self._booking(perform)
         if not booking_id:
             raise EpisodeError("queue_booking_observation")
-        reports = self._evaluations(perform)
+        reports, who = self._evaluations(perform)
         seen = set()
-        for i in range(6):
+        for i in range(len(reports)):
             if i:
                 perform(clinic.wait(lambda: self.probe("next"), "queue_next"))
 
@@ -172,6 +225,8 @@ class Desk(booking.Desk):
             missing = [k for k in ("patient", "day", "time", "done") if k not in record]
             if missing:
                 raise EpisodeError("queue_missing_" + "_".join(missing))
+            if record["patient"] != who:
+                raise EpisodeError("queue_wrong_master")
             if record["done"] is not False or self.active_visit() != code:
                 raise EpisodeError("queue_not_current")
             return dict(

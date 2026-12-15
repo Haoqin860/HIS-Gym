@@ -143,6 +143,17 @@ except ModuleNotFoundError as exc:
 
 @unittest.skipUnless(gnu, "requires the sealed pilot")
 class SaoQueue(unittest.TestCase):
+    def test_master_selection_needs_the_linked_patient_uid(self):
+        rows = [dict(display=[("PUID", key)], selected=False) for key in ("PC12345", "PCABCDF")]
+        pick = gnu.ui._master
+        self.assertIs(pick(rows, "PC12345", "%d/%m/%Y"), rows[0])
+        self.assertFalse(pick(rows, "PC12345", "%d/%m/%Y", selected=True))
+        rows[0]["selected"] = True
+        self.assertTrue(pick(rows, "PC12345", "%d/%m/%Y", selected=True))
+        for bad in (rows[1:], rows[:1] * 2, rows + [dict(display=[("PUID", "PCFEDCB")])]):
+            with self.assertRaises(gnu.ui.EpisodeError):
+                pick(bad, "PC12345", "%d/%m/%Y")
+
     def test_second_tab_reacquires_visible_row_and_rejects_drift(self):
         from unittest.mock import patch
 
