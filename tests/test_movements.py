@@ -324,6 +324,23 @@ class Matched(unittest.TestCase):
                 self.assertIsNone(probe(0)["record"]["closed"])
                 page.locator("[data-fieldname=check_out]").evaluate("e=>e.style.display='none'")
                 self.assertNotIn("record", probe(0))
+                page.locator(".form-in-grid").evaluate("""e=>e.insertAdjacentHTML("beforeend",
+                    '<div data-fieldname="left"><span hidden><input type=checkbox checked></span>'+
+                    '<span class="disp-area"><input type=checkbox disabled class="disabled-deselected"></span>'+
+                    '<span class="label-area">Left</span></div>')""")
+                flag=page.locator(".disp-area input")
+                self.assertIsNone(probe(0)["record"]["closed"])
+                flag.evaluate("e=>e.className='disabled-selected'")
+                self.assertEqual(probe(0), {"missing":"release_without_clock"})
+                flag.evaluate("e=>e.className='disabled-deselected'")
+                page.locator(".label-area").evaluate("e=>e.hidden=true")
+                self.assertNotIn("record",probe(0))
+                page.locator(".label-area").evaluate("e=>e.hidden=false")
+                flag.evaluate("e=>e.style.opacity='0'")
+                self.assertNotIn("record",probe(0))
+                flag.evaluate("e=>e.style.opacity='1'")
+                flag.evaluate("e=>e.checked=true")
+                self.assertEqual(probe(0),{"missing":"contradictory_flag"})
                 page.locator(".grid-row-open").evaluate(
                     "e=>{e.classList.remove('grid-row-open'); e.append('W112233 BD123456')}"
                 )

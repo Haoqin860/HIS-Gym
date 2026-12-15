@@ -336,10 +336,40 @@ for(const c of all(control)){
             current=!!named && data("check_out",scope).some(e=>hit(e) &&
                 e.matches(".grid-static-col,.grid-column,.col") && !e.innerText.trim() &&
                 !all("input",e).some(input=>box(input) && input.value));
+            const flags=[];
             for(const field of data("left",scope)){
-                const flag=field.querySelector('input[type=checkbox]');
-                if(hit(flag) && !flag.indeterminate && !flag.checked && /\bleft\b/i.test(field.innerText)) current=true;
+                // Read-only Check controls can contain both a hidden editor
+                // and an independent display checkbox. Never infer a false
+                // value from the DOM default of an unchecked input.
+                const label=token(field,/\bLeft\b/i);
+                if(!label) continue;
+                for(const flag of all("input[type=checkbox]",field)){
+                    if(!box(flag)) continue;
+                    const r=box(flag);
+                    if(r.width<6 || r.height<6 || r.left<0 || r.top<0 ||
+                        r.right>innerWidth || r.bottom>innerHeight) continue;
+                    let surface=flag;
+                    while(surface!==field && getComputedStyle(surface).pointerEvents==="none")
+                        surface=surface.parentElement;
+                    const shown=[.2,.5,.8].every(k=>{
+                        const at=document.elementFromPoint(r.x+r.width*k,r.y+r.height/2);
+                        return at===flag || at===surface;
+                    });
+                    if(!shown || flag.indeterminate) continue;
+                    const yes=flag.classList.contains("disabled-selected");
+                    const no=flag.classList.contains("disabled-deselected");
+                    if(yes && no || no && flag.checked) return {missing:"contradictory_flag"};
+                    if(yes || no){
+                        if(!flag.disabled) return {missing:"unexpected_flag"};
+                        flags.push(yes);
+                    } else if(getComputedStyle(flag).appearance!=="none"){
+                        flags.push(!!flag.checked);
+                    }
+                }
             }
+            if(flags.length>1) return {missing:"duplicate_flag"};
+            if(flags.length && flags[0]) return {missing:"release_without_clock"};
+            if(flags.length) current=true;
             if(wrapper) for(const field of data("check_out",scope)){
                 const label=all("label",field).some(e=>hit(e) && /^check\s*out:?$/i.test(e.innerText.trim()));
                 const cells=all("input,.control-value,.like-disabled-input",field).filter(hit);
@@ -353,7 +383,15 @@ for(const c of all(control)){
             continue;
         }
         issue=!bed || !area?"service_unit":!opened?"check_in":"check_out";
-        const shift=locate(scope,issue);
+        const shift=locate(scope,issue) || (issue==="check_out" && locate(scope,"left"));
+        if(wrapper && !shift && issue==="check_out"){
+            const fc=data("left",scope), outs=data("check_out",scope);
+            const flags=all('input[type=checkbox]',scope).filter(box);
+            const clues=[fc.length?"label":null,fc.some(e=>token(e,/\bLeft\b/i))?"title":null,
+                flags.length?"check":null,flags.some(e=>e.classList.contains("disabled-deselected"))?"clear":null,
+                outs.length?"time":null,outs.some(e=>hit(e))?"visible":null];
+            issue+="_"+(clues.filter(Boolean).join("_")||"absent");
+        }
         if(shift) return {action:shift};
         if(!wrapper){
             const toggle=all(".btn-open-row",row).find(box);
