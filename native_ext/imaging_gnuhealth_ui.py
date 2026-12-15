@@ -268,9 +268,34 @@ class Desk(base.Desk):
             if len(selected) != 1 or not same(selected[0]):
                 raise EpisodeError("imaging_selection")
             perform(self.key("switch"))
-        current = self.key("form")
-        if current["order"] != original["order"] or current["study"] != original["study"]:
-            raise EpisodeError("imaging_identity")
+        # Sao reuses a form on view switches. The previous row can still
+        # be painted in the first frame. Wait for two consecutive matching
+        # identities, including the line's study even for a shared order.
+        seen = 0
+
+        def loaded():
+            nonlocal seen
+            form = self.probe("form")
+            if form and all(form[k] == original[k] for k in ("order", "study")):
+                seen += 1
+            else:
+                seen = 0
+            return seen >= 2
+
+        try:
+            base.wait(loaded, "imaging_identity")
+        except EpisodeError:
+            current = self.probe("form")
+            gate = (
+                "absent"
+                if not current
+                else "order"
+                if current["order"] != original["order"]
+                else "study"
+                if current["study"] != original["study"]
+                else "unstable"
+            )
+            raise EpisodeError("imaging_identity_" + gate) from None
 
     def read(self, perform, q):
         request = self.expected == 5
@@ -284,6 +309,8 @@ class Desk(base.Desk):
             self.goto(perform, rows[i])
             phase = "order" if request else "report"
             observed = self.key(phase)
+            if any(rows[i][k] != observed[k] for k in ("order", "study")):
+                raise EpisodeError("imaging_form_drift")
             patient = self.follow(perform, "patient")
             if self.key(phase) != observed:
                 raise EpisodeError("imaging_changed")

@@ -102,6 +102,33 @@ class Reader(unittest.TestCase):
             with self.assertRaises(EpisodeError):
                 self.ui.queue_bookmark(home, count)
 
+    def test_wait_for_two_consecutive_whole_row_identities(self):
+        from unittest.mock import patch
+
+        from pilot.runner import EpisodeError
+
+        ui = self.ui
+        row = dict(order="same", study="second", number=None, selected=True)
+        sibling = dict(row, study="first")
+        reader = ui.Desk(None, "ZIM1", "%Y-%m-%d", 5)
+        reader.key = lambda mode: [row]
+
+        def check_wait(fn, name):
+            for _ in range(6):
+                if fn():
+                    return
+            raise EpisodeError(name)
+
+        with patch.object(ui.base, "wait", check_wait):
+            frames = iter([sibling, sibling, row, None, row, row])
+            reader.probe = lambda mode: next(frames)
+            reader.goto(self.fail, row)
+            self.assertIsNone(next(frames, None))
+            for stale, reason in ((sibling, "study"), (dict(row, order="other"), "order")):
+                reader.probe = lambda mode: stale
+                with self.assertRaisesRegex(EpisodeError, "imaging_identity_" + reason):
+                    reader.goto(self.fail, row)
+
     def test_sql_witness(self):
         for p in e.PROFILES:
             self.assertEqual(r.reader("gnuhealth", e.REPORT), self.driver)
