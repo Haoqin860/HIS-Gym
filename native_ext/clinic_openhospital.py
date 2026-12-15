@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -17,6 +18,9 @@ from .clinic_openhospital_data import (
     BASIS,
     COUNTS,
     LINK,
+    LINK_AUDIT,
+    LINK_SETTING,
+    LINK_VERSION,
     ROLE,
     ROLES,
     SCALE,
@@ -33,7 +37,42 @@ from .clinic_openhospital_data import (
 from .clinic_openhospital_ui import Visible, opd_button
 from .common import fingerprint
 
-__all__ = ["BASIS", "COUNTS", "LINK", "ROLE", "SCALE", "TASKS", "VERSION", "Reader", "role_for"]
+__all__ = [
+    "BASIS",
+    "COUNTS",
+    "LINK",
+    "LINK_VERSION",
+    "ROLE",
+    "SCALE",
+    "TASKS",
+    "VERSION",
+    "Reader",
+    "role_for",
+]
+
+_EXTENDED_JAR = "data/openhospital_identity-swing-view.jar"
+
+
+def _extended_settings(session):
+    """Switch only the generated private settings, before starting the JVM."""
+    path = session / "rsc/settings.properties"
+    try:
+        check(
+            not session.is_symlink()
+            and not path.parent.is_symlink()
+            and not path.is_symlink()
+            and path.is_file()
+            and path.stat().st_nlink == 1,
+            "extended_settings_path",
+        )
+        lines = path.read_text().splitlines()
+        keys = [i for i, line in enumerate(lines) if re.match(r"^\s*PATIENTEXTENDED(?:\s|[:=]|$)", line)]
+        check(len(keys) == 1 and lines[keys[0]] == "PATIENTEXTENDED=no", "extended_settings_source")
+        lines[keys[0]] = LINK_SETTING
+        path.write_text("\n".join(lines) + "\n")
+        check(path.read_text().splitlines() == lines, "extended_settings_readback")
+    except (OSError, UnicodeError):
+        raise EpisodeError("opd_extended_settings_io") from None
 
 
 def protected(fields, before, after, actor, *, login=False):
@@ -72,6 +111,7 @@ class Reader(Visible, bootstrap.Reader):
     def __init__(self, root: Path, work: Path, task: str, profile: int):
         oh.Adapter.__init__(self, root, work)
         self.task, self.profile = task, profile
+        self.version = LINK_VERSION if task == LINK else VERSION
         self.query = parameters(task, profile)
         self.role, self.permissions = ROLES[task]
         self.roles = (self.role,)
@@ -297,7 +337,11 @@ class Reader(Visible, bootstrap.Reader):
             )
             check(args.count(existing) == 1, "geometry_pin")
             args = list(args)
-            args.insert(args.index(existing) + 1, f"-javaagent:{probe.install(self.session)}={self.session}")
+            pos = args.index(existing)
+            if self.task == LINK:
+                _extended_settings(self.session)
+                args[pos] = f"-javaagent:{Path(oh.__file__).parent / _EXTENDED_JAR}={self.session}"
+            args.insert(pos + 1, f"-javaagent:{probe.install(self.session)}={self.session}")
         return bootstrap.attached_service(self, args, name, cwd=cwd, extra_fds=extra_fds)
 
     def reset(self):
@@ -313,7 +357,7 @@ class Reader(Visible, bootstrap.Reader):
             ) from None
         self._binding = fingerprint(
             [
-                VERSION,
+                self.version,
                 BASIS,
                 self.task,
                 self.query,
@@ -329,6 +373,20 @@ class Reader(Visible, bootstrap.Reader):
                 probe.CLASS_SHA,
                 cohort(self.profile),
                 self._sql_initial,
+                *(
+                    [
+                        {
+                            "setting": LINK_SETTING,
+                            "editor": identity.EDITOR,
+                            "observer": bootstrap._PINS[_EXTENDED_JAR],
+                            "cohort_version": VERSION,
+                            "audit": LINK_AUDIT,
+                            "consensus": fingerprint(self.initial[bootstrap._CONSENSUS]),
+                        }
+                    ]
+                    if self.task == LINK
+                    else []
+                ),
             ]
         )
 

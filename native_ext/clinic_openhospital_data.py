@@ -7,9 +7,19 @@ from datetime import date, timedelta
 from pilot import openhospital as oh
 from pilot.runner import EpisodeError
 
+from . import openhospital as bootstrap
 from .common import fingerprint, site
 
+# Freeze the original key namespace and the COUNTS interface.
 VERSION = "oh-clinic-opd-v1"
+LINK_VERSION = "oh-clinic-link-extended-v2"
+LINK_SETTING = "PATIENTEXTENDED=yes"
+LINK_AUDIT = {
+    "PAT_CREATED_BY": "opd_seed",
+    "PAT_LAST_MODIFIED_BY": "opd_seed",
+    "PAT_CREATED_DATE": bootstrap._STAMP,
+    "PAT_LAST_MODIFIED_DATE": bootstrap._STAMP,
+}
 LINK, COUNTS = TASKS = ("UT-3972D48426CE", "UT-DF2CC9475BE3")
 ROLE = "Benchmark Visit Link Reader"
 SCALE = "°C"  # Interface default only. No vitals task is registered here.
@@ -166,13 +176,37 @@ def install(reader, source):
             check(col in fields[table], "schema_" + table)
             existing = {r[fields[table].index(col)] for r in source[table]}
             check(not any(_hex(row[col]) in existing for row in added[table]), "collision_" + table)
+    settings = []
+    if reader.task == LINK:
+        # Only new OPD patients use this derivative. Give their new native
+        # settings the inactive synthetic author's audit trail and zero consent.
+        patients = added["oh_patient"]
+        for row in patients:
+            row.update(LINK_AUDIT)
+        table = bootstrap._CONSENSUS
+        try:
+            settings, expected = bootstrap._consensus_seed(
+                fields.get(table, ()),
+                source.get(table, ()),
+                patients,
+                {name: _hex(value) for name, value in LINK_AUDIT.items()},
+            )
+        except (ValueError, TypeError, KeyError):
+            raise EpisodeError("opd_consensus_contract") from None
     statements = [_insert(table, rows, fields) for table, rows in added.items()]
+    statements.extend(settings)
     try:
         reader._sql("START TRANSACTION;\n" + ";\n".join(statements) + ";\nCOMMIT;")
     except EpisodeError as exc:
         match = re.fullmatch(r"oh_sql_cold_restore_([a-z_]{1,32})", str(exc))
         raise EpisodeError("opd_seed_" + (match[1] if match else "failed")) from None
     installed = reader._snapshot()
+    if reader.task == LINK:
+        table = bootstrap._CONSENSUS
+        check(installed.get(table) == expected, "consensus_readback")
+        # Account for the verified new rows exactly once. Every other row,
+        # including every pre-existing settings row, remains protected.
+        source = {**source, table: expected}
     check_delta(fields, source, installed, added)
     return installed
 
