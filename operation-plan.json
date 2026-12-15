@@ -1,7 +1,10 @@
 {
   "family": "movements",
   "selectors": [
-    "movements:gnuhealth-p01-history",
-    "movements:marley-p01-history"
+    "movements:gnuhealth-p02-history",
+    "movements:gnuhealth-p03-history",
+    "movements:gnuhealth-p04-history",
+    "movements:gnuhealth-p05-history",
+    "movements:gnuhealth-p06-history"
   ]
 }
