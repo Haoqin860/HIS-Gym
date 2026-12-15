@@ -1,6 +1,10 @@
 {
   "family": "intakes",
   "selectors": [
-    "intakes:marley-p01-reuse"
+    "intakes:marley-p02-reuse",
+    "intakes:marley-p03-reuse",
+    "intakes:marley-p04-reuse",
+    "intakes:marley-p05-reuse",
+    "intakes:marley-p06-reuse"
   ]
 }
