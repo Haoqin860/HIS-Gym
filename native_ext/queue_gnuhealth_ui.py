@@ -102,6 +102,28 @@ return hit(b);
 """
 
 
+_FOCUS = r"""
+const dialog=[...document.querySelectorAll(".modal.in,.modal.show")].filter(e=>e.getClientRects().length).at(-1);
+if(!dialog?.matches(".window-form.modal"))return {state:"other"};
+const own=e=>!!e&&e.closest('.modal')===dialog;
+const point=e=>{
+ if(!own(e))return null;
+ const r=e.getBoundingClientRect(),x=Math.floor(r.x+r.width*.5),y=Math.floor(r.y+r.height*.5);
+ if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement)if(getComputedStyle(n).visibility!=="visible"||+getComputedStyle(n).opacity===0)return null;
+ return e.contains(document.elementFromPoint(x,y))?{type:"click",x,y}:null;
+};
+const buttons=[...dialog.querySelectorAll('.modal-footer button')].filter(own);
+const visible=buttons.filter(point);
+const state=visible.some(b=>/^Close$/i.test(b.innerText.trim()))?"close":
+   visible.length?"buttons":buttons.length?"off":"none";
+const ids=[...dialog.querySelectorAll('input[readonly]')].filter(e=>own(e)&&!e.disabled&&
+   e.matches(':not([type=hidden]):not([type=password])')&&!e.closest('a,button,.treeview,.modal-footer')&&
+   point(e)&&!e.scrollLeft&&e.scrollWidth<=e.clientWidth+2&&/^PC[A-F0-9]{5}$/.test(e.value.trim()));
+return {state, owns:!!point(document.activeElement), key:ids.length===1?point(ids[0]):null};
+"""
+
+
 def _codes(display):
     return {value.strip() for _, value in display if _ADMIT.fullmatch(value.strip())}
 
@@ -214,16 +236,38 @@ class Desk(booking.Desk):
         return self.active_booking()
 
     def _linked(self, perform, link, record):
+        path = []
+
         def action(step):
             if step == {"type": "press", "key": "Escape"}:
-                # The read-only native window disables keyboard dismissal.
-                # Its unique visible Close is the only submit we can use.
+                # Bootstrap keyboard dismissal is disabled. Sao's own
+                # cancellation key listener is scoped to the linked window.
+                # Never use another submit control to acquire focus.
                 depth = (self.visits.probe("modal") or {}).get("depth")
                 for _ in range(5):
                     option = self.gui.script(_READONLY_CLOSE)
                     if not option or option["type"] == "click":
-                        step = option or step
+                        if option:
+                            path.append("footer")
+                            step = option
+                        else:
+                            focus = self.gui.script(_FOCUS)
+                            path.append(focus["state"])
+                            for i in range(3):
+                                if focus.get("owns") or focus["state"] == "other":
+                                    break
+                                use_field = not i and focus.get("key")
+                                path.append("input" if use_field else "tab")
+                                perform(use_field or {"type": "press", "key": "Tab"})
+                                time.sleep(0.22)
+                                if depth is None or (self.visits.probe("modal") or {}).get("depth") != depth:
+                                    raise EpisodeError("queue_patient_focus_changed")
+                                focus = self.gui.script(_FOCUS)
+                            if not focus.get("owns"):
+                                raise EpisodeError("queue_no_focus_" + "_".join(path))
+                            path.append("esc")
                         break
+                    path.append("wheel")
                     perform(option)
                     perform({"type": "scroll", "dx": 0, "dy": 355})
                     time.sleep(0.32)
@@ -233,7 +277,14 @@ class Desk(booking.Desk):
                     raise EpisodeError("queue_patient_footer")
             perform(step)
 
-        self.visits._linked(action, link, record)
+        try:
+            self.visits._linked(action, link, record)
+        except EpisodeError as exc:
+            if str(exc) == "clinic_gnu_dismiss":
+                status = self.gui.script(_FOCUS)
+                path.extend([status["state"], "in" if status.get("owns") else "out"])
+                raise EpisodeError("queue_close_" + "_".join(path)) from None
+            raise
 
     def _evaluations(self, perform):
         # The all-patient action exposes only a reporting tree. First verify

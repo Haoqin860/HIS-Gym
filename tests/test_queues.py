@@ -188,6 +188,17 @@ class SaoQueue(unittest.TestCase):
                     return page.evaluate("s=>new Function(s)()", gnu.ui._READONLY_CLOSE)
 
                 self.assertEqual(close()["type"], "click")
+
+                def focus():
+                    return page.evaluate("s=>new Function(s)()", gnu.ui._FOCUS)
+
+                self.assertEqual(focus(), {"state": "close", "key": None, "owns": False})
+                page.locator(".modal-body").evaluate(
+                    """e=>e.innerHTML='<input type=text readonly value="PC12345">'"""
+                )
+                self.assertEqual(focus()["key"]["type"], "click")
+                page.locator(".modal-body input").click()
+                self.assertTrue(focus()["owns"])
                 page.locator(".modal").evaluate("e=>e.style='position:fixed;inset:0;overflow:auto'")
                 page.locator(".modal-body").evaluate("e=>e.style.height='980px'")
                 move = close()
