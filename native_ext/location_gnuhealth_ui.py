@@ -70,10 +70,28 @@ class Desk:
 
     def _menu(self, send, kind):
         self.view = kind
-        send(self.gui.click_on("#global-search-entry"))
-        send(dict(type="press", key="Control+a"))
-        send(dict(type="type", text=kind.capitalize()))
-        send(self._get("menu"))
+
+        def find(label):
+            send(self.gui.click_on("#global-search-entry"))
+            send(dict(type="press", key="Control+a"))
+            send(dict(type="type", text=label))
+            try:
+                return wait(lambda: self.probe("menu"), "lookup", 3)
+            except EpisodeError:
+                return None
+
+        link = find(kind.capitalize()) or find(kind.capitalize()[:-1])
+        if not link:
+            status = self.probe("options")
+            # During setup only, also check if the native institution list
+            # offers another way in. Never use a partial list as a handoff.
+            if self.gui.act == send and kind != "institutions":
+                self.view = "institutions"
+                option = find("Institution")
+                status += "_org_" + ("visible" if option else self.probe("options"))
+                self.view = kind
+            raise EpisodeError("location_" + kind + "_menu_" + status)
+        send(link)
         time.sleep(0.5)
         self._get("search")
 
@@ -216,9 +234,13 @@ if(mode==="log"||mode==="close"){
     return {model:get("Model:"),key:get("ID:")};
 }
 if(modals.length) return null;
-if(mode==="menu"){
-    const results=all(".global-search-text").filter(e=>target(e)&&
-        e.innerText.trim().split("/").pop().replace(/\s*\[readonly\]$/i,"").trim().toLowerCase()===kind);
+if(mode==="menu"||mode==="options"){
+    const labels=all(".global-search-text").filter(e=>target(e));
+    const results=labels.filter(e=>{
+        const name=e.innerText.trim().split("/").pop().replace(/\s*\[readonly\]$/i,"").trim().toLowerCase();
+        return name===kind||name===kind.slice(0,-1);
+    });
+    if(mode==="options")return results.length>1?"ambiguous":results.length?"visible":labels.length?"other":"empty";
     return results.length===1?target(results[0]):null;
 }
 const root=document.querySelector("#tabs");

@@ -271,6 +271,44 @@ class Reader(ward.Reader):
         require(_TABLES <= set(self.tables), "location_guard")
         self.initial = fingerprint([self.initial, VERSION, BASIS, self._witness])
 
+    def _list_diagnostics(self):
+        # After a failed GUI setup only. These counts do not drive navigation.
+        try:
+            uid = int(self.users[ROLE])
+            bits = self._sql(f"""WITH RECURSIVE path AS (
+              SELECT id, parent, lower(name) AS label FROM ir_ui_menu
+                WHERE lower(name) IN ('wards','units','institutions')
+              UNION
+              SELECT m.id, m.parent, p.label FROM ir_ui_menu m JOIN path p ON p.parent=m.id
+            ), blocked AS (
+              SELECT label,
+                 EXISTS (SELECT 1 FROM "ir_ui_menu-res_group" g WHERE g.menu=p.id)
+                 AND NOT EXISTS (SELECT 1 FROM "ir_ui_menu-res_group" g
+                    JOIN "res_user-res_group" u ON u."group"=g."group"
+                    WHERE g.menu=p.id AND u."user"={uid}) AS restricted
+              FROM path p
+            )
+            SELECT EXISTS (SELECT 1 FROM blocked WHERE label='wards'),
+                   EXISTS (SELECT 1 FROM blocked WHERE label='units'),
+                   EXISTS (SELECT 1 FROM blocked WHERE label='institutions'),
+                   EXISTS (SELECT 1 FROM blocked WHERE restricted AND label='wards'),
+                   EXISTS (SELECT 1 FROM blocked WHERE restricted AND label='units'),
+                   EXISTS (SELECT 1 FROM blocked WHERE restricted AND label='institutions')""").split("|")
+            flags = (
+                "ward",
+                "unit",
+                "institution",
+                "ward_restricted",
+                "unit_restricted",
+                "institution_restricted",
+            )
+            summary = (
+                dict(zip(flags, (i == "t" for i in bits), strict=True)) if set(bits) <= {"f", "t"} else {}
+            )
+        except Exception:
+            summary = {}
+        print("GNU_DIRECTORY_MENU", json.dumps(summary, sort_keys=True), flush=True)
+
     def _session(self):
         log = self.audit.read_text().splitlines()
         require(

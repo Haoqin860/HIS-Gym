@@ -174,5 +174,17 @@ class Widgets(unittest.TestCase):
                 self.assertEqual(probe("close")["type"], "click")
                 page.locator("input").nth(1).evaluate("e=>e.style.opacity=0")
                 self.assertIsNone(g.ui.visible_id(probe("log"), "units"))
+                page.set_content('<span class="global-search-text" hidden>Units</span>')
+                self.assertIsNone(probe("menu"))
+                self.assertEqual(probe("options"), "empty")
+                page.set_content(
+                    '<span class="global-search-text">Health / Institutions / Units [readonly]</span>'
+                )
+                self.assertEqual(probe("menu")["type"], "click")
+                page.evaluate(
+                    "()=>document.body.innerHTML+='<span class=global-search-text>Other / Unit</span>'"
+                )
+                self.assertEqual(probe("options"), "ambiguous")
+                self.assertIsNone(probe("menu"))
             finally:
                 browser.close()
