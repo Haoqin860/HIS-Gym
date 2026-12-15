@@ -375,6 +375,22 @@ class ClinicTest(unittest.TestCase):
                 desk._open_checked_master(actions.append, lambda **kw: entries, entries, "other")
             self.assertFalse(actions)
 
+    @patch.object(ui.time, "sleep")
+    def test_refresh_disabled_menu_with_separate_clicks_on_exact_puid(self, _):
+        desk = ui.Desk(Mock(), "", "%m/%d/%Y")
+        menu, point, ready = [dict(CLICK,y=y) for y in (72,125,180)]
+        actions=[]
+        def pair(transition=False):
+            selected = actions.count(point) != 1
+            row = dict(box=CLICK, checked=selected, click=CLICK, puid_click=point)
+            return {"first": (row, {}), "other": (dict(row,checked=False), {})}
+        def probe(mode):
+            return {"master_menu":menu, "master_menu_close":menu, "master_switch_item":{"disabled":True},
+                    "opened":ready in actions,"switch":ready if actions.count(point)==2 else None}.get(mode)
+        desk.probe = probe
+        desk._open_checked_master(actions.append,pair,pair(),"first")
+        self.assertEqual(actions,[menu,menu,point,point,ready])
+
     @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "offline Chromium toolbar")
     def test_patient_tab_menu_scopes_switch_to_the_visible_patient_tab(self):
         from playwright.sync_api import sync_playwright

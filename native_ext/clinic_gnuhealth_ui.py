@@ -408,7 +408,43 @@ class Desk:
             perform(menu)
             item = wait(lambda: self.probe("master_switch_item"), "master_switch_menu")
             if item.get("disabled"):
-                raise EpisodeError("clinic_gnu_master_switch_disabled")
+                # A row can remain checked after searching even though the
+                # native current record has been cleared. Close the menu and
+                # explicitly select the same row, with two separate actions.
+                # Never click a disabled entry or change the access policy.
+                collapse = self.probe("master_menu_close")
+                if not collapse:
+                    raise EpisodeError("clinic_gnu_master_switch_disabled")
+                perform(collapse)
+                wait(lambda: self.probe("master_menu"), "master_menu_collapse", 3)
+                first = target()
+                if first is None:
+                    return
+                perform(first)
+                time.sleep(.8)
+                current = pair(transition=True)
+                if current is None and self.probe("opened"):
+                    return
+                if not current or current.keys() != initial.keys():
+                    raise EpisodeError("clinic_gnu_master_queue_changed")
+                checked = "checked" if all(m.get("box") for m, _ in current.values()) else "selected"
+                selected = {k for k, (m, _) in current.items() if m[checked]}
+                if not selected:
+                    point = target(prior=first)
+                    if point is None:
+                        return
+                    perform(point)
+                    time.sleep(.4)
+                elif selected != {key}:
+                    raise EpisodeError("clinic_gnu_master_open_selection")
+                if target() is None:
+                    return
+                control = wait(lambda: self.probe("switch"), "master_switch_reselect", 4)
+                if target() is None:
+                    return
+                perform(control)
+                wait(lambda: self.probe("opened"), "master_reselect_no_form")
+                return
             perform(item)
             wait(lambda: self.probe("opened"), "master_switch_no_form")
             return
@@ -638,7 +674,7 @@ if (mode==='eval_action') {
     return null;
 }
 if (mode==='switch') return button(root,/^switch( view)?\b/i);
-if (mode==='master_menu' || mode==='master_scroll' || mode==='master_switch_item') {
+if (mode==='master_menu' || mode==='master_menu_close' || mode==='master_scroll' || mode==='master_switch_item') {
     if (all('.modal.show,.modal.in,[role=dialog]').some(click)) return null;
     const bars=all('nav.toolbar',root).filter(e=>painted(e) && e.getClientRects().length);
     if (bars.length!==1) return null;
@@ -650,6 +686,7 @@ if (mode==='master_menu' || mode==='master_scroll' || mode==='master_switch_item
     const toggle=anchors[0];
     if (mode==='master_menu') return toggle.getAttribute('aria-expanded')==='true' ? null:click(toggle);
     if (toggle.getAttribute('aria-expanded')!=='true') return null;
+    if (mode==='master_menu_close') return click(toggle);
     const items=all('.dropdown-menu a',toggle.parentElement).filter(e=>visible(e) &&
         /^switch(?: view)?$/i.test(e.innerText.trim()));
     if (items.length!==1) return null;
