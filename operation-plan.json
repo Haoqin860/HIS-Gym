@@ -1,6 +1,10 @@
 {
   "family": "reschedules",
   "selectors": [
-    "reschedules:marley-p01-retime"
+    "reschedules:marley-p02-retime",
+    "reschedules:marley-p03-retime",
+    "reschedules:marley-p04-retime",
+    "reschedules:marley-p05-retime",
+    "reschedules:marley-p06-retime"
   ]
 }
