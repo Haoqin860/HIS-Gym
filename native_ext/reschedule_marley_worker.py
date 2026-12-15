@@ -403,15 +403,23 @@ const timed=hours.filter(e=>shown(e)&&token(e,/\b\d\d:\d\d\b/)===clock);
 const slots=timed.filter(e=>{
     if(plain(e)===clock)return true;
     const badges=all(e,".badge").filter(b=>box(b)&&click(b));
-    return badges.length===1 && plain(badges[0])==="1" && plain(e)===clock+" 1";
+    if(badges.length!==1)return false;
+    // Desk can render the uninitialized count as the literal "undefined"
+    // for a non-overlap schedule. No inference of remaining capacity: the
+    // trusted signal is the unique enabled time, verified upon save.
+    const suffix=plain(badges[0]);
+    return (suffix==="1"||suffix==="undefined") && plain(e)===clock+" "+suffix;
 });
 if(mode==="probe")return [
     title?"heading":"",clinician?"physician":"",date?"day":"",hours.length?"times":"",
-    timed.length?"target":"",slots.length===1?"slot":"",
+    timed.length?"target":"",timed.length>1?"multiple":"",slots.length===1?"slot":"",
+    timed.some(e=>all(e,".badge").some(box))?"badge":"",
+    timed.some(e=>/undefined/.test(plain(e)))?"literal":"",
+    timed.some(e=>/^\d\d:\d\d:\d\d/.test(plain(e)))?"seconds":"",
     slots.some(e=>e.matches(".btn-outline-primary"))?"selected":"",
     exact(pane,".modal-footer button",/^book$/i)?"canbook":""
 ].filter(Boolean).join("_")||"none";
-if(!title||!clinician||!date||slots.length!==1)return null;
+if(!title||!clinician||!date||timed.length!==1||slots.length!==1)return null;
 if(mode==="slot")return click(slots[0]);
 if(mode==="book"&&slots[0].matches(".btn-outline-primary")&&
     all(pane,"button.btn-outline-primary").filter(shown).length===1){
@@ -442,7 +450,8 @@ class Desk(session.Desk):
                     raise
                 summary = self.browser.evaluate(_RETIME, "probe", *args)
                 if isinstance(summary, str) and re.fullmatch(
-                    "(?:heading|physician|day|times|target|slot|selected|canbook|dialog|none|_)+", summary
+                    "(?:heading|physician|day|times|target|multiple|badge|literal|seconds|slot|selected|canbook|dialog|none|_)+",
+                    summary,
                 ):
                     raise shared._Diagnostic("retime_" + phase + "_" + summary) from None
                 raise
