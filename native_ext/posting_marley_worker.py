@@ -106,15 +106,22 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             )
             marley._wait(lambda: shared._listen(app, 8000), "Marley Desk startup", timeout=20)
             stage.write_text("firefox session startup")
-            browser = marley._Firefox(base, {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"})
+            browser = ward._guard(
+                "posting_browser",
+                marley._Firefox,
+                base,
+                {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"},
+            )
             stage.write_text("scoped GUI login")
-            browser.login(station.ACTOR, secret)
-            sid = shared._sid(browser)
+            ward._guard("posting_login", browser.login, station.ACTOR, secret)
+            sid = ward._guard("posting_session", shared._sid, browser)
             check(sid and sid != "Guest", "ward_login")
-            desk = station.Desk(browser, query)
-            desk.open(len(oracle.keys))
+            desk = ward._guard("posting_screen", station.Desk, browser, query)
+            ward._guard("posting_open", desk.open, len(oracle.keys))
             check(set(desk.routes) == {list_path + k for k in oracle.keys}, "ward_queue_coverage")
-            flags = oracle.verify(sid, shared._sid(browser))
+            flags = ward._guard(
+                "posting_before_task", oracle.verify, sid, ward._guard("posting_active", shared._sid, browser)
+            )
             check(flags["role"] and flags["read_only"] and flags["preserved"], "ward_post_login")
             return
         check(desk is not None, "ward_not_entered")

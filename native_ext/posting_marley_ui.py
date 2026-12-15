@@ -114,8 +114,8 @@ return null;
 
 class Desk(ward.Desk):
     def open(self, size):
-        self.browser.open(BASE)
-        rows = self.stable("stock_list", _VIEW, "list", size=size)
+        ward._guard("posting_list_open", self.browser.open, BASE)
+        rows = ward._guard("posting_list_render", lambda: self.stable("stock_list", _VIEW, "list", size=size))
         self.routes = [BASE + "/" + r["order"] for r in rows]
         check(len(set(self.routes)) == len(rows) == size, "posting_order_count")
         self.steps = self.reference()
