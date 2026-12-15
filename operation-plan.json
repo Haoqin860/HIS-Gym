@@ -1,6 +1,6 @@
 {
-  "family": "requisitions",
+  "family": "prescriptions",
   "selectors": [
-    "requisitions:marley-p01-order"
+    "prescriptions:marley-p01-order"
   ]
 }

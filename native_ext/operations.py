@@ -18,8 +18,8 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "requisitions")
-TRANSITIONS = ("occupancies","confirmations","cancellations","reschedules","postings")
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "prescriptions", "requisitions", "households", "examinations", "radiology")
+TRANSITIONS = ("examinations","occupancies","confirmations","cancellations","reschedules","postings")
 READ = ("choose", "laboratory", "charts", *(f for f in ALIGNED if f not in TRANSITIONS))
 AUDITED = (*READ, *TRANSITIONS)
 FAMILIES = (*EDIT, "agenda", *AUDITED)
@@ -81,12 +81,16 @@ def describe(family, name):
                 if family in ("pending","reports")
                 else "lab_test_requests"
                 if family == "shortfalls"
+                else "imaging_queue"
+                if family=="radiology"
                 else "patient_medications"
                 if family in ("plans","overlaps")
                 else "facility_directory"
                 if family == "locations"
                 else "service_request_sibling"
                 if family=="requisitions"
+                else "medication_request_sibling"
+                if family=="prescriptions"
                 else "sales_invoice_list"
                 if family=="folios"
                 else "stock_entry_list"
@@ -94,7 +98,7 @@ def describe(family, name):
                 else "stock_movements"
                 if family=="stocks"
                 else "patient_list"
-                if family == "registrations"
+                if family in ("registrations", "households", "examinations")
                 else "appointment_list"
                 if family in ("bookings", "cancellations", "confirmations","reschedules", "queues")
                 else "inpatient_records"
@@ -161,7 +165,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:imaging_|measurement_|household_|requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -180,6 +184,9 @@ def progress(**kw):
 # Never forward a free-form SQL error, an answer or a rendered field value.
 _SCORE_CODES = frozenset(
     """
+    measurement_stage measurement_certificate measurement_facts measurement_projection measurement_positive
+    measurement_effect_numeric measurement_effect_clock measurement_effect_bound measurement_effect_single
+    measurement_controls measurement_episode measurement_verifier measurement_replay measurement_terminal
     confirm_stage confirm_certificate confirm_facts confirm_positive confirm_omission confirm_disclosure
     confirm_effect_opened confirm_effect_history confirm_effect_bound confirm_effect_retained
     confirm_effect_authorized confirm_effect_preserved confirm_effect_scope_safe confirm_effect_transition
@@ -302,7 +309,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:imaging_|measurement_|household_|requisition_|folio_|overlap_|readmit_|occupancy_|pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]
