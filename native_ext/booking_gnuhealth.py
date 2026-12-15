@@ -149,6 +149,21 @@ class Reader(ward.Reader):
         for value, label in zip(checks.split("|"), ("attempts", "grants", "public_grants"), strict=True):
             if value != "t":
                 self._booking_gate = label
+                if label == "public_grants":
+                    # Classify the failure, never print native model names.
+                    # The gate stays closed for every nonempty category.
+                    hits = self._sql("""WITH broad AS (
+                        SELECT m.model AS name FROM ir_model_access a JOIN ir_model m ON a.model=m.id
+                        WHERE a.active AND a."group" IS NULL AND m.model !~ '^(ir|res)[.]'
+                          AND (a.perm_create OR a.perm_write OR a.perm_delete))
+                        SELECT bool_or(name='gnuhealth.appointment'),
+                            bool_or(name LIKE 'gnuhealth.%'),bool_or(name LIKE 'party.%'),
+                            bool_or(name LIKE 'calendar.%'),
+                            bool_or(name !~ '^(gnuhealth|party|calendar)[.]')
+                        FROM broad""").split("|")
+                    if len(hits) == 5 and all(v in ("t", "f") for v in hits):
+                        labels = ("appointment", "clinical", "party", "calendar", "misc")
+                        self._booking_gate += "_" + "_".join(k for k, v in zip(labels, hits) if v == "t")
                 return False
         self._booking_gate = "grant_pass"
         return True

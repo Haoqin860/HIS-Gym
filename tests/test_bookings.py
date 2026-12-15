@@ -281,9 +281,9 @@ class NativeAppointments(unittest.TestCase):
             ("t|t|f", "public_grants"),
             ("t|t|t", "grant_pass"),
         ):
-            reader._sql = Mock(return_value=bits)
+            reader._sql = Mock(side_effect=[bits, "f|f|f|f|t"])
             self.assertEqual(reader._readonly(), bits == "t|t|t")
-            self.assertEqual(reader._booking_gate, gate)
+            self.assertEqual(reader._booking_gate, gate if gate != "public_grants" else gate + "_misc")
 
     def test_visible_widgets_and_occlusion(self):
         import os

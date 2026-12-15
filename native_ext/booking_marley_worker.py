@@ -270,13 +270,13 @@ class Oracle(ward.Oracle):
 _ROUTE = (
     BASE
     + "/view/list?"
-    + urlencode(
-        {"status": json.dumps(["in", STATES], separators=(",", ":")), "department": DEPT}, quote_via=quote
-    )
+    + urlencode({"status": json.dumps(["in", STATES], separators=(",", ":"))}, quote_via=quote)
 )
 
+_OVERLAY = 'if ([...document.querySelectorAll("#freeze, .modal-backdrop")].some(box)) return null;'
+check(ward._DOM.strip().endswith(_OVERLAY), "booking_dialog_pin")
 _VIEW = (
-    ward._DOM
+    ward._DOM.strip().removesuffix(_OVERLAY)
     + r"""
 const [mode,path]=arguments;
 const here=location.pathname.replace(/\/$/,"");
@@ -285,13 +285,19 @@ const isList=/^\/app\/patient-appointment(?:\/view\/list)?$/.test(here);
 const key=/\bA[A-F0-9]{8}\b/;
 const active=/\b(?:Confirmed|Cancelled|Canceled)\b/i;
 const link=/^\/app\/patient-appointment\/A[A-F0-9]{8}\/?$/;
-const blocked = all(document,".modal,[role=dialog]").some(box);
+const overlay = all(document,"#freeze,.modal-backdrop").filter(box);
+const modal = all(document,".modal,[role=dialog]").filter(box);
+const blocked = modal.length>0 || overlay.length>0;
 if(mode==="diagnostic"){
     const buttons=all(document,".filter-x-button,.clear-filters").filter(e=>click(e));
     const rows=all(document,".list-row").filter(box);
     const links=rows.flatMap(r=>all(r,"a[href]").filter(box));
     const matches=links.filter(e=>link.test(e.pathname));
+    const text=modal.map(e=>e.innerText).join(" ");
     return {list:isList,tab:here.startsWith("/app/patient-appointment"),
+        freeze:!!overlay.length, notice:!!modal.length, denied:/permission|not permitted|denied/i.test(text),
+        dept:/department/i.test(text), patient:/patient/i.test(text), staff:/practitioner/i.test(text),
+        invalid:/not valid|invalid/i.test(text), failed:/error|failed/i.test(text),
         calendar:/\/calendar\b/i.test(here), modal:blocked, clear:buttons.length>0,
         empty:all(document,".no-result,.no-results,.msg-box,.no-result-box").some(box),
         rows:!!rows.length, ten:rows.length===10, anchor:!!links.length, code:!!matches.length,
@@ -405,6 +411,14 @@ class Desk(ward.Desk):
                 "tab",
                 "calendar",
                 "modal",
+                "freeze",
+                "notice",
+                "denied",
+                "dept",
+                "patient",
+                "staff",
+                "invalid",
+                "failed",
                 "clear",
                 "empty",
                 "rows",
