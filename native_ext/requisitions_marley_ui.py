@@ -46,8 +46,14 @@ function rangeReason(element,r){
  if(css.fontSize==="0px"||/rgba\(.*,\s*0\)$/.test(css.color)||css.visibility!=="visible")return "style";
  for(let a=element;a;a=a.parentElement){
     const style=getComputedStyle(a),b=a.getBoundingClientRect();
-    if(style.overflowX!=="visible"&&(r.left<b.left-.5||r.right>b.right+.5))return "clipped";
-    if(style.overflowY!=="visible"&&(r.top<b.top-.5||r.bottom>b.bottom+.5))return "clipped";
+    const edges=[["left",b.left-r.left,style.overflowX],["right",r.right-b.right,style.overflowX],
+                 ["top", b.top-r.top,style.overflowY],["bottom", r.bottom-b.bottom,style.overflowY]];
+    for(const [side,distance,overflow] of edges){
+       if(overflow==="visible"||distance<=.5)continue;
+       const scope=a===element?"own":a.closest(".frappe-control")?"inner":a.closest(".form-layout")?"section":"outer";
+       const size=distance<2?"thin":distance<6?"small":"large";
+       return ["clip",scope,side,size].join("")
+    }
  }
  // Sample the interior of each word. A pointer-transparent element may
  // hit its own ancestor but never a sibling overlay.
@@ -189,7 +195,7 @@ for(const w of widgets){
     const audit=witnessed(w,key);
     if(audit.values.length>1)return null;
     if(audit.values.length===1)return {value:audit.values[0]};
-    if(audit.reason==="covered"||audit.reason==="offscreen"){
+    if(audit.reason==="covered"||audit.reason==="offscreen"||audit.reason.startsWith("clip")){
         const a=move(w);
         if(a)return {action:a};
     }
@@ -267,7 +273,7 @@ class Desk(ward.Desk):
                 state = self.browser.evaluate(_VIEW, "fieldstate", path, key)
                 if re.fullmatch(
                     "(?:absent|hidden|node|cell)_(?:unseen|present|empty)_(?:label|plain)_(?:closed|open)"
-                    "_(?:input|anchor|block)_(?:offscreen|style|clipped|covered|clear|absent)_(?:wide|fit)",
+                    "_(?:input|anchor|block)_(?:offscreen|style|clip(?:own|inner|section|outer)(?:left|right|top|bottom)(?:thin|small|large)|covered|clear|absent)_(?:wide|fit)",
                     state or "",
                 ):
                     raise shared._Diagnostic("requisition_" + phase + "_" + key + "_" + state) from None

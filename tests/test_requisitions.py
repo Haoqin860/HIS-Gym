@@ -230,6 +230,8 @@ class Inputs(unittest.TestCase):
                 tab.locator("#cover").evaluate("e=>e.hidden=true")
                 tab.locator(".control-value").evaluate("e=>{e.style.overflow='hidden';e.style.width='38px'}")
                 self.assertNotIn("value", priority() or {})
+                gate = tab.evaluate("([s,p])=>new Function(s)('fieldstate',p,'priority')", [ui._VIEW, ctx])
+                self.assertIn("_clipinnerrightlarge_", gate)
                 tab.locator(".control-value").evaluate("e=>{e.style.width='600px';e.style.opacity='0'}")
                 self.assertNotIn("value", priority() or {})
                 tab.locator(".control-value").evaluate(
