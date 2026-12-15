@@ -1,6 +1,10 @@
 {
   "family": "prescriptions",
   "selectors": [
-    "prescriptions:marley-p01-order"
+    "prescriptions:marley-p02-order",
+    "prescriptions:marley-p03-order",
+    "prescriptions:marley-p04-order",
+    "prescriptions:marley-p05-order",
+    "prescriptions:marley-p06-order"
   ]
 }
