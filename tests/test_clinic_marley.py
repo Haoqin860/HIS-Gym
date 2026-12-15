@@ -684,6 +684,39 @@ class SelectVitalField(unittest.TestCase):
                 <ul><li role="option" class="filter-field-select"><p>Blood Pressure (systolic)</p></li>
                 <li class="filter-field-select"><p>Blood Pressure (diastolic)</p></li></ul>
                 </div><button>Apply</button></section>"""
+            # The field selector and value selector are both autocompletes
+            # when the default is a document identifier. The value picker
+            # must never supply the field name, even with a matching option.
+            page.set_content("""
+                <div class=filter-edit-area>
+                <div class=fieldname-select-area><div class=awesomplete>
+                    <input id=measure value="Blood Pressure (systolic)">
+                    <ul><li class=filter-field-select>Blood Pressure (systolic)</li></ul>
+                </div></div>
+                <select class=condition><option selected>Is</option></select>
+                <div class=filter-field><div class=awesomplete>
+                    <input id=value value="another document">
+                    <ul><li role=option>Blood Pressure (systolic)</li></ul>
+                </div></div>
+                <button>Apply</button></div>""")
+            def points_to(action):
+                return page.evaluate("a=>document.elementFromPoint(a.x,a.y).id", action)
+            self.assertEqual(points_to(probe("field")["focus"]), "measure")
+            page.locator("#measure").focus()
+            self.assertTrue(probe("diagnostic")["named"])
+            self.assertIsNotNone(probe("suggestion"))
+            page.locator(".filter-field-select").evaluate("e=>e.style.display='none'")
+            self.assertIsNone(probe("suggestion"))
+            page.locator(".filter-field").evaluate(
+                """e=>e.innerHTML='<select id=option><option>Set</option><option>Not Set</option></select>'"""
+            )
+            self.assertEqual(points_to(probe("unset")), "option")
+            page.locator("#option").select_option(label="Not Set")
+            self.assertEqual(probe("unset"), {"selected": True})
+            self.assertEqual(probe("apply")["type"],"click")
+            self.assertIsNone(probe("apply","diastolic_bp"))
+            page.locator(".fieldname-select-area").evaluate("e=>e.remove()")
+            self.assertIsNone(probe("field"))
             page.set_content(form)
             page.locator("input").focus()
             self.assertTrue(probe("diagnostic")["focused"])

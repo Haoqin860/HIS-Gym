@@ -1,10 +1,6 @@
 {
   "family": "charts",
   "selectors": [
-    "charts:marley-p01-vitals",
-    "charts:openhospital-p01-link",
-    "charts:openhospital-p01-volume",
-    "charts:openhospital-p01-roster",
-    "charts:openhospital-p01-admissions"
+    "charts:marley-p01-vitals"
   ]
 }

@@ -876,11 +876,20 @@ for (let root=anchor?.parentElement; root && root!==document.body; root=root.par
     if ((root.matches(editSelector) || (apply && add && root.contains(apply) && root.contains(add))) &&
             [...root.querySelectorAll(inputs)].some(eligible)) { editor=root; break; }
 }
-const explicit = unique(".fieldname-select input, .filter-field input, .filter-fieldname input, .filter-edit-area .fieldname input, .filter-field select, .filter-edit-area select.fieldname", eligible);
+// Frappe renders two autocomplete inputs for the default Link filter.
+// The .filter-field control holds a *value*, even when it has its own list.
+const namedFields = [...document.querySelectorAll(
+    ".fieldname-select-area input, .fieldname-select-area select, .fieldname-select input, " +
+    ".filter-fieldname input, .filter-edit-area .fieldname input, .filter-edit-area select.fieldname"
+)].filter(eligible);
+if (namedFields.length>1) return null;
+const explicit=namedFields[0];
 if (!editor && explicit) editor = explicit.closest(editSelector);
 const controls = editor ? [...editor.querySelectorAll(inputs)].filter(eligible) : [];
-// One fresh condition. The first control precedes its operator and value.
-const field = explicit || controls[0];
+const other=el=>el.closest(".filter-field, .filter-value, .condition, .filter-condition, .value");
+const fallback=controls.filter(el=>!other(el) && el.tagName==="INPUT");
+// Do not type into a native value selector or a different open filter.
+const field=explicit || (fallback.length===1 ? fallback[0] : null);
 if (stage === "field" || stage === "added") {
     if (field) return {focus:click(field),select:field.tagName==="SELECT"};
     if (stage === "field" && add) return {add:click(add)};
@@ -893,12 +902,16 @@ if (stage === "suggestion" || stage === "diagnostic") {
     const items = [...new Set([...document.querySelectorAll(
         ".awesomplete li, .filter-field-select, [role=option], .autocomplete-list li"
     )].map(e=>e.closest("li.filter-field-select, li[role=option]") || e))].filter(e=>click(e));
-    const options = items.filter(e=>visible(e) && matches(e.innerText));
+    const local=field?.closest(".awesomplete");
+    const own=items.filter(e=>!e.closest(".filter-field,.filter-value") &&
+        (!e.closest(".awesomplete") || e.closest(".awesomplete")===local));
+    const options = own.filter(e=>visible(e) && matches(e.innerText));
     if (stage === "diagnostic") {
         const text=field?.value||"";
         return {field:!!field, focused:!!field && document.activeElement===field,
             autocomplete:!!field?.closest(".awesomplete"), typed:matches(text),
-            options:!!items.length, match:!!options.length, ambiguous:options.length>1,
+            named:!!explicit, options:!!own.length, match:!!options.length, ambiguous:options.length>1,
+            narrow:own.some(e=>!visible(e)), blood:own.some(e=>visible(e) && /pressure/i.test(e.innerText)),
             form:!!editor, operator:controls.some(e=>e!==field && e.tagName==="SELECT")};
     }
     if (options.length===1) return click(options[0]);
@@ -906,7 +919,8 @@ if (stage === "suggestion" || stage === "diagnostic") {
 }
 const selects = controls.filter(e=>e!==field && e.tagName==="SELECT");
 const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition") || selects[0];
-const value = unique(".filter-value select, .filter-edit-area .value select") || selects.find(e=>e!==op);
+const value = unique(".filter-field select, .filter-value select, .filter-edit-area .value select", eligible) ||
+    selects.find(e=>e!==op);
 const shown = el => el && visible(el) && el.selectedOptions.length === 1
     ? el.selectedOptions[0].text.trim().toLowerCase() : "";
 const label = field?.tagName === "SELECT" ? shown(field) : field?.value;
@@ -1066,8 +1080,8 @@ class Desk:
             except shared._Diagnostic:
                 # Surface flags only. Never emit a label, value, key or screenshot.
                 data = self.browser.evaluate(_VITAL_FILTER,"diagnostic",key) or {}
-                flags = ("field","focused","autocomplete","typed","options","match",
-                         "ambiguous","form","operator")
+                flags = ("field","focused","autocomplete","typed","named","options","match",
+                         "ambiguous","narrow","blood","form","operator")
                 suffix = "_".join(k for k in flags if data.get(k) is True)
                 raise shared._Diagnostic("clinic_filter_" + stage + "_" + (suffix or "none")) from None
 
