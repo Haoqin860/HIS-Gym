@@ -17,7 +17,9 @@ _EVENTS = frozenset("""
     puidNarrow puidShown patientPainted ambiguousLink
     footerVisible headerVisible cancelSeen closeSeen crossSeen dismissCancel dismissClose
     dismissCross dismissEscape dismissScroll linkClosed reportRestored rowRechecked
-    footerSubmit readOnlyClose rejectedSubmit
+    footerSubmit readOnlyClose rejectedSubmit modalFocus modalUnfocused focusReadOnly focusTab
+    submitDialog submitPrimary submitFooter submitContent submitOnly submitVisible submitClose
+    submitLabels submitTitle submitOther submitAffirm submitWrite closePending closeBehind closeOther
 """.split())
 
 
@@ -232,6 +234,24 @@ class Desk:
                 self._note("dismiss" + dismiss["kind"])
                 perform(dismiss["click"])
             else:
+                # The Escape listener is local to the active native window.
+                # Never click an unrecognised submit to acquire keyboard focus.
+                if modal.get("ownsFocus") is False:
+                    for turn in range(3):
+                        if not turn and modal.get("keyFocus"):
+                            self._note("focusReadOnly")
+                            perform(modal["keyFocus"])
+                        else:
+                            self._note("focusTab")
+                            perform({"type":"press", "key":"Tab"})
+                        time.sleep(.22)
+                        modal = self._view("modal")
+                        if not modal or modal["depth"] != level:
+                            raise EpisodeError("lab_patient_dialog_changed")
+                        if modal.get("ownsFocus"):
+                            break
+                    if not modal.get("ownsFocus"):
+                        raise EpisodeError("lab_unfocused_link")
                 self._note("dismissEscape")
                 perform({"type":"press", "key":"Escape"})
 
@@ -243,7 +263,14 @@ class Desk:
                     return parent if parent and parent["depth"] == level - 1 else None
                 return not parent and self.probe("opened")
 
-            modal = _wait(returned, "lab_close_link", 8)
+            try:
+                modal = _wait(returned, "lab_close_link", 8)
+            except EpisodeError as exc:
+                if str(exc) == "lab_close_link":
+                    remaining = self.probe("modal")
+                    self._note("closePending" if remaining else
+                               "closeBehind" if self.probe("rows") else "closeOther")
+                raise
             self._note("linkClosed")
             if level > 1:
                 time.sleep(.35)
@@ -698,14 +725,21 @@ function dismissal(modal) {
         // Never use a caption from an attribute in place of readable text.
         if (el.matches('[type=submit]') || (el.tagName==='BUTTON' && el.type==='submit')) {
             if (footer) show('footerSubmit');
-            const close=footer && modal.matches('.window-form.modal') &&
-                el.matches('button.btn-primary[type=submit]') && el.parentElement===footer &&
-                footer.parentElement?.matches('form.modal-content') &&
-                footer.closest('.modal')===modal &&
-                all('button,input[type=submit]',footer).filter(e=>click(e)).length===1 &&
-                visible(el) && text==='Close' && labels.every(v=>v==='Close') &&
-                [el.title,el.getAttribute('data-original-title')].includes('Close');
-            if (close) {
+            const checks={
+                submitDialog: modal.matches('.window-form.modal'),
+                submitPrimary: el.matches('button.btn-primary[type=submit]'),
+                submitFooter: footer && el.parentElement===footer && footer.closest('.modal')===modal,
+                submitContent: footer && footer.parentElement?.matches('form.modal-content'),
+                submitOnly: footer && all('button,input[type=submit]',footer).filter(e=>click(e)).length===1,
+                submitVisible: visible(el),
+                submitClose: text==='Close',
+                submitLabels: labels.every(v=>v==='Close'),
+                submitTitle: [el.title,el.getAttribute('data-original-title')].includes('Close')
+            };
+            for (const [k,v] of Object.entries(checks)) if (v) show(k);
+            if (text!=='Close') show(/save|apply|create|add/i.test(text)?'submitWrite':
+                /ok|confirm/i.test(text)?'submitAffirm':'submitOther');
+            if (Object.values(checks).every(Boolean)) {
                 show('readOnlyClose');
                 candidates.Close=action;
             } else show('rejectedSubmit');
@@ -780,7 +814,18 @@ if (mode==='modal') {
     if (!dialogs.length) return null;
     const modal=dialogs[dialogs.length-1];
     if (!click(modal)) return null;
-    return inspect(modal,dialogs.length);
+    const result=inspect(modal,dialogs.length);
+    if (modal.matches('.window-form.modal') && !result.dismiss) {
+        const current=document.activeElement;
+        result.ownsFocus=!!(current && current.closest('.modal')===modal && click(current));
+        result.flags.push(result.ownsFocus ? 'modalFocus':'modalUnfocused');
+        const fields=all('input[readonly]',modal).filter(el=>visible(el) && !el.disabled &&
+            (el.type==='text' || el.type==='search') && el.closest('.modal')===modal &&
+            !el.closest('.treeview,.dropdown-menu,.modal-footer,a,button') &&
+            /^puid\b/i.test(labelFor(el)) && partyKey.test(el.value));
+        if (fields.length===1) result.keyFocus=click(fields[0]);
+    }
+    return result;
 }
 return inspect(root,0);
 """

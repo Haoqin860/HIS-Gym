@@ -299,6 +299,33 @@ class LabTest(unittest.TestCase):
             desk._return_report(actions.append,modal,r.target)
         self.assertNotIn("reportRestored",desk.events)
 
+    @patch.object(ui.time, "sleep")
+    def test_escape_stays_inside_current_modal_without_clicking_any_submit(self, _):
+        for focus in (True, False):
+            for tab in (True, False):
+                r = reader()
+                desk = ui.Desk(Mock(), r.prefix, "%m/%d/%Y")
+                desk.events = {}
+                actions = []
+                modal = dict(depth=1, ownsFocus=False)
+                readonly = {"type": "click", "x": 45, "y": 22}
+                if not tab:
+                    modal["keyFocus"] = readonly
+                esc = {"type":"press", "key":"Escape"}
+                def probe(mode):
+                    if mode == "modal":
+                        return None if actions[-1] == esc else dict(depth=1, ownsFocus=focus)
+                    return {"opened":True, "form":{"reports":[r.target]}}[mode]
+                desk.probe = probe
+                if focus:
+                    desk._return_report(actions.append, modal, r.target)
+                    self.assertEqual(actions, [{"type":"press","key":"Tab"} if tab else readonly, esc])
+                else:
+                    with self.assertRaisesRegex(EpisodeError, "lab_unfocused_link"):
+                        desk._return_report(actions.append, modal, r.target)
+                    self.assertNotIn(esc,actions)
+                    self.assertEqual(len(actions),3)
+
     @unittest.skipUnless(shutil.which("node"), "Node needed for synthetic dialog controls")
     def test_only_visible_native_dismissal_controls(self):
         code = r"""
@@ -306,7 +333,7 @@ class LabTest(unittest.TestCase):
         const root={querySelectorAll:()=>[]};
         const getComputedStyle=()=>({opacity:"1",visibility:"visible"});
         const rect=(x,y,w,h)=>({left:x,top:y,width:w,height:h,right:x+w,bottom:y+h});
-        const modal={getClientRects:()=>[1],getBoundingClientRect:()=>rect(0,0,600,400),
+        const modal={matches:()=>false,getClientRects:()=>[1],getBoundingClientRect:()=>rect(0,0,600,400),
             closest:()=>null,contains:e=>e===modal,querySelectorAll:s=>
             s==='button,a,[role=button]'?buttons:[]};
         const document={querySelector:()=>root,
@@ -726,6 +753,13 @@ class LabTest(unittest.TestCase):
                           title="{title}" style="{style}">{text}</button>{extra}</div></form>
                       </div>""")
                     obj = page.evaluate("()=>(function(){"+ui._VIEW+"})('modal','GL')")
+                    if text=="Save" and dialog=="window-form":
+                        self.assertIn("submitWrite",obj["flags"])
+                        self.assertFalse(obj["ownsFocus"])
+                        page.locator("button").first.focus()
+                        focused = page.evaluate("()=>(function(){"+ui._VIEW+"})('modal','GL')")
+                        self.assertTrue(focused["ownsFocus"])
+                        self.assertNotIn("dismiss", focused)
                     return obj.get("dismiss")
                 self.assertEqual(dismiss()["kind"], "Close")
                 for wrong in ("Save","Delete","Apply changes","Add","OK","", "Close and save"):
