@@ -110,17 +110,46 @@ def rows(cells):
     return list(viable[0].values()) if viable else []
 
 
-def merge_detail(fields, cells):
+def merge_detail(fields, cells, window="LabEdit"):
     data = fields.copy()
     for cell in cells:
-        if cell.window != "LabEdit":
+        if cell.window != window:
             continue
-        if cell.kind in {"field", "text", "selection"}:
-            _put(data, cell.title, cell.text)
-        elif cell.kind == "label" and ":" in cell.text:
+        if cell.kind in {"field", "text", "selection", "cell"}:
+            title, value = cell.title, cell.text
+        elif cell.kind in {"label", "caption"} and ":" in cell.text:
             title, value = cell.text.split(":", 1)
+        else:
+            continue
+        # A nested table can carry exam or patient IDs. Only an explicitly
+        # labelled report key in a detail form can supply a missing lab ID.
+        if _key(title) not in {"id", "code"}:
             _put(data, title, value.strip())
     return data
+
+
+def _missing(task, row):
+    keys = ["report", "patient", "date", "test"]
+    if task == RESULT:
+        keys += ["specimen", "result"]
+        if not re.fullmatch(r"[0-9]+\.[0-9]{2}\s+\S+", row.get("result", "")):
+            keys.append("unit")
+    return [key for key in keys if not row.get(key)]
+
+
+def _notice(controls, window):
+    # Never include native text, window names or identifiers in public gates.
+    text = " ".join(c.label.lower() for c in controls if c.window == window
+                    and c.kind in {"window", "label"})
+    for key, pattern in (
+        ("access", r"permission|access denied|not authori[sz]ed|not allowed|privilege"),
+        ("selection", r"\bselect\b|no selection|not selected"),
+        ("locked", r"cannot (?:be )?(?:edit|modif)|already (?:done|completed)|read.only"),
+        ("error", r"error|exception|failed"),
+    ):
+        if re.search(pattern, text):
+            return key
+    return "other"
 
 
 def eligible(record):
@@ -182,20 +211,27 @@ class Visible:
         except EpisodeError:
             raise EpisodeError("lab_browser_origin") from None
 
-    def _click_button(self, button, controls):
-        # The generic agent returns screen coordinates. In modal windows AWT
-        # may cache a stale top-left corner, so rebase on the actual X11 peer.
+    def _click_button(self, button, controls, cells=None):
+        # Match a visible enabled button in both observers. Swing's cached
+        # screen coordinates may be stale for both LabBrowser and its modal.
         windows = [c for c in controls if c.kind == "window" and c.window == button.window]
         check(len(windows) == 1 and windows[0].label, "button_window")
         w = windows[0]
+        check(not any(c.kind == "password" or (c.kind == "window" and
+                      c.window not in {"LabBrowser", "MainMenu", w.window}) for c in controls),
+              "button_obstructed")
+        cells = self._frame() if cells is None else cells
+        matches = [c for c in cells if c.window == w.window and c.kind == "action"
+                   and c.text == button.label]
+        check(len(matches) == 1, "button_not_unique_visible")
+        pos = matches[0]
+        check(0 <= pos.x < pos.x + pos.width <= w.width and 0 <= pos.y < pos.y + pos.height <= w.height,
+              "button_bounds")
         try:
-            x, y = self.xinput.window_origin(w.label)
+            origin = self.xinput.window_origin(w.label)
         except EpisodeError:
             raise EpisodeError("lab_button_origin") from None
-        action = button.click()
-        action["x"] += x - w.x
-        action["y"] += y - w.y
-        return action
+        return pos.click(origin)
 
     def _browser(self):
         controls = self._view()
@@ -237,28 +273,68 @@ class Visible:
         check(self._wait(self._list, "lab_rows", seconds=7, required=False), "no_visible_reports")
         check(self._browser(), "unexpected_modal")
 
-    def _detail(self, perform, current):
+    def _selected(self, original, pos):
+        cells = self._frame()
+        current = rows(cells)
+        if not current:
+            return None
+        check([r for r, _ in current] == [r for r, _ in original], "list_changed")
+        focus = current[pos][1]
+        selected = {c.row for c in cells if c.window == "LabBrowser" and c.kind == "selected"
+                    and c.table == focus.table}
+        if not selected:
+            return None
+        check(selected == {focus.row}, "selection_changed")
+        return cells
+
+    def _detail(self, perform, current, selected):
         controls = self._view()
         buttons = [b for b in controls if b.window == "LabBrowser" and b.kind == "button"
                    and b.label in {"View", "Edit"}]
-        if not buttons:
-            return current
-        button = next((b for b in buttons if b.label == "View"), buttons[0])
-        perform(self._click_button(button, controls))
+        buttons = [b for b in buttons if b.label == "View"] or buttons
+        check(len(buttons) == 1, "detail_action_unavailable")
+        button = buttons[0]
+        perform(self._click_button(button, controls, selected))
+        reason = "no_window"
+
         def dialog():
+            nonlocal reason
             controls = self._view()
-            if any(c.kind == "window" and c.window not in {"MainMenu", "LabBrowser", "LabEdit"}
-                   for c in controls):
+            check(not any(c.kind == "password" for c in controls), "detail_auth")
+            other = [c for c in controls if c.kind == "window" and c.window not in {"MainMenu", "LabBrowser"}]
+            if not other:
+                if any(c.window == "LabBrowser" for c in controls):
+                    reason = "browser_only"
                 return None
-            found = [c for c in controls if c.kind == "window" and c.window == "LabEdit"]
-            return found[0] if len(found) == 1 else None
-        check(self._wait(dialog, "lab_detail", seconds=7, required=False), "detail_not_open")
-        fields = merge_detail(current, self._frame())
-        controls = self._view()
-        back = [c for c in controls if c.window == "LabEdit" and c.kind == "button"
-                and c.label in {"Close", "Cancel"}]
-        check(len(back) == 1, "detail_cancel_unavailable")
-        perform(self._click_button(back[0], controls))
+            if len(other) != 1:
+                reason = "multiple_windows"
+                return None
+            window = other[0].window
+            cells = self._frame()
+            if [c.window for c in cells if c.kind == "detail"] != [window]:
+                reason = "notice_" + _notice(controls, window)
+                return None
+            if other[0].label == "New Patient Exams":
+                raise EpisodeError("lab_detail_new_form")
+            back = [c for c in controls if c.window == window and c.kind == "button"
+                    and c.label in {"Close", "Cancel"}]
+            if len(back) != 1:
+                reason = "no_safe_return"
+                return None
+            fields = merge_detail(current, cells, window)
+            missing = _missing(self.task, fields)
+            if missing:
+                reason = "form_missing_" + "_".join(missing)
+                return None
+            return fields, self._click_button(back[0], controls, cells)
+
+        result = self._wait(dialog, "lab_detail", seconds=7, required=False)
+        if not result:
+            if not reason.startswith("form_missing_"):
+                reason += "_missing_" + "_".join(_missing(self.task, current))
+            raise EpisodeError("lab_detail_" + button.label.lower() + "_" + reason)
+        fields, cancel = result
+        perform(cancel)
         check(self._wait(self._browser, "lab_list", seconds=8, required=False), "return_failed")
         return fields
 
@@ -279,11 +355,10 @@ class Visible:
             check(fresh and [x for x, _ in fresh] == [x for x, _ in original], "list_changed")
             perform(fresh[pos][1].click(self._origin()))
             check(self._browser(), "unexpected_selection_modal")
-            required = {"report", "date", "patient", "test"}
-            if target:
-                required |= {"specimen", "result"}
-            if not required <= row.keys() or (target and "unit" not in row
-                                              and not re.search(r"\s+\S+$", row["result"])):
-                row = self._detail(perform, row)
+            selected = self._wait(lambda: self._selected(original, pos), "lab_selection",
+                                  seconds=3, required=False)
+            check(selected, "selection_missing")
+            if _missing(self.task, row):
+                row = self._detail(perform, row, selected)
             visible.append(row)
         return visible_answer(self.task, self.query, visible)

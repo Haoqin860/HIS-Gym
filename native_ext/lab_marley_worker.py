@@ -363,7 +363,7 @@ if (field === "report" || field === "status") {
 }
 const fields = {patient:["patient"], status:["status"], report:["name"],
     date:["result_date"], test:["template","lab_test_name"],
-    value:["result_value"], unit:["lab_test_uom"], link:["sample"], specimen:["sample"]};
+    value:["result_value"], unit:["lab_test_uom"], link:["sample"]};
 const grid = field === "unit" || field === "value";
 const prefix = grid ? "[data-fieldname=normal_test_items] " : ".form-layout ";
 const candidates = fields[field].flatMap(f =>
@@ -417,6 +417,111 @@ if (grid) {
 return null;
 """
 
+# On Sample Collection the material is itself a Link. Desk can render it
+# outside .control-value, or make the surrounding control non-interactive.
+# Match the visible text range, not the width/hitbox of its wrapper. The
+# native collection list is a second view of that same document only.
+_SPECIMEN = _DOM + r"""
+const [path, list] = arguments;
+const here = location.pathname.replace(/\/$/, "");
+const listPath = /^\/app\/sample-collection(\/view\/list)?$/i;
+if (list ? !listPath.test(here) : here !== path) return null;
+let roots, back;
+if (list) {
+    const rows = [...document.querySelectorAll(".list-row")].filter(box);
+    if (!rows.length) return null;
+    roots = rows.filter(row => {
+        const key = token(row, /\bS[A-F0-9]{7}\b/);
+        return key && "/app/sample-collection/" + key === path &&
+            [...row.querySelectorAll("a[href]")].some(a =>
+                a.pathname.replace(/\/$/, "") === path && click(a));
+    });
+    if (roots.length !== 1) return {problem: roots.length ? "multiple_rows" : "no_row"};
+} else {
+    roots = [...document.querySelectorAll(".form-layout")].filter(box);
+    if (!roots.length) return null;
+    for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]"))
+        if (listPath.test(a.pathname.replace(/\/$/, "")) && click(a)) back = click(a);
+}
+const nodes = new Set(), labels = /^(?:Lab Test Sample|Sample|Sample Type|Specimen|Specimen Type)\s*[:*]?$/i;
+let fields = 0, shown = 0, scroll, toggle;
+for (const root of roots) {
+    // Link destination identifies the widget type only. Never decode its key.
+    for (const a of root.querySelectorAll("a[href]"))
+        if (/^\/app\/lab-test-sample\/[^/]+\/?$/.test(a.pathname)) nodes.add(a);
+    if (list) {
+        for (const cell of root.querySelectorAll("[data-fieldname=sample], [data-filter^='sample,']"))
+            nodes.add(cell);
+        continue;
+    }
+    const controls = new Set(root.querySelectorAll("[data-fieldname=sample]"));
+    for (const label of root.querySelectorAll(".control-label, label")) {
+        if (box(label) && labels.test(label.innerText.trim())) {
+            const control = label.closest(".frappe-control, .form-group");
+            if (control) controls.add(control);
+        }
+    }
+    for (const c of controls) {
+        if (c.closest(".grid-heading-row, .grid-footer")) continue;
+        fields++;
+        const widget = "input, .control-value, .like-disabled-input, .static-area, .link-title, a[href]";
+        if (c.matches(widget)) nodes.add(c);
+        for (const el of c.querySelectorAll(widget)) nodes.add(el);
+        const pane = c.closest(".tab-pane");
+        if (pane && !box(pane)) {
+            for (const a of document.querySelectorAll("a.nav-link, [role=tab]"))
+                if ((a.hash === "#" + pane.id || a.getAttribute("aria-controls") === pane.id ||
+                     a.getAttribute("data-target") === "#" + pane.id) && click(a))
+                    toggle ||= {action:click(a)};
+        }
+        const head = c.closest(".form-section")?.querySelector(".section-head.collapsed");
+        if (click(head)) toggle ||= {action:click(head)};
+        else if (head) scroll ||= move(head);
+    }
+}
+function exposed(el, r) {
+    if (!r.width || !r.height || r.top < 0 || r.bottom > innerHeight ||
+        r.left < 0 || r.right > innerWidth) return false;
+    let surface = el;
+    while (surface && getComputedStyle(surface).pointerEvents === "none")
+        surface = surface.parentElement;
+    if (!surface || !surface.closest(".form-layout, .list-row")) return false;
+    return [r.left+1, r.left+r.width/2, r.right-1].every(x => {
+        const hit = document.elementFromPoint(x, r.top+r.height/2);
+        return hit && (el.contains(hit) || hit === surface);
+    });
+}
+const values = new Set();
+for (const el of nodes) {
+    const rect = box(el);
+    if (!rect) continue;
+    shown++;
+    if (rect.top < 0 || rect.bottom > innerHeight) scroll ||= move(el);
+    if (el.tagName === "INPUT") {
+        if (exposed(el,rect) && el.scrollWidth <= el.clientWidth + 2 && el.value.trim())
+            values.add(el.value.trim());
+        continue;
+    }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+        const text = walker.currentNode, host = text.parentElement;
+        if (!box(host) || host.closest("button, .control-label, .help-box, .text-muted .icon")) continue;
+        const m = text.data.match(/\S(?:[\s\S]*\S)?/);
+        if (!m) continue;
+        const range = document.createRange();
+        range.setStart(text, m.index);
+        range.setEnd(text, m.index + m[0].length);
+        const r = range.getBoundingClientRect();
+        if (exposed(host,r)) values.add(m[0]);
+        else scroll ||= move(host);
+    }
+}
+if (values.size > 1) return {problem:"ambiguous"};
+if (values.size === 1) return {value:[...values][0]};
+if (toggle || scroll) return toggle || scroll;
+return {problem:shown ? "unreadable" : fields || nodes.size ? "hidden" : "no_field", back};
+"""
+
 _BACK = _DOM + r"""
 for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]"))
     if (/^\/app\/lab-test(\/view\/list)?\/?$/i.test(a.pathname) && click(a)) return click(a);
@@ -454,12 +559,16 @@ class Desk:
 
     def stable(self, key, script, *args):
         previous = None
+        repeats = 0
 
         def probe():
-            nonlocal previous
+            nonlocal previous, repeats
             result = self.browser.evaluate(script, *args)
             same = previous == result
+            repeats = repeats + 1 if same else 1
             previous = result
+            if script == _SPECIMEN and result and "problem" in result and repeats < 8:
+                return None  # allow asynchronously rendered fields to settle
             return result if same else None
 
         try:
@@ -487,6 +596,28 @@ class Desk:
                 return _status(found["value"])
             return _display(field, found["value"], self.date_format)
         raise shared._Diagnostic("lab_navigation_" + field)
+
+    def specimen(self, route):
+        # No template or fixture fallback. A list lookup must match both
+        # the visible collection code and the link followed from the report.
+        prior = ""
+        for _ in range(10):
+            stage = prior + "list" if prior else "form"
+            result = self.stable("specimen_" + stage, _SPECIMEN, route, bool(prior))
+            if "value" in result:
+                return _display("specimen", result["value"], self.date_format)
+            if "action" in result:
+                yield {"action": result["action"]}
+                continue
+            problem = result.get("problem")
+            check(problem in ("no_field", "hidden", "unreadable", "ambiguous", "no_row", "multiple_rows"),
+                  "lab_specimen_unknown")
+            if not prior and problem in ("no_field", "hidden", "unreadable") and result.get("back"):
+                prior = "form_" + problem + "_"
+                yield {"action": result["back"]}
+                continue
+            raise shared._Diagnostic("lab_specimen_" + stage + "_" + problem)
+        raise shared._Diagnostic("lab_specimen_navigation_" + stage)
 
     def reference(self):
         target = self.query.get("target")
@@ -518,9 +649,10 @@ class Desk:
                         for key in ("value", "unit"):
                             record[key] = yield from self.field(route, key)
                         sample = yield from self.field(route, "link")
+                        self.stable("collection", _FORM, sample, "opened")
                         who = yield from self.field(sample, "patient")
                         check(who == record["patient"], "lab_sample_patient_mismatch")
-                        record["specimen"] = yield from self.field(sample, "specimen")
+                        record["specimen"] = yield from self.specimen(sample)
                         yield {"record": record, "done": True}
                         return
                     yield {"record": record}

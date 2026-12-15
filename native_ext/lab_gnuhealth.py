@@ -15,7 +15,7 @@ import shutil
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from pilot.runner import EpisodeError, dimensions
+from pilot.runner import EpisodeError, checked_action, dimensions
 
 from . import gnuhealth as base
 from . import lab_gnuhealth_ui as ui
@@ -80,8 +80,8 @@ def _seed(profile):
     CREATE TEMP TABLE specimens(report text,patient text,test text,specimen text,
        analysis timestamp,result text,state text) ON COMMIT DROP;
     INSERT INTO specimens VALUES {values};
-    INSERT INTO party_party(code,name,is_patient,is_person,active,gender,dob)
-       SELECT patient,'Case Twin',TRUE,TRUE,TRUE,'f',DATE '1985-04-11'
+    INSERT INTO party_party(code,ref,name,is_patient,is_person,active,gender,dob)
+       SELECT patient,patient,'Case Twin',TRUE,TRUE,TRUE,'f',DATE '1985-04-11'
        FROM (SELECT DISTINCT patient FROM specimens) p ORDER BY patient;
     INSERT INTO gnuhealth_patient(party,active)
        SELECT id,TRUE FROM party_party WHERE code IN (SELECT patient FROM specimens) ORDER BY code;
@@ -113,7 +113,7 @@ def _audit_rows(rows, profile):
             {r["report"] for r in rows} == set(expected), "lab_record_count")
     for r in rows:
         require(all(r[k] == v for k, v in expected[r["report"]].items()) and
-                r["source"] == "patient" and r["person"] == "Case Twin" and r["valid"] is True,
+                r["puid"] == r["patient"] and r["source"] == "patient" and r["person"] == "Case Twin" and r["valid"] is True,
                 "lab_record_binding")
         require(datetime.fromisoformat(r["analysis"]) - datetime.fromisoformat(r["requested"])
                 == timedelta(hours=2), "lab_request_date")
@@ -141,7 +141,7 @@ def _gold(task, day, selected):
 def _instruction(task, prefix, day, target):
     shared = (f"你是检验台账核对员。仅核对报告号以 {prefix} 开头的患者检验，禁止编辑、签署、"
               "切换账号或提供医学建议。按东八区分析时间，不按申请或签署时间。"
-              "只认完成状态，排除草稿。patient 使用患者主档的 Party Code，禁止返回姓名、电话。"
+              "只认完成状态，排除草稿。patient 使用患者主档界面 PUID（本批与 Party Code 一致），禁止返回姓名、电话。"
               "test 填检验项目名称，report 填完整报告号。只交一个 JSON 对象，不加其他字段。")
     if task == RESULT:
         return shared + (f"查阅报告 {target}。七个字段均用字符串，包含 report、patient、test、"
@@ -198,7 +198,7 @@ class Reader(base.Reader):
                      f"(l.date_analysis+interval '8 hours')::date=DATE '{self.day}'")
         rows = json.loads(self._sql(f"""SELECT json_agg(q ORDER BY q.report) FROM (
             SELECT l.id,p.id AS pid,d.id AS tid,a.name AS person,l.name AS report,
-            a.code AS patient,d.name AS test,l.specimen_type AS specimen,l.results AS result,
+            a.code AS patient,a.ref AS puid,d.name AS test,l.specimen_type AS specimen,l.results AS result,
             l.state,l.source_type AS source,(d.active AND a.is_person AND a.is_patient AND
             a.active AND p.active AND ((l.state='done' AND l.done_by IS NOT NULL AND l.done_date IS NOT NULL)
                 OR (l.state='draft' AND l.done_by IS NULL AND l.done_date IS NULL))) AS valid,
@@ -257,7 +257,7 @@ class Reader(base.Reader):
             rows = _input(self.profile)
             codes = ",".join(_literal(r["patient"]) for r in rows)
             tests = ",".join(_literal(r["test"]) for r in rows)
-            require(self._sql(f"""SELECT NOT EXISTS(SELECT 1 FROM party_party WHERE code IN ({codes})),
+            require(self._sql(f"""SELECT NOT EXISTS(SELECT 1 FROM party_party WHERE code IN ({codes}) OR ref IN ({codes})),
                NOT EXISTS(SELECT 1 FROM gnuhealth_lab WHERE name LIKE '{self.prefix}%'),
                NOT EXISTS(SELECT 1 FROM gnuhealth_lab_test_type WHERE name IN ({tests})),
                EXISTS(SELECT 1 FROM gnuhealth_healthprofessional)""") == "t|t|t|t", "lab_overlap")
@@ -295,6 +295,8 @@ class Reader(base.Reader):
             self._directory(profile)
             self.gui = gh._Firefox(self.driver, self.browser, profile,
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
+            # Keep the same native viewport for the policy and scripted reader.
+            self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
             send, click = self.gui.act, self.gui.click_on
             for selector, text in (("#database", gh.DB), ("#login", _LOGIN)):
                 send(click(".login-dialog " + selector))
@@ -320,6 +322,18 @@ class Reader(base.Reader):
     def _visible(self, what):
         require(what == "login", "lab_visibility")
         return self.desk.probe(what)
+
+    def act(self, action):
+        # The pinned keyboard mapper ignores named function keys. Send a
+        # normal WebDriver F2 key pair for Sao's Open Record shortcut.
+        # Both the reference and the policy use the same checked input path.
+        if action == {"type": "press", "key": "F2"}:
+            require(self.screen is not None, "lab_not_entered")
+            checked_action(action, *self.screen)
+            self.gui.device("key", [{"type": kind, "value": "\ue032"}
+                                    for kind in ("keyDown", "keyUp")])
+        else:
+            super().act(action)
 
     def reference(self, perform):
         require(self.screen is not None, "lab_not_entered")
