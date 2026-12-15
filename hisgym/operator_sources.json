@@ -1,6 +1,6 @@
 {
   "schema": "his/operator-sources/1",
-  "registry": "93b6fb77cc714b351a31a54400eddfe51470451f1a6204b2b680368a9610853c",
+  "registry": "5eca6fa86d7d298acd7fb1cb399fb6b60a5e1a6c406183fd387aeb03bc1afb94",
   "groups": {
     "1dbaeea6ce8694403f1b11e9d48e96bec2b72a22d15b514a9ebe0be52a34d2a7": {
       "version": null,
@@ -35,6 +35,17 @@
       "files": 41,
       "tree_sha256": "8175f814c0e3c1009c52f6cbdb40b515a923589fc8f9fb7dd04e1f8437f6f378"
     },
+    "70376f5ca71864a0c324ebc34e24d3b7bc5d798e829a5830cc6fafd27f953fc2": {
+      "version": "charts-read-v1",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_pin": "c048b5167fefbd96824dae0a25fc325281486bc87eafa58b44068f1426920aa6",
+      "revision": "a0e587abdb58406f77e3886505723569784bb715",
+      "family": "charts",
+      "product": "gnuhealth",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 41,
+      "tree_sha256": "8b35613da53925ac2262a6d4b05afee243c186d3c0fc45f24efa0d2c6d457c70"
+    },
     "33dff95bd8e0eb3250ce09cbaa78e5a647597aad153dbf5f09d249a092acba62": {
       "version": "charts-read-v1",
       "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
@@ -46,6 +57,17 @@
       "files": 41,
       "tree_sha256": "4e99b90863fedfc89e8cf5a19b8a128c4b2e34a7e3ed1eebeabaa239d3a87f51"
     },
+    "068fb36296bb20877d402027c78e5309e195a6475d1be11951e472cb23d59313": {
+      "version": "charts-read-v1",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_pin": "ef1a8f8e9bf2a1ead2afbac088071ac4b19e06e1853eb0e3f7137402ac9fcf35",
+      "revision": "a0e587abdb58406f77e3886505723569784bb715",
+      "family": "charts",
+      "product": "marley",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 39,
+      "tree_sha256": "8409c1e55f4571f8a309d3ce7951d6023671255de048bb056dbdb548671d29bb"
+    },
     "aeda7ffe35bca325b63e6dbe79d32b665e81d1883caf661fbb696dc654901a72": {
       "version": "profile-choice-v1",
       "lock": "83b921896c7b825aba37c2ce0469bf1aa3c7d6b4393d39354f9c9e119924821f",
@@ -56,6 +78,17 @@
       "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
       "files": 38,
       "tree_sha256": "5ee0c88fe63d77267ee33113eaebeed6134bf6feb1356bae8319d6ece655da2c"
+    },
+    "d4f348ed841ffa5c1719eb417a23050af12b548d11eaf610f4dce75760d66fae": {
+      "version": "profile-choice-v1",
+      "lock": "83b921896c7b825aba37c2ce0469bf1aa3c7d6b4393d39354f9c9e119924821f",
+      "adapter_pin": "5600bf5c6de9b74f033a67760dbf1d08be8f6afa25145285de6b83e6a04e4caa",
+      "revision": "9c8ec9756a216b1ecd1bda0e7ac230a601c46940",
+      "family": "choose",
+      "product": "marley",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 37,
+      "tree_sha256": "06327d6840ad06abbb690eb8bbd16df5a9c3b13167c5752f6794acfa7ec0ee97"
     },
     "8edfa4a9421c472a5202b2d194fbda7244617a625630f20240d1468deb194f84": {
       "version": "profile-choice-v1",
@@ -112,6 +145,28 @@
       "files": 36,
       "tree_sha256": "76bdefd4b591074dc1ad112e23f94e4d892f64fada108d3f32fb726d1a7f34f6"
     },
+    "6834ac8092957bb805bbf848be56b6e6509f78ee593dda9ef5b6a018153f90f3": {
+      "version": "paired-visit-v1",
+      "lock": "35413fb9468e813deb2ce4b2122a9770dce62b50d5ff08a1b6cc5df1ac22ecd1",
+      "adapter_pin": "f5b87682085ff776c2ae9f5255674663e7889af5f98721c3a3f1a299d88477d2",
+      "revision": "937efa18188ae5aab75f224b678daec764ee7887",
+      "family": "encounters",
+      "product": "gnuhealth",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 42,
+      "tree_sha256": "218055d5133236c0179bfe8d293130dbe29c8ad2dbcadff38cc57b166a66b26b"
+    },
+    "a30f6373b3741158e2827bdee2d4cb0a67a12f5df038f3838e71645fc2c36cb3": {
+      "version": "paired-visit-v1",
+      "lock": "35413fb9468e813deb2ce4b2122a9770dce62b50d5ff08a1b6cc5df1ac22ecd1",
+      "adapter_pin": "73e0d22e5018e6b3f5d54cc5e1dcdaa7909b693918e2934724e703c358e1b05b",
+      "revision": "937efa18188ae5aab75f224b678daec764ee7887",
+      "family": "encounters",
+      "product": "marley",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 42,
+      "tree_sha256": "ab70517ff61abfa29d90e88dca98c5896e830b02778c0393b4284328d873a37e"
+    },
     "d02b76a97307e2a2db8651c5b83325bea482c8cce40e7ac1c583940836004588": {
       "version": "namesakes-1",
       "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
@@ -145,6 +200,28 @@
       "files": 30,
       "tree_sha256": "4d28cf583ccc8996dec17fc983ba928485be42fa41a4b91ed87801b9eb579e37"
     },
+    "2b9afc008bcac10410629bf724e5821427420a5418ae831e5f587d2782a1a433": {
+      "version": "paired-ward-v1",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_pin": "4e0a034e859e9ca8938af3a1ffa6c089c0c3035dbbf28c05940a252ced7255da",
+      "revision": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "family": "inpatients",
+      "product": "gnuhealth",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 41,
+      "tree_sha256": "c8291dcdad31cab9574afce9dc2a0d8edee126e56da38ac4fc3e699f0a1789b9"
+    },
+    "11622017e0a00632fb5e7a5abf95997e1fad437d0585525590f9ce503c5fbc4c": {
+      "version": "paired-ward-v1",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_pin": "8a2f83c04b71fd0e36cf9a26c26b7d9870ca0e9a34db6a3fbc956dc130a8a217",
+      "revision": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "family": "inpatients",
+      "product": "marley",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 42,
+      "tree_sha256": "9f5e124cdecd8e66e856bb6b5497d6730621099c26e9ede45559f9d10773f11b"
+    },
     "58e0ba8eb4b641c2e53fa5ad44519d996a0f48e21171870c94a54cd6559ec872": {
       "version": "lab-read-v1",
       "lock": "142388cfaf88de04a260b1ccd8d68b0845419741a2b85d318935b9d2bed599d7",
@@ -155,6 +232,17 @@
       "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
       "files": 35,
       "tree_sha256": "369af1781ef01041a1705aeb23504ce1216dfbea8c2e233a4f286d80f00de8a9"
+    },
+    "1273eedbe81eca725ac2258cd33e73f4651322225ea19f5336db474b83c425a4": {
+      "version": "lab-read-v1",
+      "lock": "142388cfaf88de04a260b1ccd8d68b0845419741a2b85d318935b9d2bed599d7",
+      "adapter_pin": "fb4023c8cdcdf0642e6a2a27e8a6dc5f36e586122852c944754c3d5f9caf38c7",
+      "revision": "5ea7881584fd6db7df2989e897597c4a7ed8f150",
+      "family": "laboratory",
+      "product": "marley",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 35,
+      "tree_sha256": "154d028164ca67eace6472df4e8ad4e0a22a9d0c59db86b04232569148b99f9e"
     }
   }
 }

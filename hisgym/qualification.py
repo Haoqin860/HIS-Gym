@@ -9,9 +9,11 @@ from .native import REVISION
 from .protocol import decode
 from .rubric import fingerprint
 
-PIN = "93b6fb77cc714b351a31a54400eddfe51470451f1a6204b2b680368a9610853c"
+PIN = "5eca6fa86d7d298acd7fb1cb399fb6b60a5e1a6c406183fd387aeb03bc1afb94"
 RECORD = Path(__file__).with_name("qualified.json")
-PAIRED = {"contact_v4", "index", "choose", "inpatients"}
+EVENTS = {"inpatients", "encounters"}
+READS = EVENTS | {"choose", "index", "laboratory", "charts"}
+PAIRED = {"contact_v4", "index", "choose"} | EVENTS
 FAMILIES = PAIRED | {"agenda", "legacy", "laboratory", "charts"}
 
 
@@ -74,11 +76,12 @@ def inventory():
             and 0 <= x["points"][1] < 100,
             "Unverified case",
         )
-        if x["family"] == "inpatients":
+        if x["family"] in READS:
+            fields = ("sql_digest", "events_sha256") if x["family"] in EVENTS else ("sql_digest",)
             require(
                 all(
                     isinstance(x.get(k), str) and len(x[k]) == 64 and set(x[k]) <= set("0123456789abcdef")
-                    for k in ("events_sha256", "sql_digest")
+                    for k in fields
                 ),
                 "Clinical evidence absent",
             )
@@ -99,7 +102,7 @@ def matches(cases):
         if r["family"] not in PAIRED:
             continue
         fields = ("task", "family", "condition", "variant", "start", "profile", "stage")
-        if r["family"] == "inpatients":
+        if r["family"] in EVENTS:
             fields += ("events_sha256", "sql_digest")
         require(r["stage"], "Missing native stage")
         key = fingerprint([r[k] for k in fields])

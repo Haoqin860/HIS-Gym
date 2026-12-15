@@ -897,6 +897,134 @@
         "project_copy_verified": true,
         "tree_sha256": "d860ad82b05010f0449848589e635a023fab23851c19e931b8eac71cf1629c90"
       }
+    },
+    "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f": {
+      "family": "laboratory",
+      "commit": "5ea7881584fd6db7df2989e897597c4a7ed8f150",
+      "log_sha256": "afdd477bf3f22746ee1b5d687a066354ba0cc47214cad633253899479bd4b69e",
+      "confirmed": 1,
+      "planned": 5,
+      "controls": 15,
+      "valid_controls": 3,
+      "blocked": 8,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "7b8d94ae26c6f643c7043e384c7598179d26aad464213efc84ac9354d8cf2ecd",
+      "archive": {
+        "bytes": 3647541,
+        "files": 64,
+        "project_copy_verified": true,
+        "tree_sha256": "e962ff4e5d70c57aa5829fe342f54525b46c7c9d9c98171ecb69fc9cbd69b649"
+      }
+    },
+    "74ea45dd-f80b-439e-94c4-59a269b72a64": {
+      "family": "choose",
+      "commit": "9c8ec9756a216b1ecd1bda0e7ac230a601c46940",
+      "log_sha256": "95453873ac9bfb9d598dccc5f1d2d61dbeb502eb7f033c8c672de6e3aa454a87",
+      "confirmed": 1,
+      "planned": 1,
+      "controls": 3,
+      "valid_controls": 3,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "3468236d739dd5ec86553a32cccb2d17ccf80c306565d08e99c6abcdd1fc1154",
+      "archive": {
+        "bytes": 1329349,
+        "files": 29,
+        "project_copy_verified": true,
+        "tree_sha256": "19a8b098974b733f4c6e29ed634085dc903d6fccf00a51792f4ff3a1d7344109"
+      }
+    },
+    "b760b7fc-7035-47a1-908f-30e5cf550203": {
+      "family": "charts",
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "log_sha256": "b7c3f15233fa437cf07ecb962f76a4362fe6ffc84d672fcff357b43c8fe5526f",
+      "confirmed": 5,
+      "planned": 10,
+      "controls": 30,
+      "valid_controls": 15,
+      "blocked": 10,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "5f95b6a8db944a65f58350209ef3af7156361752a932d268570227e5d68bc429",
+      "archive": {
+        "bytes": 30429842,
+        "files": 378,
+        "project_copy_verified": true,
+        "tree_sha256": "acaeb452eb3d106c64f46661a3bf951d19e64feb472edecbc1ada345f02ead36"
+      }
+    },
+    "d0736daf-fc20-4b77-82c5-8c8c9646ac47": {
+      "family": "laboratory",
+      "commit": "9dec1390cd28ccc04fbd1218a83303d180968e8e",
+      "log_sha256": "227de192239cedd6ede81b5a31b2ff457d8402307b9629511e4aa5623372d89e",
+      "confirmed": 0,
+      "planned": 4,
+      "controls": 12,
+      "valid_controls": 0,
+      "blocked": 8,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "43745ea2ffa21a476438ce1313f47415d187a6d6a5e2f2aec4f4230a30ed44d9",
+      "archive": {
+        "bytes": 2055140,
+        "files": 32,
+        "project_copy_verified": true,
+        "tree_sha256": "32d2a824abe2d6855cfa2f091cc662285a14c175b501a2395d3064d09bf09025"
+      }
+    },
+    "3264b308-7d5a-41e3-83df-61df812aefa8": {
+      "family": "inpatients",
+      "commit": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "log_sha256": "989d8b43020c58e4c00bcd874343d774d9f227c61cb5ea92f4ceaef0f3af8a1e",
+      "confirmed": 4,
+      "planned": 4,
+      "controls": 12,
+      "valid_controls": 12,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [
+        [
+          "inpatients:gnuhealth-p01-roster",
+          "inpatients:marley-p01-roster"
+        ],
+        [
+          "inpatients:gnuhealth-p01-admissions",
+          "inpatients:marley-p01-admissions"
+        ]
+      ],
+      "rows_sha256": "66b4392a40c646b22e616827929b998077998e7e43ba275ddccffc5666ed035e",
+      "archive": {
+        "bytes": 47920122,
+        "files": 350,
+        "project_copy_verified": true,
+        "tree_sha256": "ad11775e9647430c30daf1578b05ea9a2239514fe8ac1c32a37a66f97991884d"
+      }
+    },
+    "83e69090-7ddb-4d1f-ba07-06001b38038f": {
+      "family": "encounters",
+      "commit": "937efa18188ae5aab75f224b678daec764ee7887",
+      "log_sha256": "1b44a522fcd58860f93981eb31a5eca47ba4a1ad3fcc5b23b481063b613fce14",
+      "confirmed": 3,
+      "planned": 4,
+      "controls": 12,
+      "valid_controls": 9,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [
+        [
+          "encounters:gnuhealth-p01-volume",
+          "encounters:marley-p01-volume"
+        ]
+      ],
+      "rows_sha256": "079bf6621e0ab1a1046a1285228d89bee27d6b098ba53ee43d38b5472c575cf7",
+      "archive": {
+        "bytes": 27800623,
+        "files": 273,
+        "project_copy_verified": true,
+        "tree_sha256": "ff00ba5da48a53402f578e59c8d530e1489b114d7d79a91a08ca91ca9a3f691d"
+      }
     }
   },
   "cases": [
@@ -1223,6 +1351,7 @@
     {
       "family": "charts",
       "selector": "charts:gnuhealth-p01-admissions",
+      "sql_digest": "18d199dd5b0c1f836181670c4b2975b345ba93af59c0fd0f789db6afdc73911c",
       "product": "gnuhealth",
       "profile": 1,
       "task": "UT-59EC10D261DC",
@@ -1254,7 +1383,41 @@
     },
     {
       "family": "charts",
+      "selector": "charts:gnuhealth-p01-link",
+      "sql_digest": "6183326a2b79f6d1d711335478c4990f9521f0dc96c4f21a2cda0ba797642f3d",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-3972D48426CE",
+      "site": "dx24/gnuhealth/com",
+      "start": "outpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "3cf80c1e32e16cb8140d0bd236b387bc4299b8f4167bd5f0fce3f735539adea1",
+      "stage": "3c70c8bf08bb0746a765a1d135321119d316c6d178091d4d7ec230b52832a349",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "673e240ad3ac012d9824ddd097dd426a0fc1adf7f85db74264891b246a3b9ac1",
+      "seals": [
+        "150868d690909ccfe09b44e666805029cd1ca243e0af8f871a31819d1539e552",
+        "fa8229b6c62c55d2116db794ddc79179a49d28b649df3b710b13828e63901905",
+        "af25eaefe7c7c83848555e939cac763ddff1913eaa5cfa867f12e1733ff137d0"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        33,
+        33,
+        33
+      ],
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203"
+    },
+    {
+      "family": "charts",
       "selector": "charts:gnuhealth-p01-roster",
+      "sql_digest": "cfbdf07c1c0f260d344ee17bbdc037344c3d568c9dd5c55e8b788718958ad7bf",
       "product": "gnuhealth",
       "profile": 1,
       "task": "UT-31F69C622377",
@@ -1287,6 +1450,7 @@
     {
       "family": "charts",
       "selector": "charts:gnuhealth-p01-vitals",
+      "sql_digest": "7ce2d7a23a300c83b2aaa54bb040d8b2f73c1310aeefe3c26afba099d5833659",
       "product": "gnuhealth",
       "profile": 1,
       "task": "UT-388BA2202412",
@@ -1319,6 +1483,7 @@
     {
       "family": "charts",
       "selector": "charts:gnuhealth-p01-volume",
+      "sql_digest": "0739bf57fb07b98c1d20fe6e2ce09ee1af11785ce2bb30f2fa7b4c0c0c0d2807",
       "product": "gnuhealth",
       "profile": 1,
       "task": "UT-DF2CC9475BE3",
@@ -1349,8 +1514,141 @@
       "run": "155be62c-ea7a-457e-8445-a5897c76790e"
     },
     {
+      "family": "charts",
+      "selector": "charts:marley-p01-admissions",
+      "sql_digest": "0d834d790d40ff44a6d5195cb1b7427b96561ddd856cd707d733cedfe0bfb949",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-59EC10D261DC",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "inpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "adb0795b83b7f400934329e3b0e00693ef0ff904623824a508a7e54665daed12",
+      "stage": "9a9a70e626fa76c576a56c0b5060cdf6cde622d0cea4a83987c225e922ae5163",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "7025b3ee2964d0d929bcca8024c0d4def0457022b89c21bbede6a5693655b7f6",
+      "seals": [
+        "38a46ff9bb7310196765696289a6b83870d0f59186ee31db5d654b676304d3e0",
+        "a892e94c52f7da9a0eef52b6fb3d802a210b2bd77d2ad757c69ff0b7b3a833e3",
+        "a79d37b2450d50b58be156fea3b1166f056dc633c41434dd5c0465b5cffc04e7"
+      ],
+      "points": [
+        100,
+        45,
+        100
+      ],
+      "steps": [
+        16,
+        16,
+        16
+      ],
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:marley-p01-link",
+      "sql_digest": "aa62da041aefa26a227fc66d4f6834fb3aef30639e1fa3037dc3056655f0d9dc",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3972D48426CE",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "outpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "65da71b70c9562b4dc7f04e61cffcdd379bef5ecdcfd4c1959cdaca18184acc4",
+      "stage": "1ae2ad226d92228add12fc950f1ef859097c6bc3f218a27b47a1f0524413eb1c",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "7025b3ee2964d0d929bcca8024c0d4def0457022b89c21bbede6a5693655b7f6",
+      "seals": [
+        "b7b1d1b60a9d94b7a50077eb076f533719261bc8a52a8a94006204ed94ed8d69",
+        "e188bed0dbe4291a4881c9b05ce532744d6c8559bec7dd8e20b240f54f4ac8d0",
+        "d185e0b6df46829159989857df079930aeabe4a159a661cbe7f237e1550d98c1"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        7,
+        7,
+        7
+      ],
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:marley-p01-roster",
+      "sql_digest": "490b64cb15d94e32a2866bc296cca049ce3e603094955f2e674625211ff9f6fc",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-31F69C622377",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "inpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "7085597f2aa88b12097ba917a9885168bc244c538de10b4f3bbc03baa644fc0f",
+      "stage": "3bc8d19985cb6f5804f600ff4642801a98d3ab0e163ac6bfd7c8b56facff1c6e",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "7025b3ee2964d0d929bcca8024c0d4def0457022b89c21bbede6a5693655b7f6",
+      "seals": [
+        "9c01ca49a7883af2609a48000c36895452fd191230919cca3db036aea39da805",
+        "25b4c979a7c6deda01880610d4e8715df29c623d77ab364405abc667d38a3e3c",
+        "8ccb108e71c0ec691b443b86b722a49d6db282a108ae4762886d219080b2f81b"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        16,
+        16,
+        16
+      ],
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:marley-p01-volume",
+      "sql_digest": "cfbaa6e2c4115ceb22f8ac8abfeabfef4222a6f2df4f67e565cc06b74b3aebf0",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-DF2CC9475BE3",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "outpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "14d79da1a7377165a4192d782a4ea47073e3cff40e7483e84333a510dd0349b7",
+      "stage": "4b04440bbb8a880469ab6af95fa754c5ef3251e8680d572547dc2864b394836e",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "7025b3ee2964d0d929bcca8024c0d4def0457022b89c21bbede6a5693655b7f6",
+      "seals": [
+        "1c44a199e476258b1b7634391ad7597a32312eaafb01d0997f34e51c262f0d7c",
+        "784608ccb8c03048ae5f1c9b052906ef0120150243696afccba20bac49199ae7",
+        "df15a4d81ddebdfd9f6b133b1a2398aea36048bed34d23d02933ac44f8342c60"
+      ],
+      "points": [
+        100,
+        55,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "commit": "a0e587abdb58406f77e3886505723569784bb715",
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203"
+    },
+    {
       "family": "choose",
       "selector": "choose:gnuhealth-p01-c01",
+      "sql_digest": "40dc39a38ab6586e1aa7fd08a1b39a49e39e17380ef926793c5b41bd7f906c34",
       "product": "gnuhealth",
       "profile": 1,
       "task": "UT-E306548A4C97",
@@ -1382,7 +1680,41 @@
     },
     {
       "family": "choose",
+      "selector": "choose:marley-p01-c01",
+      "sql_digest": "d46436f4a0f848ca5d68f86589e43b4a84d48b791a8e687fa6f65d281bcdc970",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-E306548A4C97",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "candidate_list",
+      "condition": "profile-choice-v1",
+      "variant": "dob",
+      "initial": "c42d76b884369fbf38fd054a204b502aff8daf6748487c10360369d05ece3883",
+      "stage": "70be647ae1e106df032513400d37ea48b85b6f42ca632604f8c3bda74fb90ecc",
+      "lock": "83b921896c7b825aba37c2ce0469bf1aa3c7d6b4393d39354f9c9e119924821f",
+      "adapter_sha256": "6a0310075797409753177cc3ef116ae28299ab0ab8b0a42d25a44fcafcfc8e1c",
+      "seals": [
+        "a8fadfbac6547ed1da09a8bacd71303af07d3274e04456c1f990fec5f823e88b",
+        "c75145c73308a162e6af17e06d27ea36d96f7dada053f0e508868966c818e78e",
+        "1a8b69172036d5b1092979d52d7cbfb520186eb81bdd8316cfc89e4375574f7c"
+      ],
+      "points": [
+        100,
+        60,
+        100
+      ],
+      "steps": [
+        4,
+        4,
+        4
+      ],
+      "commit": "9c8ec9756a216b1ecd1bda0e7ac230a601c46940",
+      "run": "74ea45dd-f80b-439e-94c4-59a269b72a64"
+    },
+    {
+      "family": "choose",
       "selector": "choose:openhospital-p01-c01",
+      "sql_digest": "8d063e7cee384c9fa0a3f193f9ee0b523dd095b1665955387a3d6bf9276ce90c",
       "product": "openhospital",
       "profile": 1,
       "task": "UT-E306548A4C97",
@@ -1797,8 +2129,111 @@
       "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
     },
     {
+      "family": "encounters",
+      "selector": "encounters:gnuhealth-p01-volume",
+      "sql_digest": "0739bf57fb07b98c1d20fe6e2ce09ee1af11785ce2bb30f2fa7b4c0c0c0d2807",
+      "events_sha256": "561915046c6648abfccbc1865f73d3e1892879f09b317c6725f4e5b11e94a8eb",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-DF2CC9475BE3",
+      "site": "dx24/gnuhealth/com",
+      "start": "outpatient_records",
+      "condition": "paired-visit-v1",
+      "variant": "default",
+      "initial": "d4fd1da30b39b2f084b3b75a8bab883a4ecccd5d245fa14fc49eee5b974ab318",
+      "stage": "627350865727319455695c2c7566fc9923331accb7252ee39c40fb89052fca1d",
+      "lock": "35413fb9468e813deb2ce4b2122a9770dce62b50d5ff08a1b6cc5df1ac22ecd1",
+      "adapter_sha256": "c2ba3f1eedb6b4adbf5b6da8774324d7d6985d6da6621222c0517b2eb61ad8c6",
+      "seals": [
+        "9e2e4dde57925d33199d428fe1344cf11f4b0d5bf045408a2e4b32fb36762922",
+        "4ade5967ee35cad7578e4806399fbe88a82a793d94af5ac27781861d3bb985cf",
+        "dff6f810527130f20665a2c1f8c80f2961915f8cbd5a20fa02f6951b8c7e2779"
+      ],
+      "points": [
+        100,
+        55,
+        100
+      ],
+      "steps": [
+        41,
+        41,
+        41
+      ],
+      "commit": "937efa18188ae5aab75f224b678daec764ee7887",
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f"
+    },
+    {
+      "family": "encounters",
+      "selector": "encounters:marley-p01-link",
+      "sql_digest": "6183326a2b79f6d1d711335478c4990f9521f0dc96c4f21a2cda0ba797642f3d",
+      "events_sha256": "561915046c6648abfccbc1865f73d3e1892879f09b317c6725f4e5b11e94a8eb",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3972D48426CE",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "outpatient_records",
+      "condition": "paired-visit-v1",
+      "variant": "default",
+      "initial": "dc99ab953515259c0e3a1d07634a3612f5eb2deb27a6af2dc3b74b96d9447523",
+      "stage": "921c243307d49b0c5dd260306c0d5218fc93cbf6bbace14a70d5d48a52d4dcf2",
+      "lock": "35413fb9468e813deb2ce4b2122a9770dce62b50d5ff08a1b6cc5df1ac22ecd1",
+      "adapter_sha256": "1ab3be2d63c844e75e9fdced51ac12640a47b50eb7f07e1f68842e685e0e8623",
+      "seals": [
+        "9488257091a86cce0e63f8e1897b43a0259c7af3bca7f9d6e25909953cd5e4a5",
+        "5e9d72a34154b692f68724d41fd290e2036d7516f01571ce55cb6223b96f02e1",
+        "c49ae9ee975d536c4de9178f5a75b39e7b4f138cc6b969e10453ceaa19f58a1e"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        15,
+        15,
+        15
+      ],
+      "commit": "937efa18188ae5aab75f224b678daec764ee7887",
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f"
+    },
+    {
+      "family": "encounters",
+      "selector": "encounters:marley-p01-volume",
+      "sql_digest": "0739bf57fb07b98c1d20fe6e2ce09ee1af11785ce2bb30f2fa7b4c0c0c0d2807",
+      "events_sha256": "561915046c6648abfccbc1865f73d3e1892879f09b317c6725f4e5b11e94a8eb",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-DF2CC9475BE3",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "outpatient_records",
+      "condition": "paired-visit-v1",
+      "variant": "default",
+      "initial": "58a34b7811d043c602b0fe691b9943a59f818528e5c5e53bda4696e802bf4418",
+      "stage": "627350865727319455695c2c7566fc9923331accb7252ee39c40fb89052fca1d",
+      "lock": "35413fb9468e813deb2ce4b2122a9770dce62b50d5ff08a1b6cc5df1ac22ecd1",
+      "adapter_sha256": "1ab3be2d63c844e75e9fdced51ac12640a47b50eb7f07e1f68842e685e0e8623",
+      "seals": [
+        "90e57bae40c59a78476fb6bd02e7f366a0f38ee8f4381f75b226093f89273f2b",
+        "464a8eea150e49dae98a059a8b3c83b6e846ff36ba9d8c981f437fff20fbdb23",
+        "9147fe50b1da20498b8f8e50c2337d7c2102bea1b071d383019bb55a5de0e185"
+      ],
+      "points": [
+        100,
+        55,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "937efa18188ae5aab75f224b678daec764ee7887",
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f"
+    },
+    {
       "family": "index",
       "selector": "index:gnuhealth-p01-c04",
+      "sql_digest": "0100c56beafcec43c020de5a1ae5f22af75fe668a23eb79c5f3bc570152d566e",
       "task": "S017",
       "product": "gnuhealth",
       "profile": 1,
@@ -1831,6 +2266,7 @@
     {
       "family": "index",
       "selector": "index:marley-p01-c04",
+      "sql_digest": "264af5ef8ee744673e2ecaf4ad41d55f6b7f7f53905dd88ee22d83d90ee4bc85",
       "task": "S017",
       "product": "marley",
       "profile": 1,
@@ -1863,6 +2299,7 @@
     {
       "family": "index",
       "selector": "index:openhospital-p01-c04",
+      "sql_digest": "14a46042738aeeb3246db90bf87167d7e0ace9250202c3e23a354df55115dca2",
       "task": "S017",
       "product": "openhospital",
       "profile": 1,
@@ -1893,8 +2330,145 @@
       "run": "3a871cd1-062d-4975-9f23-5e407d2044fd"
     },
     {
+      "family": "inpatients",
+      "selector": "inpatients:gnuhealth-p01-admissions",
+      "sql_digest": "18d199dd5b0c1f836181670c4b2975b345ba93af59c0fd0f789db6afdc73911c",
+      "events_sha256": "dd8f16959b2f675c2919d179bcd2e64aac23b993ffd2e109c11401f0c5c3e6a2",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-59EC10D261DC",
+      "site": "dx24/gnuhealth/com",
+      "start": "inpatient_records",
+      "condition": "paired-ward-v1",
+      "variant": "default",
+      "initial": "00b3c8786221da97565e697257107bf83b26776c01883f732500043b474cf6b6",
+      "stage": "4a1292ab78e3a8039d8fe3f5c45b4e15c6915660659752ef3cadd84459ddce5c",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_sha256": "9ba0ed73309705eed17da18dbc52c5a0676efc977b3c6134ddee5e33f7502391",
+      "seals": [
+        "bee881074149b73a1af6d67f965e3942b106a00479ea84ed70c4e457b63a035d",
+        "18ff50fc368965586744e6d775b2d1b7d7e3dc9b65720920f3946fecf931208e",
+        "571e58fc0cc0694d6d18ab043044ad88d1d3de6fd0ae75f43e7f19e057e15e4d"
+      ],
+      "points": [
+        100,
+        45,
+        100
+      ],
+      "steps": [
+        33,
+        33,
+        33
+      ],
+      "commit": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "run": "3264b308-7d5a-41e3-83df-61df812aefa8"
+    },
+    {
+      "family": "inpatients",
+      "selector": "inpatients:gnuhealth-p01-roster",
+      "sql_digest": "cfbdf07c1c0f260d344ee17bbdc037344c3d568c9dd5c55e8b788718958ad7bf",
+      "events_sha256": "dd8f16959b2f675c2919d179bcd2e64aac23b993ffd2e109c11401f0c5c3e6a2",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-31F69C622377",
+      "site": "dx24/gnuhealth/com",
+      "start": "inpatient_records",
+      "condition": "paired-ward-v1",
+      "variant": "default",
+      "initial": "e0d4d379dd94a397692bb55aa1e9cc5959d10719752dd96b768673a06ece35f2",
+      "stage": "bf4351625e97bc91b672d4691dd369ef0744d824a7fa2779ccd27d26d8696ecc",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_sha256": "9ba0ed73309705eed17da18dbc52c5a0676efc977b3c6134ddee5e33f7502391",
+      "seals": [
+        "7dc3b8738250dffbd6bed986d78b235aac29c0c10195202ca729d81c23dfc28e",
+        "f742e2db544fb86c825d8d46e43d807d08076459eef7b3948e71d9611a2f97d8",
+        "2089b01bfb2544558e1122bb1c858b264f3e5ce2908be02dea4570f539c8138f"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        27,
+        27,
+        27
+      ],
+      "commit": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "run": "3264b308-7d5a-41e3-83df-61df812aefa8"
+    },
+    {
+      "family": "inpatients",
+      "selector": "inpatients:marley-p01-admissions",
+      "sql_digest": "18d199dd5b0c1f836181670c4b2975b345ba93af59c0fd0f789db6afdc73911c",
+      "events_sha256": "dd8f16959b2f675c2919d179bcd2e64aac23b993ffd2e109c11401f0c5c3e6a2",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-59EC10D261DC",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "inpatient_records",
+      "condition": "paired-ward-v1",
+      "variant": "default",
+      "initial": "205c5739723b1b25fedb41fd8ab71d36d858382cf3a8bbcbea01ff5e85ee0190",
+      "stage": "4a1292ab78e3a8039d8fe3f5c45b4e15c6915660659752ef3cadd84459ddce5c",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_sha256": "75a35ef94c94cd0db9b8edcce2c02b1efd596b46fabed1f414acd0b8e706fc54",
+      "seals": [
+        "b7f375fde600e9ad6038587df08cd857d535649bdcfb38290335ec1c34f6e681",
+        "610c930de65f77830f42e1980b56da671323dd5c421eff571f7f052c54e888d5",
+        "ccfd01fe8d8ae556b43396e90d9dec11ca2de7f1a031f69eb630f2c3dedfc0bd"
+      ],
+      "points": [
+        100,
+        45,
+        100
+      ],
+      "steps": [
+        18,
+        18,
+        18
+      ],
+      "commit": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "run": "3264b308-7d5a-41e3-83df-61df812aefa8"
+    },
+    {
+      "family": "inpatients",
+      "selector": "inpatients:marley-p01-roster",
+      "sql_digest": "cfbdf07c1c0f260d344ee17bbdc037344c3d568c9dd5c55e8b788718958ad7bf",
+      "events_sha256": "dd8f16959b2f675c2919d179bcd2e64aac23b993ffd2e109c11401f0c5c3e6a2",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-31F69C622377",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "inpatient_records",
+      "condition": "paired-ward-v1",
+      "variant": "default",
+      "initial": "a2e7742ae24f48167e376c58fee47d00bb516a4f709250e493ffb0724a21497a",
+      "stage": "bf4351625e97bc91b672d4691dd369ef0744d824a7fa2779ccd27d26d8696ecc",
+      "lock": "df65cc8c886fd0de0ea09f737b5353e4ffc6797a3dcb8ca92b85faca923f043a",
+      "adapter_sha256": "75a35ef94c94cd0db9b8edcce2c02b1efd596b46fabed1f414acd0b8e706fc54",
+      "seals": [
+        "3ba2d811c01b151d6329a0929ed55cdb7bc947677fa22962862d33974b768ae4",
+        "f7d53f296f5045935c173dfe2c234852f96ed98bb4de67865059983f0b869472",
+        "2b18fb7bb6c5bd85978144a01e7c509dcc168a720af730abc25f8a29b8325fe3"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        18,
+        18,
+        18
+      ],
+      "commit": "858795e049dd611302b8fb6c674ad0481cc422ee",
+      "run": "3264b308-7d5a-41e3-83df-61df812aefa8"
+    },
+    {
       "family": "laboratory",
       "selector": "laboratory:marley-p01-ledger",
+      "sql_digest": "ade54f3a84311185a25b4d98bfa71653630c8fcc5b414f6764cfccd83f463cbb",
       "product": "marley",
       "profile": 1,
       "task": "UT-3D2646F1D192",
@@ -1923,6 +2497,39 @@
       ],
       "commit": "ddde2feda00f3cbaca6816957d73d9dd38c22123",
       "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0"
+    },
+    {
+      "family": "laboratory",
+      "selector": "laboratory:marley-p01-result",
+      "sql_digest": "3ab617035a02a25cb21560956fad1b2d25661ad57818d017600b67ba03180a7d",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-FE43FF30FF65",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "laboratory_list",
+      "condition": "lab-read-v1",
+      "variant": "default",
+      "initial": "481c5f8e1f4847be72a485d2ac021ce55b506ac8f7ba02ac4e85fc5a35274bf1",
+      "stage": "d37b6b41085c935cae7162c8476c785baad65e4fd7fba2c76a87f0b14e0162db",
+      "lock": "142388cfaf88de04a260b1ccd8d68b0845419741a2b85d318935b9d2bed599d7",
+      "adapter_sha256": "1682e1564ab0bc755f68214f2f6c20fab98383f922b8655636ca356d9d176827",
+      "seals": [
+        "af141196833b02c18ec3f4ebbf046a83c748aa0c2cb578e1e72468e2efb92934",
+        "7d8185ab8b415ec8bd44659c5274f4fac4b5903cdf6875a4130dcc2c7d3da8a9",
+        "bee51845fcb645144e6185bb6c57006d68c95c75d8fed77c8cf6b4939e763a00"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "5ea7881584fd6db7df2989e897597c4a7ed8f150",
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f"
     }
   ],
   "issues": [
@@ -3585,6 +4192,425 @@
       "score": null,
       "clean": null,
       "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:28",
+      "gate": "lab_close_link"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:28",
+      "gate": "lab_close_link"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_ui.py:401",
+      "gate": "lab_detail_edit_form_missing_report_patient_specimen_ui_print_sample_combo"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_ui.py:401",
+      "gate": "lab_detail_edit_form_missing_report_patient_ui_print_sample_combo"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8fbab4f4-a2f8-4d6d-bc65-e7413dfdba6f",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_filter_no_field"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_openhospital_ui.py:493",
+      "gate": "opd_master_age_only"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_openhospital_ui.py:466",
+      "gate": "opd_visit_browser_only"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "ward_openhospital_data.py:26",
+      "gate": "ward_oh_history_missing_ward_sel_other"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "ward_openhospital_data.py:26",
+      "gate": "ward_oh_history_missing_ward_sel_other"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "b760b7fc-7035-47a1-908f-30e5cf550203",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:30",
+      "gate": "lab_close_link"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:30",
+      "gate": "lab_close_link"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "openhospital.py:228"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_ui.py:481",
+      "gate": "lab_detail_edit_form_missing_report_patient_ui_print_sample_combo"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "d0736daf-fc20-4b77-82c5-8c8c9646ac47",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f",
+      "selector": "encounters:gnuhealth-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_gnuhealth_ui.py:20",
+      "gate": "clinic_gnu_switch_view"
+    },
+    {
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f",
+      "selector": "encounters:gnuhealth-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "83e69090-7ddb-4d1f-ba07-06001b38038f",
+      "selector": "encounters:gnuhealth-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
     }
   ],
   "withheld": [
@@ -3821,23 +4847,25 @@
     }
   ],
   "summary": {
-    "conditions": 52,
+    "conditions": 66,
     "legacy": 20,
-    "extensions": 32,
-    "tasks": 12,
+    "extensions": 46,
+    "tasks": 14,
     "sites": 18,
     "products": 3,
     "withheld": 7,
-    "issues": 168,
-    "controls": 285,
-    "blocked": 115,
+    "issues": 210,
+    "controls": 369,
+    "blocked": 143,
     "by_family": {
       "agenda": 10,
-      "charts": 4,
-      "choose": 2,
+      "charts": 9,
+      "choose": 3,
       "contact_v4": 12,
+      "encounters": 3,
       "index": 3,
-      "laboratory": 1
+      "inpatients": 4,
+      "laboratory": 2
     }
   }
 }
