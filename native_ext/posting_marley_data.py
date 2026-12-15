@@ -326,11 +326,36 @@ def no_user_admin(frappe, permission):
     check(frappe.has_permission("User", "write", **options), "posting_user_self_share")
 
 
+def _prepare_desk(frappe, versions):
+    """Initialize only this fresh clerk's Desk marker before the sealed SQL baseline.
+
+    Desk's get_change_log writes json.dumps(get_versions()) to this account at
+    first boot. Keep that field in the full account seal, even during login.
+    """
+    check(
+        isinstance(versions, dict)
+        and {"frappe", "erpnext"} <= set(versions)
+        and all(
+            isinstance(app, dict) and isinstance(app.get("version"), str) and app["version"]
+            for app in versions.values()
+        ),
+        "posting_installed_versions",
+    )
+    marker = json.dumps(versions)
+    key = ("User", ACTOR, "last_known_versions")
+    prior = frappe.db.get_value(*key)
+    check(prior in (None, "", marker), "posting_initial_versions")
+    if not prior:
+        frappe.db.set_value(*key, marker, update_modified=False)
+    check(frappe.db.get_value(*key) == marker, "posting_read_versions")
+
+
 def install(site, password, demo, zone):
     import frappe
     from frappe import defaults
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.permissions import has_permission as effective_permission
+    from frappe.utils.change_log import get_versions
     from frappe.utils.password import update_password
 
     frappe.init(site=site, sites_path="/work/bench/sites")
@@ -360,6 +385,7 @@ def install(site, password, demo, zone):
             ).insert,
         )
         update_password(ACTOR, password, logout_all_sessions=False)
+        stage("desk_marker", _prepare_desk, frappe, get_versions())
         defaults.set_user_default("date_format", shared.DATE_STYLE, user=ACTOR)
         roles = set(frappe.get_roles(ACTOR))
         check(ROLE in roles and roles <= Oracle.allowed_roles, "posting_actor_roles")

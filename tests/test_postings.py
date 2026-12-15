@@ -230,11 +230,32 @@ class Native(unittest.TestCase):
         self.assertEqual(years[0]["year_end_date"], "2026-12-31")
         self.assertTrue({"tabFiscal Year", "tabFiscal Year Company"} <= set(m.FINANCE))
 
+    def test_clerk_boot_marker_is_bound_once_before_login(self):
+        import json
+        from unittest.mock import Mock
+
+        m = self.m
+        f = Mock()
+        key = ("User", m.ACTOR, "last_known_versions")
+        versions = {app: {"version": "15.x"} for app in ("erpnext", "frappe")}
+        text = json.dumps(versions)
+        f.db.get_value.side_effect = [None, text, text, text, "foreign", None, "malformed"]
+        m._prepare_desk(f, versions)
+        m._prepare_desk(f, versions)
+        f.db.set_value.assert_called_once_with(*key, text, update_modified=False)
+        with self.assertRaisesRegex(m.shared._Diagnostic, "initial_versions"):
+            m._prepare_desk(f, versions)
+        with self.assertRaisesRegex(m.shared._Diagnostic, "read_versions"):
+            m._prepare_desk(f, versions)
+        with self.assertRaisesRegex(m.shared._Diagnostic, "installed_versions"):
+            m._prepare_desk(f, {})
+        self.assertTrue(all(c.args == key for c in f.db.get_value.call_args_list))
+
     def test_catalog_is_empty_only(self):
         from types import SimpleNamespace
 
         m = self.m
-        self.assertEqual(e.VERSION, "draft-stock-v3")
+        self.assertEqual(e.VERSION, "draft-stock-v4")
         rows = []
 
         def insert(fields):
