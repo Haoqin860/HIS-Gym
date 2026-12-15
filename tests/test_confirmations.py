@@ -174,6 +174,31 @@ class Desk(unittest.TestCase):
                 self.assertIsNone(read("select"))
                 display("<button disabled>Confirm</button>")
                 self.assertIsNone(read("select"))
+
+                def refreshed(message):
+                    display(
+                        "<div class='form-layout'>loaded</div><span>Confirmed</span>"
+                        "<div class='modal'><div class='modal-header'>"
+                        "<button aria-label='Close'>×</button></div>" + message + "</div>"
+                    )
+                    return read("saved")
+
+                notice = "Not permitted for Healthcare Settings"
+                self.assertEqual(refreshed(notice)["dismiss"]["type"], "click")
+                for forbidden in (
+                    "Appointment",
+                    "Patient",
+                    "save",
+                    "write",
+                    "confirm",
+                    "create",
+                    "update",
+                    "Exception",
+                    "Fee Validity",
+                    "conflict",
+                ):
+                    self.assertIsNone(refreshed(notice + " " + forbidden))
+                self.assertIsNone(refreshed("Not permitted for System Settings"))
                 display("<span>Confirmed</span>")
                 self.assertEqual(read("saved"), {"saved": True})
                 display(

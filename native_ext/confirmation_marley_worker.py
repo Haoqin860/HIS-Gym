@@ -444,6 +444,18 @@ if(mode==="diag"){
   /\b(?:allow|allowed|denied|prohibited|forbidden)\b/i.test(labels)?"access":"",
   /error|traceback|exception/i.test(labels)?"exception":""].filter(Boolean).join("_")||"other";
 }
+// A successful refresh can repeat Desk's optional invoice-button
+// lookup. Dismiss one narrow notice exactly as on the initial form.
+// Never infer a save from that notice. A fresh, unobscured status
+// and independent persistent transition checks are both required.
+if(mode==="saved" && modal.length===1 && all(document,".form-layout").some(box)){
+ const panel=modal[0], message=panel.innerText.replace(/\s+/g," ").trim();
+ if(/\bhealthcare settings\b/i.test(message) && /permission|not permitted|denied/i.test(message)
+   && !/patient|appointment|practitioner|save|cancel|confirm|delete|submit|login|sign in|write|edit|create|update|fee validity|collision|conflict|error|exception|traceback/i.test(message)){
+   const close=all(panel,'.modal-header .btn-modal-close,.modal-header [data-dismiss="modal"],.modal-header button[aria-label="Close"]').filter(e=>click(e)&&!e.disabled);
+   if(close.length===1)return {dismiss:click(close[0])};
+ }
+}
 if(blocked)return null;
 if(mode==="saved"){
  const unsaved=all(document,".page-head .indicator-pill").some(e=>box(e)&&/not saved/i.test(e.innerText));
@@ -600,10 +612,11 @@ class Desk(booking.Desk):
             else:
                 raise shared._Diagnostic("confirm_top")
             mode = "saved"
-            check(
-                self.stable("confirm_saved", _CONFIRM, mode, self.path) == {"saved": True},
-                "confirm_visible_save",
-            )
+            final = self.stable("confirm_saved", _CONFIRM, mode, self.path)
+            if "dismiss" in final:
+                yield dict(action=final["dismiss"])
+                final = self.stable("confirm_saved", _CONFIRM, mode, self.path)
+            check(final == {"saved": True}, "confirm_visible_save")
         except shared._Diagnostic:
             state = self.browser.evaluate(_CONFIRM, "diag", self.path)
             if not isinstance(state, str) or not re.fullmatch(
