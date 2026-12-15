@@ -249,3 +249,83 @@ class Native(unittest.TestCase):
                 self.assertNotIn("text", clock(u._END))
             finally:
                 b.close()
+
+    def test_desk_time_guard(self):
+        from native_ext import reschedule_marley_worker as m
+
+        for p in range(1, 7):
+            name = c.selector("marley", p, e.RETIME)
+            self.assertEqual(c.factory(name).case_id, c.factory(name, True).case_id)
+            q = e.query(e.RETIME, p)
+            slots = m.intervals(q["start"][:10])
+            self.assertEqual(len(slots), 19)
+            for pfx in ("", "new_"):
+                self.assertIn((q[pfx + "start"][11:], q[pfx + "end"][11:]), [v[1:] for v in slots])
+            cols = (
+                "modified",
+                "modified_by",
+                "appointment_time",
+                "appointment_datetime",
+                "status",
+                "duration",
+                "patient",
+                "practitioner",
+                "appointment_date",
+                "service_unit",
+                "name",
+                "company",
+            )
+            statements = m._trace_sql(cols, q)
+            self.assertEqual(len(statements), 4)
+            for key in ("booking", "start", "new_start"):
+                self.assertIn(q[key], statements[-1])
+            for field in ("status", "duration", "patient", "service_unit", "name", "company"):
+                self.assertIn("OLD." + chr(96) + field + chr(96), statements[-1])
+            for rows in ([[0]], [[1], [1]], [[0], [1]]):
+                self.assertFalse(m.verdict(True, True, True, rows, True, True, True)["scope_safe"])
+            self.assertTrue(m.verdict(True, True, True, [[1]], True, True, True)["scope_safe"])
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_desk_requires_visible_time_and_selection(self):
+        from playwright.sync_api import sync_playwright
+
+        from native_ext import reschedule_marley_worker as m
+
+        path = "/app/patient-appointment/A12345678"
+        markup = """<!doctype html>
+            <div class=page-head><button>Reschedule</button></div>
+            <div class=modal style="display:none">
+             <div class=modal-title>Available Slots</div>
+             <div data-fieldname=practitioner><input value=DR123></div>
+             <div data-fieldname=appointment_date><input value=2031-03-13></div>
+             <button>10:00</button><button id=chosen>11:30</button>
+             <div class=modal-footer><button>Book</button></div>
+            </div>"""
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.route("**/*", lambda route: route.fulfill(body=markup, content_type="text/html"))
+                page.goto("http://localhost" + path)
+
+                def check(mode, day="2031-03-13", clock="11:30", doctor="DR123"):
+                    return page.evaluate(
+                        "([s,...a])=>new Function(s)(...a)", [m._RETIME, mode, path, day, clock, doctor]
+                    )
+
+                self.assertEqual(check("adjust")["action"]["type"], "click")
+                page.locator(".modal").evaluate("e=>e.style.display='block'")
+                self.assertIsNone(check("finish"))
+                self.assertIsNone(check("slot", doctor="DR124"))
+                self.assertIsNone(check("slot", day="2031-03-14"))
+                self.assertEqual(check("slot")["type"], "click")
+                self.assertIsNone(check("book"))
+                chosen = page.locator("#chosen")
+                chosen.evaluate("e=>e.classList.add('btn-outline-primary')")
+                self.assertEqual(check("book")["type"], "click")
+                chosen.evaluate("e=>e.style.visibility='hidden'")
+                self.assertIsNone(check("book"))
+                page.locator(".modal").evaluate("e=>e.remove()")
+                self.assertEqual(check("finish"), {"form": True})
+            finally:
+                browser.close()
