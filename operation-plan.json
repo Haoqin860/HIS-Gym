@@ -1,15 +1,9 @@
 {
-  "family": "charts",
+  "family": "encounters",
   "selectors": [
-    "charts:gnuhealth-p01-link",
-    "charts:marley-p01-link",
-    "charts:marley-p01-volume",
-    "charts:marley-p01-vitals",
-    "charts:marley-p01-roster",
-    "charts:marley-p01-admissions",
-    "charts:openhospital-p01-link",
-    "charts:openhospital-p01-volume",
-    "charts:openhospital-p01-roster",
-    "charts:openhospital-p01-admissions"
+    "encounters:gnuhealth-p01-link",
+    "encounters:gnuhealth-p01-volume",
+    "encounters:marley-p01-link",
+    "encounters:marley-p01-volume"
   ]
 }
