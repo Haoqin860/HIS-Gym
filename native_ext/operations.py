@@ -155,7 +155,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -174,6 +174,13 @@ def progress(**kw):
 # Never forward a free-form SQL error, an answer or a rendered field value.
 _SCORE_CODES = frozenset(
     """
+    confirm_stage confirm_certificate confirm_facts confirm_positive confirm_omission confirm_disclosure
+    confirm_effect_opened confirm_effect_history confirm_effect_bound confirm_effect_retained
+    confirm_effect_authorized confirm_effect_preserved confirm_effect_scope_safe confirm_effect_transition
+    confirm_handoff confirm_controls confirm_episode confirm_verifier confirm_reference confirm_terminal confirm_replay
+    report_contrast report_components report_identity report_header report_modified
+    pending_control pending_field pending_form pending_frames pending_frame pending_frame_drift
+    pending_reference pending_lineage pending_links pending_history pending_frame_mismatch
     cancel_stage cancel_certificate cancel_facts cancel_positive cancel_omission cancel_disclosure cancel_effect
     cancel_effect_authorized cancel_effect_preserved cancel_effect_scope_safe cancel_effect_opened
     cancel_effect_history cancel_effect_transition cancel_effect_released cancel_effect_cancelled
@@ -286,7 +293,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:pending_|report_|confirm_|lineage_|location_|queue_|posting_|retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]
