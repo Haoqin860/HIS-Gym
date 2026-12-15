@@ -1,6 +1,10 @@
 {
   "family": "households",
   "selectors": [
-    "households:gnuhealth-p01-roster"
+    "households:gnuhealth-p02-roster",
+    "households:gnuhealth-p03-roster",
+    "households:gnuhealth-p04-roster",
+    "households:gnuhealth-p05-roster",
+    "households:gnuhealth-p06-roster"
   ]
 }
