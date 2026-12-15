@@ -140,6 +140,21 @@ class NativeDirectory(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "coverage"):
                 m._records(q, [])
 
+    def test_no_grant_is_silently_ignored(self):
+        from unittest.mock import Mock
+
+        m = self.m
+        observed = []
+        site = Mock()
+        site.has_permission.side_effect = lambda model, op, *, user: observed.append((model, op, user))
+        m._check_role(site)
+        self.assertEqual(len(set(observed)), 8 * len(m.ward.MUTATIONS))
+        for item in observed:
+            self.assertEqual(item[2], m.ACTOR)
+            site.has_permission.side_effect = lambda model, op, *, user: (model, op, user) == item
+            with self.assertRaisesRegex(RuntimeError, "dictionary_mutation_grant_[a-z]+_" + item[1]):
+                m._check_role(site)
+
     def test_guards_and_read_receipts(self):
         from unittest.mock import Mock
 

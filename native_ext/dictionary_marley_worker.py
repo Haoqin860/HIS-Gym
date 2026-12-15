@@ -85,6 +85,22 @@ def _seed(frappe, demo):
         )
 
 
+def _check_role(frappe):
+    # Only fixed slot names and operation names may appear in the operator receipt.
+    for tag, model in (
+        ("template", TEMPLATE),
+        ("unit", UNIT),
+        ("sample", SAMPLE),
+        ("lab", "Lab Test"),
+        ("patient", "Patient"),
+        ("encounter", "Patient Encounter"),
+        ("dept", "Medical Department"),
+        ("group", "Item Group"),
+    ):
+        for op in ward.MUTATIONS:
+            check(not frappe.has_permission(model, op, user=ACTOR), f"dictionary_mutation_grant_{tag}_{op}")
+
+
 def _install(site, secret, demo, zone):
     import frappe
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
@@ -140,19 +156,7 @@ def _install(site, secret, demo, zone):
                 and frappe.has_permission(model, "read", user=ACTOR),
                 "dictionary_permission",
             )
-        for model in (
-            *READ,
-            SAMPLE,
-            "Lab Test",
-            "Patient",
-            "Patient Encounter",
-            "Medical Department",
-            "Item Group",
-        ):
-            check(
-                not any(frappe.has_permission(model, op, user=ACTOR) for op in ward.MUTATIONS),
-                "dictionary_mutation_grant",
-            )
+        _check_role(frappe)
         check(
             frappe.db.get_value("User", ACTOR, "time_zone") == paired.USER_ZONE
             and frappe.db.get_single_value("System Settings", "time_zone") == zone,
