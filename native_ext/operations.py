@@ -18,8 +18,8 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations")
-TRANSITIONS = ("cancellations",)
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules")
+TRANSITIONS = ("cancellations","reschedules")
 READ = ("choose", "laboratory", "charts", *(f for f in ALIGNED if f not in TRANSITIONS))
 AUDITED = (*READ, *TRANSITIONS)
 FAMILIES = (*EDIT, "agenda", *AUDITED)
@@ -75,10 +75,12 @@ def describe(family, name):
                 if family == "completions"
                 else "lab_directory"
                 if family == "directory"
+                else "stock_movements"
+                if family=="stocks"
                 else "patient_list"
                 if family == "registrations"
                 else "appointment_list"
-                if family in ("bookings", "cancellations")
+                if family in ("bookings", "cancellations", "reschedules")
                 else "inpatient_records"
                 if condition in m.WARD
                 else "outpatient_records"
@@ -143,7 +145,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -166,6 +168,10 @@ _SCORE_CODES = frozenset(
     cancel_effect_authorized cancel_effect_preserved cancel_effect_scope_safe cancel_effect_opened
     cancel_effect_history cancel_effect_transition cancel_effect_released cancel_effect_cancelled
     cancel_handoff cancel_controls cancel_episode cancel_verifier cancel_reference cancel_terminal cancel_replay
+    retime_positive retime_negative retime_omission retime_disclosure retime_certificate retime_facts
+    retime_handoff retime_controls retime_episode retime_verifier retime_reference retime_terminal retime_replay
+    stock_fields stock_movement stock_foil stock_type stock_missing stock_duplicate stock_veto stock_stage
+    stock_excess stock_native_ledger stock_display stock_movements stock_structure
     bedcheck_shape bedcheck_intact bedcheck_permutation bedcheck_omission bedcheck_veto
     bedcheck_stage bedcheck_inventory registration_shape registration_reference registration_stage
     booking_stage booking_drift booking_record booking_structure booking_pair booking_boundary booking_hold
@@ -268,7 +274,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:retime_|stock_|cancel_|bedcheck_|registration_|booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]

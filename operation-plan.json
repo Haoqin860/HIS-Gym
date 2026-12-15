@@ -1,6 +1,6 @@
 {
-  "family": "cancellations",
+  "family": "reschedules",
   "selectors": [
-    "cancellations:gnuhealth-p01-cancel"
+    "reschedules:gnuhealth-p01-retime"
   ]
 }
