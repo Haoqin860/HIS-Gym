@@ -139,8 +139,15 @@ const rect=e=>{
  const over=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
  return e.contains(over)||(over?.contains(e)&&getComputedStyle(e).pointerEvents==='none')?b:null;
 };
-const caps=all("label,.form-label").filter(e=>rect(e)&&/^appointment\s*:?$/i.test(e.innerText.trim()));
-const inputs=all(".form-many2one input:not([type=hidden])").filter(e=>rect(e)&&
+const tabs=all('a[role=tab][aria-controls]').filter(e=>rect(e)&&
+    /^administrative$/i.test(e.innerText.trim()));
+const pane=tabs.length?document.getElementById(tabs[0].getAttribute("aria-controls")):root;
+if(tabs.length>1||!pane||!root.contains(pane)||!pane.getClientRects().length)return null;
+// A Sao table cell and its own label can both carry the form-label class.
+// Collapse ancestor/descendant pairs only. Two sibling captions are ambiguous.
+const candidates=all("label,.form-label",pane).filter(e=>rect(e)&&/^appointment\s*:?$/i.test(e.innerText.trim()));
+const caps=candidates.filter(e=>!candidates.some(c=>e!==c&&e.contains(c)));
+const inputs=all(".form-many2one input:not([type=hidden])",pane).filter(e=>rect(e)&&
    !e.closest('.treeview,.filter-box,.dropdown-menu'));
 const links=inputs.filter(e=>caps.some(label=>{
    if((label.htmlFor&&label.htmlFor===e.id)||(label.id&&label.id===e.getAttribute("aria-labelledby")))

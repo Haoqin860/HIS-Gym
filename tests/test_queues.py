@@ -237,6 +237,15 @@ class SaoQueue(unittest.TestCase):
                     return page.evaluate("s=>new Function(s)()", gnu.ui._BACKLINK)
 
                 self.assertEqual(link(), {"code": "AB0C1D2E3"})
+                page.locator("label").evaluate("""e=>{
+                    const c=document.createElement('span'); c.className='form-label';
+                    e.replaceWith(c);c.append(e);
+                }""")
+                self.assertEqual(link(), {"code": "AB0C1D2E3"})
+                page.locator("#tabs").evaluate("""e=>e.insertAdjacentHTML(
+                  'beforeend','<label id=second>Appointment:</label>')""")
+                self.assertIsNone(link())
+                page.locator("#second").evaluate("e=>e.remove()")
                 page.locator("#related").evaluate("e=>e.style.width='25px'")
                 self.assertEqual(link()["open"]["type"], "click")
                 page.locator("img").evaluate("e=>e.title='Clear the field'")
