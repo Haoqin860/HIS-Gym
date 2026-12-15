@@ -176,6 +176,11 @@ class Desk(unittest.TestCase):
                 self.assertIsNone(read("select"))
                 display("<span>Confirmed</span>")
                 self.assertEqual(read("saved"), {"saved": True})
+                display(
+                    '<span>Confirmed</span><div class="modal">User secret has no permission to create Fee Validity</div>'
+                )
+                self.assertIsNone(read("saved"))
+                self.assertEqual(read("diag"), "dialog_rights_billing_principal_create")
                 display('<span>Confirmed</span><div class="indicator-pill">Not Saved</div>')
                 self.assertIsNone(read("saved"))
             finally:

@@ -433,6 +433,15 @@ if(mode==="diag"){
   /fee validity|payment|invoice/i.test(labels)?"billing":"",
   /patient|customer|practitioner/i.test(labels)?"person":"",
   /appointment type/i.test(labels)?"kind":"",
+  /\b(?:event|calendar)\b/i.test(labels)?"calendar":"",
+  /\b(?:healthcare|system) settings\b/i.test(labels)?"settings":"",
+  /\b(?:department|service unit|company)\b/i.test(labels)?"facility":"",
+  /\b(?:doctype|document type|docperm)\b/i.test(labels)?"doctype":"",
+  /\b(?:role|user)\b/i.test(labels)?"principal":"",
+  /\b(?:access|view|read|fetch)\b/i.test(labels)?"read":"",
+  /\b(?:save|write|edit|change|update|amend)\b/i.test(labels)?"write":"",
+  /\b(?:insert|create|add)\b/i.test(labels)?"create":"",
+  /\b(?:allow|allowed|denied|prohibited|forbidden)\b/i.test(labels)?"access":"",
   /error|traceback|exception/i.test(labels)?"exception":""].filter(Boolean).join("_")||"other";
 }
 if(blocked)return null;
@@ -598,7 +607,7 @@ class Desk(booking.Desk):
         except shared._Diagnostic:
             state = self.browser.evaluate(_CONFIRM, "diag", self.path)
             if not isinstance(state, str) or not re.fullmatch(
-                r"(?:other|dialog|overlay|rights|validation|collision|billing|person|kind|exception|_)+",
+                r"(?:other|dialog|overlay|rights|validation|collision|billing|person|kind|calendar|settings|facility|doctype|principal|read|write|create|access|exception|_)+",
                 state,
             ):
                 state = "unknown"
