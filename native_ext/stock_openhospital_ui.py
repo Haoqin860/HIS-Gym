@@ -136,26 +136,50 @@ class Visible:
         check(len(filters(cells)) == 2, "date_filters")
         check(not any(c.kind == "cell" for c in cells), "start_filter")
 
-    def _filter(self, perform, start, end):
-        pair = [date.fromisoformat(d).strftime("%d/%m/%Y") for d in (start, end)]
+    def _edit_range(self, perform, pair):
+        # Keep focus transitions inside the visible stock window. A slow first
+        # focus can leave the old date in place. Re-select that complete field
+        # at most once. Never issue a filter for an unknown or partial range.
         for i, value in enumerate(pair):
 
             def resolved():
-                pair_fields = filters(self._frame())
-                return (
-                    pair_fields
-                    if len(pair_fields) == 2 and [f.text for f in pair_fields[:i]] == pair[:i]
-                    else None
+                fields = filters(self._frame())
+                if len(fields) == 2 and [f.text for f in fields[:i]] == pair[:i]:
+                    return fields
+
+            for attempt in range(2):
+                fields = self._wait(resolved, "stock_filter_pair", seconds=4, required=False)
+                check(fields, "filter_pair")
+                if fields[i].text == value:
+                    break
+                click = self._position(fields[i], None)
+                perform(dict(click, type="move"))
+                fresh = resolved()
+                check(fresh == fields and self._position(fresh[i], None) == click, "filter_moved")
+                perform(click)
+                perform({"type": "press", "key": "Ctrl+a"})
+                perform({"type": "type", "text": value})
+                perform({"type": "press", "key": "Home"})
+                perform({"type": "press", "key": "Tab"})
+
+                def changed():
+                    current = resolved()
+                    return current and current[i].text == value
+
+                if self._wait(changed, "stock_edit", seconds=2, required=False):
+                    break
+                current = filters(self._frame())
+                where = "from" if i == 0 else "through"
+                check(len(current) == 2, where + "_incomplete")
+                check([f.text for f in current[:i]] == pair[:i], where + "_other")
+                check(
+                    attempt == 0,
+                    where + "_unchanged" if current[i].text == fields[i].text else where + "_different",
                 )
 
-            fields = self._wait(resolved, "stock_filter_pair", seconds=4, required=False)
-            check(fields, "filter_pair")
-            if fields[i].text == value:
-                continue
-            self._click(perform, fields[i])
-            perform({"type": "press", "key": "Ctrl+a"})
-            perform({"type": "type", "text": value})
-            perform({"type": "press", "key": "Tab"})
+    def _filter(self, perform, start, end):
+        pair = [date.fromisoformat(d).strftime("%d/%m/%Y") for d in (start, end)]
+        self._edit_range(perform, pair)
 
         def dates(cells):
             return [f.text for f in filters(cells)] == pair
