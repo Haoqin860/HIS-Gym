@@ -6,7 +6,7 @@ import sqlite3
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from hisgym.rubric import fingerprint
 from native_ext import movement_events as ev
@@ -89,6 +89,30 @@ def gnu_answer(p):
 
 
 class Matched(unittest.TestCase):
+    def test_scoped_login_stabilizes_target_and_checks_focus_without_typing(self):
+        def bounded(probe, message, budget):
+            for _ in range(5):
+                if result := probe():
+                    return result
+            raise ValueError(message)
+
+        old = {"type": "click", "x": 30, "y": 110}
+        current = {**old, "y": 220}
+        selector = ".ask-dialog #ask-dialog-entry[type='password']"
+        with patch.object(g.ward.gh, "_wait", bounded):
+            for focused in (False, True):
+                station = Mock()
+                station.gui.visible.side_effect = [None, old, current, current]
+                station.gui.script.return_value = focused
+                if focused:
+                    g.ward.Reader._login_control(station, selector, focus=True)
+                else:
+                    with self.assertRaisesRegex(ValueError, "ward_login_focus"):
+                        g.ward.Reader._login_control(station, selector, focus=True)
+                station.gui.act.assert_called_once_with(current)
+                self.assertEqual(station.gui.script.call_args.args[1], selector)
+                self.assertNotIn("value", station.gui.script.call_args.args[0])
+
     def test_no_scope_or_prompt_drift(self):
         self.assertEqual(len(m.pairs()), 6)
         for p, (a, b) in enumerate(m.pairs(), 1):
@@ -227,6 +251,93 @@ class Matched(unittest.TestCase):
         one["moves"][1]["src"] = one["moves"][0]["src"]
         with self.assertRaises(ValueError):
             g._project(rows, 2)
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "offline Chromium geometry")
+    def test_child_form_overlay_allows_only_the_current_visible_row(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1220, "height": 720})
+                page.set_content("""
+                <style>
+                #freeze {position:fixed;inset:0;z-index:3;background:rgba(0,0,0,.45)}
+                .form-in-grid {position:relative;z-index:4;background:white}
+                .grid-row {width:500px} .grid-static-col {width:250px}
+                </style>
+                <div class=form-layout><div data-fieldname=inpatient_occupancies><div class=grid-body>
+                <div class="grid-row grid-row-open"><div class="form-in-grid">
+                  <div class=grid-form-heading>Editing Row #<span class=grid-form-row-index>1</span>
+                  <button class=grid-collapse-row>Collapse</button><button>Delete</button></div>
+                  <div data-fieldname=service_unit><div class=control-value>W112233 BD123456</div></div>
+                  <div data-fieldname=check_in><input readonly value="2025-04-17 23:56"></div>
+                  <div data-fieldname=check_out><label>Check Out</label><input readonly
+                    value="2025-04-18 00:04"></div></div></div>
+                <div class=grid-row><div data-fieldname=service_unit>W112233 BDABCDEF</div>
+                <button class=btn-open-row>Open</button></div></div></div></div>
+                <div id=freeze class="modal-backdrop grid-form"></div>""")
+
+                def probe(idx, phase="observe"):
+                    return page.evaluate(
+                        "(a)=>(function(){" + w._TIMELINE + "}).apply(null,a)",
+                        [page.evaluate("location.pathname"), idx, phase],
+                    )
+
+                actual = probe(0)
+                self.assertEqual(actual["count"], 2)
+                self.assertEqual(actual["record"]["bed"], "BD123456")
+                self.assertEqual(actual["record"]["closed"], "2025-04-18 00:04")
+                self.assertTrue(
+                    page.evaluate(
+                        "a=>document.elementFromPoint(a.x,a.y).matches('.grid-collapse-row')", actual["close"]
+                    )
+                )
+                self.assertIsNone(probe(0, "closed"))
+                self.assertEqual(probe(1), {"missing": "unexpected_row"})
+                page.locator("#freeze").evaluate("e=>e.classList.remove('grid-form')")
+                self.assertIsNone(probe(0))
+                page.locator("#freeze").evaluate("e=>e.classList.add('grid-form')")
+                page.locator(".grid-form-row-index").evaluate("e=>e.innerText='2'")
+                self.assertEqual(probe(0), {"missing": "detail_heading"})
+                page.locator(".grid-form-row-index").evaluate("e=>e.innerText='1'")
+                page.locator("[data-fieldname=check_out] input").evaluate("e=>e.value=''")
+                self.assertIsNone(probe(0)["record"]["closed"])
+                page.locator("[data-fieldname=check_out]").evaluate("e=>e.style.display='none'")
+                self.assertNotIn("record", probe(0))
+                page.locator(".grid-row-open").evaluate(
+                    "e=>{e.classList.remove('grid-row-open'); e.append('W112233 BD123456')}"
+                )
+                page.locator(".form-in-grid").evaluate("e=>e.style.display='none'")
+                page.locator("#freeze").evaluate("e=>e.remove()")
+                self.assertEqual(probe(0, "closed"), {"closed": True, "count": 2})
+                self.assertEqual(probe(1)["action"]["type"], "click")
+            finally:
+                browser.close()
+
+    def test_row_visits_reject_drift_during_collapse(self):
+        desk = w.Desk(None, {})
+        click = {"type": "click", "x": 100, "y": 105}
+        records = [{"bed": "BD123456"}, {"bed": "BDABCDEF"}]
+        for changed in (False, True):
+
+            def stable(field, script, route, index, phase):
+                self.assertEqual(route, "/demo")
+                if phase == "observe":
+                    return {"record": records[index], "count": 2, "close": click}
+                return {"closed": True, "count": 3 if changed else 2}
+
+            desk.stable = stable
+            steps = desk.timeline("/demo")
+            self.assertEqual(next(steps), {"action": click})
+            if changed:
+                with self.assertRaisesRegex(w.shared._Diagnostic, "history_collapse_changed"):
+                    next(steps)
+            else:
+                self.assertEqual(next(steps), {"action": click})
+                with self.assertRaises(StopIteration) as caught:
+                    next(steps)
+                self.assertEqual(caught.exception.value, records)
 
     @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "offline Chromium geometry")
     def test_rendered_transfer_fields_only(self):

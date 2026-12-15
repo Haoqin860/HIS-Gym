@@ -443,9 +443,26 @@ class Reader(base.Reader):
         flags = {k: k in events for k in ("login", "cohort", "ward_read")}
         print("GNU_WARD_LIST", json.dumps(flags, sort_keys=True), flush=True)
 
+    def _login_control(self, selector, *, focus=False):
+        """Wait out modal placement and confirm the intended field before typing."""
+        previous = None
+
+        def stable():
+            nonlocal previous
+            point = self.gui.visible(selector)
+            same = previous == point
+            previous = point
+            return point if same else None
+
+        self.gui.act(gh._wait(stable, "ward_login_control", 20))
+        if focus:
+            gh._wait(lambda: self.gui.script(
+                "return document.activeElement.matches(arguments[0]) && !document.activeElement.disabled",
+                selector), "ward_login_focus", 3)
+
     def enter(self):
         require(self.initial is not None and self.role is None, "ward_order")
-        stage = "login"
+        stage = "login_browser"
         try:
             profile = self.service / self.roles[0]
             self._directory(profile)
@@ -453,15 +470,18 @@ class Reader(base.Reader):
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
             # Keep the same native viewport for the policy and scripted reader.
             self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
-            send, click = self.gui.act, self.gui.click_on
             for selector, text in (("#database", gh.DB), ("#login", self.login)):
-                send(click(".login-dialog " + selector))
-                send({"type": "type", "text": text})
-            send(click(".login-dialog button[type='submit']"))
-            send(click(".ask-dialog #ask-dialog-entry[type='password']"))
-            send({"type": "type", "text": self.secrets.pop(self.roles[0])})
-            send(click(".ask-dialog .modal-footer button.btn-primary"))
-            click("#global-search-entry")
+                stage = "login_database" if selector == "#database" else "login_user"
+                self._login_control(".login-dialog " + selector, focus=True)
+                self.gui.act({"type": "type", "text": text})
+            stage = "login_challenge"
+            self._login_control(".login-dialog button[type='submit']")
+            self._login_control(".ask-dialog #ask-dialog-entry[type='password']", focus=True)
+            stage = "login_confirm"
+            self.gui.act({"type": "type", "text": self.secrets.pop(self.roles[0])})
+            self._login_control(".ask-dialog .modal-footer button.btn-primary")
+            stage = "login_home"
+            self.gui.click_on("#global-search-entry")
             self.role = self.roles[0]
             stage = "list"
             self.desk = self.desk_class(self.gui, self.query["series"], self.date_format,

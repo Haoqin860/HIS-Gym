@@ -209,15 +209,31 @@ class Oracle(ward.Oracle):
 # A public route guards navigation. It never supplies a stay identifier.
 # Read display text, visible inputs and labeled blank cells only. The form's
 # route, child IDs, JS model values and internal Frappe data are not answers.
+_GENERIC_OVERLAY = 'if ([...document.querySelectorAll("#freeze, .modal-backdrop")].some(box)) return null;'
+check(ward._DOM.strip().endswith(_GENERIC_OVERLAY), "history_overlay_pin")
 _TIMELINE = (
-    paired._selectors(ward._DOM)
+    paired._selectors(ward._DOM.strip().removesuffix(_GENERIC_OVERLAY))
     + r"""
-const [path]=arguments;
+const [path,cursor,phase]=arguments;
 if(location.pathname.replace(/\/$/,"")!==path) return null;
 const all=(sel,root=document)=>[...root.querySelectorAll(sel)];
 const control=".form-layout [data-fieldname=inpatient_occupancies]";
 const data=(field,root)=>all('[data-fieldname="'+field+'"]',root).filter(box);
 const hit=e=>box(e) && visible(e);
+const overlay=all("#freeze,.modal-backdrop").filter(box);
+const details=all(".grid-row-open",document).filter(box);
+const openedRow=details.length===1?details[0]:null;
+const expanded=openedRow?.querySelector(".form-in-grid");
+const projected=Number.isInteger(cursor);
+if(all(".modal,[role=dialog]").some(box)) return null;
+if(overlay.length || details.length) {
+    // Frappe adds a specific backdrop while one child form is expanded.
+    // It must not be used to inspect another grid, or anything behind it.
+    if(!projected || phase==="closed" || !openedRow || !box(expanded) ||
+       !openedRow.closest(control) || overlay.length!==1 ||
+       !overlay[0].matches("#freeze.modal-backdrop.grid-form") ||
+       overlay[0].innerText.trim()) return null;
+}
 let scroll,expand;
 function reveal(c) {
     const pane=c.closest(".tab-pane");
@@ -251,42 +267,66 @@ function locate(row,field) {
     }
 }
 for(const c of all(control)){
-    expand ||= reveal(c);
-    if(!box(c)) continue;
-    const rows=all(".grid-body .grid-row",c).filter(box);
+    if(!openedRow) expand ||= reveal(c);
+    if(!box(c) || openedRow && !c.contains(openedRow)) continue;
+    const rows=all(".grid-body .grid-row",c).filter(e=>box(e) && e.closest(control)===c);
+    if(projected && !rows[cursor]) return {missing:"sequence"};
+    if(openedRow && openedRow!==rows[cursor]) return {missing:"unexpected_row"};
+    if(projected && phase==="closed") return {closed:true,count:rows.length};
     const result=[];
     const header=c.querySelector(".grid-heading-row,.grid-header");
     let issue="rows";
-    for(const row of rows){
-        const wrapper=all(".grid-form,.form-in-grid",row).find(box);
+    for(const row of (projected?[rows[cursor]]:rows)){
+        const wrapper=all(".form-in-grid",row).find(box);
+        if(!!wrapper !== !!openedRow) return null;
+        const scope=wrapper||row;
+        let close;
+        if(wrapper){
+            const index=wrapper.querySelector(".grid-form-row-index");
+            const collapse=all(".grid-form-heading button.grid-collapse-row", wrapper).filter(clickable=>click(clickable));
+            if(!hit(index) || index.innerText.trim()!==String(cursor+1) || collapse.length!==1)
+                return {missing:"detail_heading"};
+            close=click(collapse[0]);
+        }
         let bed,area;
-        for(const cell of data("service_unit",row)){
+        for(const cell of data("service_unit",scope)){
             bed ||= token(cell,/\bBD[A-F0-9]{6}\b/);
             area ||= token(cell,/\bW[A-F0-9]{6}\b/);
+            const service=capture(scope,"service_unit");
+            if(/^W[A-F0-9]{6} BD[A-F0-9]{6}$/.test(service)){
+                [area,bed]=service.split(" ");
+            }
         }
-        const opened=capture(row,"check_in"), closed=capture(row,"check_out");
+        const opened=capture(scope,"check_in"), closed=capture(scope,"check_out");
         // A release cell must be visible under its native heading or an
         // explicit unselected 'left' control must be readable on this row.
         let current=false;
         if(!closed){
-            const named=header && data("check_out",header).some(e=>hit(e) && /check\s*out/i.test(e.innerText));
-            current=!!named && data("check_out",row).some(e=>hit(e) &&
+            const named=!wrapper && header && data("check_out",header).some(e=>hit(e) && /check\s*out/i.test(e.innerText));
+            current=!!named && data("check_out",scope).some(e=>hit(e) &&
                 e.matches(".grid-static-col,.grid-column,.col") && !e.innerText.trim() &&
                 !all("input",e).some(input=>box(input) && input.value));
-            for(const box of data("left",row)){
-                const flag=box.querySelector('input[type=checkbox]');
-                if(hit(flag) && !flag.checked && /\bleft\b/i.test(box.innerText)) current=true;
+            for(const field of data("left",scope)){
+                const flag=field.querySelector('input[type=checkbox]');
+                if(hit(flag) && !flag.indeterminate && !flag.checked && /\bleft\b/i.test(field.innerText)) current=true;
+            }
+            if(wrapper) for(const field of data("check_out",scope)){
+                const label=all("label",field).some(e=>hit(e) && /^check\s*out:?$/i.test(e.innerText.trim()));
+                const cells=all("input,.control-value,.like-disabled-input",field).filter(hit);
+                if(label && cells.length && cells.every(e=>!text(e))) current=true;
             }
         }
         if(bed && area && opened && (closed||current)){
-            result.push({bed,area,opened,closed:closed||null});
+            const record={bed,area,opened,closed:closed||null};
+            if(projected) return {record,close:close||null,count:rows.length};
+            result.push(record);
             continue;
         }
         issue=!bed || !area?"service_unit":!opened?"check_in":"check_out";
-        const shift=locate(row,issue);
+        const shift=locate(scope,issue);
         if(shift) return {action:shift};
         if(!wrapper){
-            const toggle=all(".btn-open-row,.grid-row-open",row).find(box);
+            const toggle=all(".btn-open-row",row).find(box);
             if(click(toggle)) return {action:click(toggle)};
             scroll ||= move(toggle) || move(row);
         }
@@ -338,17 +378,32 @@ class Desk(paired.Desk):
         status = (row.get("status") or (yield from self.field(route, "status"))).lower()
         check(status == "admitted", "history_visible_status")
         admission = paired._visible_time((yield from self.field(route, "admission")))
-        for _ in range(14):
-            result = self.stable("history_grid", _TIMELINE, route)
+        rows = yield from self.timeline(route)
+        answer = visible_answer(target, admission, rows)
+        self.clocks = [p["start"] for p in answer["intervals"]]
+        yield {"records": answer}
+
+    def timeline(self, route):
+        # Only one grid row can be opened at a time. Bind each expanded
+        # panel to its visible ordinal and close it before moving on.
+        rows, expected = [], None
+        for _ in range(28):
+            result = self.stable("history_grid", _TIMELINE, route, len(rows), "observe")
             if "action" in result:
                 yield result
                 continue
             if "missing" in result:
                 raise shared._Diagnostic("history_visible_" + result["missing"])
-            answer = visible_answer(target, admission, result["rows"])
-            self.clocks = [p["start"] for p in answer["intervals"]]
-            yield {"records": answer}
-            return
+            if expected is None:
+                expected = result["count"]
+            check(0 < expected == result["count"], "history_grid_size")
+            if result["close"]:
+                yield {"action": result["close"]}
+                closed = self.stable("history_collapse", _TIMELINE, route, len(rows), "closed")
+                check(closed == {"closed": True, "count": expected}, "history_collapse_changed")
+            rows.append(result["record"])
+            if len(rows) == expected:
+                return rows
         raise shared._Diagnostic("history_grid_navigation")
 
 
