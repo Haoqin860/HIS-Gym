@@ -1,6 +1,10 @@
 {
   "family": "accessions",
   "selectors": [
-    "accessions:gnuhealth-p01-origin"
+    "accessions:gnuhealth-p02-origin",
+    "accessions:gnuhealth-p03-origin",
+    "accessions:gnuhealth-p04-origin",
+    "accessions:gnuhealth-p05-origin",
+    "accessions:gnuhealth-p06-origin"
   ]
 }
