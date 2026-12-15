@@ -107,6 +107,22 @@ if(phase==="close"){
      .find(e=>click(e)&&!e.disabled);
  return close?{action:click(close)}:null;
 }
+if(phase==="pasteBox"||phase==="pasted"){
+ const inputs=all("#navbar-search, .navbar input.search-bar, .navbar .search-bar input").filter(e=>
+    e.matches('input:not([type=password])')&&!e.disabled&&!e.readOnly&&seen(e)&&click(e));
+ if(inputs.length!==1)return null;
+ const el=inputs[0];
+ if(phase==="pasteBox")return el.value?null:{action:click(el)};
+ if(document.activeElement!==el||el.selectionStart!==el.selectionEnd)return null;
+ return key.test(el.value)&&path===base+"/"+el.value?{value:el.value}:null;
+}
+if(phase==="identity"){
+ const t=headings().find(v=>key.test(v)&&path===base+"/"+v);
+ if(t)return {value:t};
+ const sub=all(".page-head h6, .page-head .sub-heading, .page-head .title-sub-text")
+      .filter(e=>click(e)&&getComputedStyle(e).cursor==="copy"&&txt(e));
+ return sub.length===1?{copy:click(sub[0])}:null;
+}
 if(phase==="field"&&name==="name"){
  const t=headings().find(v=>key.test(v)&&path===base+"/"+v);
  if(t)return {value:t};
@@ -183,6 +199,20 @@ class Desk(ward.Desk):
             yield step
         raise shared._Diagnostic("report_scroll_" + field)
 
+    def identity(self, kind, path):
+        shown = self.probe("identity", kind, path)
+        if "value" in shown:
+            return shown["value"]
+        # A click on Desk's visibly marked copy subtitle is a normal UI
+        # action. Read only text painted in an initially blank search field.
+        yield {"action": shown["copy"]}
+        yield self.probe("pasteBox", kind, path)
+        yield {"action": {"type": "press", "key": "Control+v"}}
+        value = self.probe("pasted", kind, path)["value"]
+        for key in ("Control+a", "Backspace", "Escape"):
+            yield {"action": {"type": "press", "key": key}}
+        return value
+
     def candidate(self, kind):
         routes = [r["path"] for r in self.probe("list", kind)]
         check(len(set(routes)) == len(routes), "report_duplicates")
@@ -191,7 +221,7 @@ class Desk(ward.Desk):
             check(sorted(routes) == sorted(r["path"] for r in current), "report_changed")
             yield dict(action=next(r["action"] for r in current if r["path"] == path))
             self.probe("opened", kind, path)
-            ident = yield from self.value(kind, path, "name")
+            ident = yield from self.identity(kind, path)
             check(ID.fullmatch(ident), "report_id")
             if kind == "report" and ident == self.query["report"]:
                 return path, ident
@@ -226,7 +256,7 @@ class Desk(ward.Desk):
             raise shared._Diagnostic("report_order_link")
         source = follow["path"]
         self.probe("opened", "order", source)
-        request = yield from self.value("order", source, "name")
+        request = yield from self.identity("order", source)
         check(request == follow["value"], "report_request_reference")
         request_state = yield from self.value("order", source, "status")
         check((yield from self.value("order", source, "patient")) == patient, "report_patient_reference")
