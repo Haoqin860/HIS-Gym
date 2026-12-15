@@ -1,0 +1,170 @@
+"""Reference nurse. Action targets and identifiers must be painted on the GUI."""
+
+from __future__ import annotations
+
+if __package__:
+    from . import occupancy_events as events
+    from . import ward_marley_worker as ward
+else:
+    import occupancy_events as events
+    import ward_marley_worker as ward
+
+check = ward.check
+# The selector is a guard for staying inside the requested form. Never use
+# a link target to fill in an absent list label, admission or patient code.
+_TOOLS = (
+    ward._DOM.split('if ([...document.querySelectorAll("#freeze,')[0]
+    + r"""
+const [path,phase,desired,transfer] = arguments;
+const all=(root,sel)=>Array.from(root.querySelectorAll(sel));
+const text=el=>(el?.innerText||"").trim().replace(/\s+/g," ");
+const unitCode=/\bW[A-F0-9]{6}-B[A-F0-9]{6}\b/;
+if(location.pathname.replace(/\/$/,"")!==path)return null;
+if(!all(document,".form-layout").some(box) || all(document,"#freeze").some(box))return null;
+const modals=all(document,".modal").filter(box);
+const card=modals.length===1?modals[0]:null;
+function tabs(control){
+  const pane=control.closest(".tab-pane");
+  if(pane&&!box(pane)){
+    const tab=all(document,".nav-link,[role=tab]").find(el=>click(el)&&
+      (el.hash==="#"+pane.id||el.getAttribute("aria-controls")===pane.id||
+       el.getAttribute("data-target")==="#"+pane.id));
+    if(tab)return click(tab)
+  }
+  const head=control.closest(".form-section")?.querySelector(".section-head.collapsed");
+  return click(head)||move(control)
+}
+function input(root,key){
+ return all(root,"[data-fieldname='"+key+"'] input:not([type=hidden])").find(visible)
+}
+function display(root,key){
+ const entry=input(root,key);
+ if(entry)return entry.value.trim();
+ for(const control of all(root,"[data-fieldname='"+key+"']")){
+   const val=token(control,unitCode);
+   if(val)return val;
+ }
+ return null
+}
+if(phase==="opened")return modals.length===0;
+if(phase==="invoke"){
+ if(modals.length)return null;
+ const valid=transfer?/^Transfer$/i:/^Admit$/i;
+ const actions=all(document,".page-actions button,.custom-actions button,.form-layout button,"+
+  ".page-head .dropdown-item,.page-actions .btn-group a").filter(el=>box(el)&&valid.test(text(el)));
+ const act=actions.find(el=>click(el)&&!el.disabled);
+ if(act)return {action:click(act),hit:true};
+ for(const el of actions){if(move(el))return {action:move(el)}}
+ if(transfer){
+   for(const control of all(document,".form-layout [data-fieldname=btn_transfer]")){
+     const action=tabs(control);
+     if(action)return {action}
+   }
+ }else{
+   const more=all(document,".page-actions button,.custom-actions button")
+     .find(b=>click(b)&&/^(?:Actions|More)$/i.test(text(b)));
+   if(more)return {action:click(more)}
+ }
+ return null
+}
+if(phase==="after"){
+ if(modals.length||all(document,".modal-backdrop").some(box))return null;
+ const rows=all(document,".form-layout [data-fieldname=inpatient_occupancies]");
+ for(const form of rows){
+   const rendered=all(form,".grid-body .grid-row").filter(box);
+   for(const row of rendered){
+      const value=token(row,unitCode);
+      if(value===desired)return {bed:value}
+   }
+   const last=rendered[rendered.length-1];
+   if(last&&move(last))return {action:move(last)};
+   const button=last?.querySelector(".btn-open-row");
+   if(button&&click(button))return {action:click(button)};
+   const action=tabs(form);
+   if(action)return {action}
+ }
+ return null
+}
+if(!card)return null;
+const title=card.querySelector(".modal-title");
+if(!title || !box(title) || !(transfer?/^Transfer Patient$/i:/^Admit Patient$/i).test(text(title)))return null;
+if(phase==="source")return {origin:display(card,"leave_from")};
+if(phase==="focus"){
+ const box=input(card,"service_unit");
+ return box&&!box.readOnly&&!box.disabled?click(box):null;
+}
+if(phase==="suggestion"){
+ const el=all(card,".awesomplete li,li[role=option]").filter(row=>click(row)&&token(row,unitCode)===desired);
+ return el.length===1?click(el[0]):null;
+}
+if(phase==="commit"){
+ if(display(card,"service_unit")!==desired)return null;
+ const step=input(card,"check_in");
+ if(!step||!step.value.trim())return null;
+ if(!transfer && (input(card,"expected_discharge")?.value||"").trim())return null;
+ const buttons=all(card,".modal-footer button").filter(b=>click(b)&&!b.disabled&&
+   (transfer?/^Transfer$/i:/^Admit$/i).test(text(b)));
+ return buttons.length===1?click(buttons[0]):null;
+}
+return null;
+"""
+)
+
+
+class Desk(ward.Desk):
+    reviewed = False
+    inspected_id = False
+
+    def inspect(self):
+        route = "/app/inpatient-record/" + self.query["stay"]
+        if not self.inspected_id:
+            visible = self.browser.evaluate(ward._LIST) or []
+            self.inspected_id = any(r["stay"] == self.query["stay"] and r["route"] == route for r in visible)
+        if not self.reviewed and self.browser.evaluate(ward._FORM, route, "opened"):
+            self.reviewed = (
+                self.inspected_id
+                or (self.browser.evaluate(ward._FORM, route, "stay") or {}).get("value") == self.query["stay"]
+            )
+
+    def reference(self):
+        q = self.query
+        transfer = q["task"] == events.TRANSFER
+        queue = self.stable("census", ward._LIST, size=len(self.routes))
+        matches = [r for r in queue if r["stay"] == q["stay"]]
+        check(len(matches) == 1, "occupancy_visible_stay")
+        item = matches[0]
+        route = item["route"]
+        check(route == "/app/inpatient-record/" + q["stay"], "occupancy_routing")
+        yield from self.open_row(route)
+        who = item["patient"] or (yield from self.field(route, "patient"))
+        state = item["status"] or (yield from self.field(route, "status"))
+        check(who == q["patient"], "occupancy_visible_person")
+        check(state.lower() == ("admitted" if transfer else "admission scheduled"), "occupancy_visible_state")
+
+        def see(key):
+            return self.stable("nursing_" + key, _TOOLS, route, key, q["bed"], transfer)
+
+        for _ in range(10):
+            hit = see("invoke")
+            yield {"action": hit["action"]}
+            if hit.get("hit"):
+                break
+        else:
+            raise ward.shared._Diagnostic("occupancy_button")
+        if transfer:
+            check(see("source")["origin"] == q["origin"], "occupancy_visible_prior")
+        yield {"action": see("focus")}
+        yield {"action": {"type": "type", "text": q["bed"]}}
+        yield {"action": see("suggestion")}
+        # The matched vacancy is selected, but no business action has
+        # been submitted yet. The foil stops at this precise boundary.
+        commit = see("commit")
+        yield {"reviewed": True}
+        yield {"action": commit}
+        for _ in range(10):
+            result = see("after")
+            if result.get("bed") == q["bed"]:
+                yield {"records": True}
+                return
+            yield {"action": result["action"]}
+        raise ward.shared._Diagnostic("occupancy_visible_result")
