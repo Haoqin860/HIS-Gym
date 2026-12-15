@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 
 IDENTITIES = "desk-confirm-original-v1"
-VERSION = "desk-confirm-calendar-v2"
+VERSION = "desk-confirm-linked-v3"
 CONFIRM = "UT-1FE15FC9FFBE"
 TASKS = (CONFIRM,)
 ROLE = "front"

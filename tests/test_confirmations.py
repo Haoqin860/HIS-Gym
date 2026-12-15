@@ -219,6 +219,42 @@ class Desk(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_v3_fetches_the_master_on_every_initial_record_and_protects_the_field(self):
+        from unittest.mock import Mock
+
+        w = self.w
+        self.assertEqual(e.VERSION, "desk-confirm-linked-v3")
+        f = Mock()
+        f.db.exists.return_value = False
+        f.db.get_value.return_value = "Female"
+        for p in range(1, 7):
+            rows = e.events(p)
+            f.reset_mock()
+            w._typed(f, dict(records=rows))
+            self.assertEqual(len(f.db.set_value.call_args_list), len(rows))
+            for x, y, row in zip(
+                f.db.get_value.call_args_list, f.db.set_value.call_args_list, rows, strict=True
+            ):
+                self.assertEqual(x.args, ("Patient", row["patient"], "sex"))
+                self.assertEqual(y.args[:2], (w.APPOINTMENT, row["booking"]))
+                self.assertEqual(y.args[2]["patient_sex"], "Female")
+                self.assertNotIn("status", y.args[2])
+                self.assertEqual(y.kwargs, {"update_modified": False})
+        f.db.get_value.return_value = None
+        with self.assertRaises(w.shared._Diagnostic) as caught:
+            w._typed(f, dict(records=rows))
+        self.assertIn("confirm_source_link", str(caught.exception))
+        self.assertIn("BINARY b.patient_sex=BINARY p.sex", w._source())
+        columns = "name patient practitioner duration appointment_date appointment_time modified modified_by status patient_sex".split()
+        self.assertIn(
+            "BINARY OLD.`patient_sex` <=> BINARY NEW.`patient_sex`",
+            " ".join(w._trace_sql(columns, rows[0]["booking"])),
+        )
+        self.assertEqual(
+            w.damage({w.TABLE: [dict(patient_sex="Female")]}, {w.TABLE: [dict(patient_sex=None)]}, True),
+            "fields_sex",
+        )
+
     def test_v1_positions_prompts_and_business_checks_remain_exact(self):
         self.assertEqual(
             e.digest([(e.events(p), e.stage(e.CONFIRM, p)) for p in range(1, 7)]),

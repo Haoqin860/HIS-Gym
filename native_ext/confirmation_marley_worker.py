@@ -125,12 +125,18 @@ def _typed(frappe, demo):
         allow_booking_for="Practitioner",
     ).db_insert()
     for r in demo["records"]:
+        # v3 materializes the DocType's patient.sex fetch during initial
+        # creation in the disposable copy. The v2 db_insert path left this
+        # field unset. Keep it protected by both the trigger and readback.
+        value = frappe.db.get_value("Patient", r["patient"], "sex")
+        check(value == "Female", "confirm_source_link")
         frappe.db.set_value(
             APPOINTMENT,
             r["booking"],
             dict(
                 title=r["patient"] + " with " + r["doctor"],
                 appointment_type=TYPE,
+                patient_sex=value,
                 add_video_conferencing=0,
                 appointment_based_on_check_in=0,
             ),
@@ -143,7 +149,8 @@ def _source():
     original = "b.status IN ('Confirmed','Cancelled')"
     check(raw.count("b.title=b.name") == raw.count(original) == 1, "confirm_booking_projection")
     return raw.replace(
-        "b.title=b.name", f"b.title=CONCAT(b.patient,' with ',b.practitioner) AND b.appointment_type='{TYPE}'"
+        "b.title=b.name",
+        f"b.title=CONCAT(b.patient,' with ',b.practitioner) AND b.appointment_type='{TYPE}' AND BINARY b.patient_sex=BINARY p.sex AND p.sex='Female'",
     ).replace(original, "b.status IN ('Scheduled','Confirmed','Cancelled')")
 
 
