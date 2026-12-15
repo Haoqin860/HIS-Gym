@@ -1,6 +1,10 @@
 {
   "family": "movements",
   "selectors": [
-    "movements:marley-p01-history"
+    "movements:marley-p02-history",
+    "movements:marley-p03-history",
+    "movements:marley-p04-history",
+    "movements:marley-p05-history",
+    "movements:marley-p06-history"
   ]
 }
