@@ -16,7 +16,8 @@ from hisgym.recheck import seal
 from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
-FAMILIES = ("contact", "agenda")
+EDIT = ("contact", "contact_v4")
+FAMILIES = (*EDIT, "agenda")
 
 
 def module(name):
@@ -26,14 +27,14 @@ def module(name):
 
 def names(family):
     m = module(family)
-    if family == "contact":
+    if family in EDIT:
         return [name for pair in m.pairs() for name in pair]
     return [m.selector(i, op) for i in range(2, 7) for op in m.TASKS]
 
 
 def describe(family, name):
     m = module(family)
-    if family == "contact":
+    if family in EDIT:
         from hisgym import matched
         product, profile = m.parse(name)
         site = matched.registry()[matched.PREFIX + f"{product}-p{profile:02}"]["site"]
@@ -66,7 +67,7 @@ def check_site(project):
 
 def preflight(family, name, project):
     m = module(family)
-    if family == "contact":
+    if family in EDIT:
         _, order, pin, _, _ = m._binding(name)
         m._mobile(project, order)
         return pin
@@ -74,7 +75,7 @@ def preflight(family, name, project):
 
 
 def factory(family, name, folder, reference):
-    options = dict(folder=folder) if family == "contact" else {}
+    options = dict(folder=folder) if family in EDIT else {}
     return module(family).factory(name, reference=reference, **options)
 
 
@@ -135,7 +136,7 @@ def accept(family, name, rows, pin):
             and all(x["selector"]==name and x["ok"] is True and x["clean"] is True and
                     x["status"]=="scored" and x["actions"]>0 and type(x["score"]) is int for x in rows)
             and [x["score"] for x in rows]==[1,0,1] and
-            [x["points"] for x in rows]==[100,65 if family=="contact" else 35,100], "Control mismatch")
+            [x["points"] for x in rows]==[100,65 if family in EDIT else 35,100], "Control mismatch")
     for key in ("initial","stage"):
         require(len({r[key] for r in rows})==1 and re.fullmatch("[a-f0-9]{64}",rows[0][key]),
                 "Restore or prompt mismatch")
@@ -148,14 +149,16 @@ def main():
     from pilot import evidence_store
     from pilot.__main__ import PROJECT
     from pilot.runner import write_json
+    from .recovery import enforce_idle
     os.umask(0o077)
+    enforce_idle()
     out=evidence_store.stage(os.environ["ORX_RUN_ID"])
     plan=decode((ROOT/"operation-plan.json").read_bytes())
     family = plan["family"]
     grid=plan["selectors"]
     require(grid and len(grid)==len(set(grid)) and set(grid)<=set(names(family)), "Bad grid")
     m=module(family)
-    if family=="contact":
+    if family in EDIT:
         require(all((a in grid)==(b in grid) for a,b in m.pairs()), "Unpaired order")
     progress(phase="preflight",step=0,of=2,unit="checks")
     check_site(PROJECT)
@@ -199,7 +202,7 @@ def main():
                 rows.append(row)
                 event("WRITE_CONTROL",row)
                 progress(step=len(rows),m={"verified_controls":sum(x["ok"] for x in rows),
-                                           "blocked":sum(x["status"]=="blocked" for x in rows if "status" in x)})
+                                           "blocked":sum(x.get("status")=="blocked" for x in rows)})
             if all(x["ok"] for x in chain):
                 try:
                     record=accept(family,name,chain,sources[name])
@@ -210,7 +213,7 @@ def main():
                     event("WRITE_REJECTED",dict(selector=name,reason="binding_mismatch"))
     progress(phase="export",step=0,of=2,unit="checks")
     paired=[]
-    if family=="contact":
+    if family in EDIT:
         for a,b in m.pairs():
             if a in evidence and b in evidence:
                 try:
@@ -230,7 +233,7 @@ def main():
     event("BENCHMARK_STORAGE",storage)
     progress(step=2,m=dict(project_copy_verified=int(storage["project_copy_verified"])))
     return int(stop or not storage["project_copy_verified"] or len(results)!=len(grid) or
-               (family=="contact" and len(paired)*2!=len(grid)))
+               (family in EDIT and len(paired)*2!=len(grid)))
 
 
 if __name__=="__main__":
