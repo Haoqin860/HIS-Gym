@@ -385,6 +385,33 @@ class Desk:
         first = target()
         if first is None:
             return
+        # If the tab has scrolled, deliberately bring its header back before
+        # attempting an activation. A move alone never selects a new record.
+        if self.probe("master_scroll"):
+            perform(dict(first, type="move"))
+            perform({"type": "scroll", "dx": 0, "dy": -420})
+            time.sleep(.3)
+            first = target()
+            if first is None:
+                return
+            control = self.probe("switch")
+            if control:
+                perform(control)
+                return
+        # The narrow toolbar can hide the icon but retain the tab menu.
+        # Opening the menu can obscure the rows. Check selection before it
+        # opens and require the exact PUID and date on the resulting form.
+        menu = self.probe("master_menu")
+        if menu:
+            if target() is None:
+                return
+            perform(menu)
+            item = wait(lambda: self.probe("master_switch_item"), "master_switch_menu")
+            if item.get("disabled"):
+                raise EpisodeError("clinic_gnu_master_switch_disabled")
+            perform(item)
+            wait(lambda: self.probe("opened"), "master_switch_no_form")
+            return
         perform(first)
         if self.probe("opened"):
             return
@@ -611,6 +638,24 @@ if (mode==='eval_action') {
     return null;
 }
 if (mode==='switch') return button(root,/^switch( view)?\b/i);
+if (mode==='master_menu' || mode==='master_scroll' || mode==='master_switch_item') {
+    if (all('.modal.show,.modal.in,[role=dialog]').some(click)) return null;
+    const bars=all('nav.toolbar',root).filter(e=>painted(e) && e.getClientRects().length);
+    if (bars.length!==1) return null;
+    const nav=bars[0];
+    if (mode==='master_scroll') return nav.getBoundingClientRect().top < 0;
+    const anchors=all('a.navbar-brand.dropdown-toggle',nav).filter(e=>click(e) &&
+        /(?:^|\/\s*)Patients(?:\s*\[readonly\])?$/i.test(e.innerText.trim()));
+    if (anchors.length!==1) return null;
+    const toggle=anchors[0];
+    if (mode==='master_menu') return toggle.getAttribute('aria-expanded')==='true' ? null:click(toggle);
+    if (toggle.getAttribute('aria-expanded')!=='true') return null;
+    const items=all('.dropdown-menu a',toggle.parentElement).filter(e=>visible(e) &&
+        /^switch(?: view)?$/i.test(e.innerText.trim()));
+    if (items.length!==1) return null;
+    const item=items[0];
+    return item.closest('.disabled,[aria-disabled=true]') ? {disabled:true}:click(item);
+}
 if (mode==='all') {
     const link=all('.tab-domain a',root).find(e=>click(e) && /^all\b/i.test(e.innerText.trim()));
     return link? click(link):null;

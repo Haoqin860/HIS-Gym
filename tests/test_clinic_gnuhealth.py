@@ -1,6 +1,7 @@
 """Offline controls. No site dump, native process, model or external API."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -348,6 +349,56 @@ class ClinicTest(unittest.TestCase):
                 with self.assertRaisesRegex(EpisodeError, "master_(open_selection|queue_changed)"):
                     desk._open_checked_master(actions.append,current,current(),"key")
                 self.assertEqual(actions,[hit])
+
+    @patch.object(ui.time, "sleep")
+    def test_reveal_patient_toolbar_for_checked_record_only(self, _):
+        desk = ui.Desk(Mock(), "", "%m/%d/%Y")
+        row = dict(box=CLICK, checked=True, click=CLICK)
+        entries = {"correct": (row, {}), "other": (dict(row, checked=False), {})}
+        menu = dict(CLICK, y=83)
+        item = dict(CLICK, y=95)
+        for disabled in (True, False):
+            actions = []
+            def probe(mode):
+                return {"master_menu": menu, "opened": item in actions,
+                        "master_switch_item": {"disabled": True} if disabled else item}.get(mode)
+            desk.probe = probe
+            if disabled:
+                with self.assertRaisesRegex(EpisodeError,"master_switch_disabled"):
+                    desk._open_checked_master(actions.append, lambda **kw: entries, entries,"correct")
+                self.assertEqual(actions, [menu])
+            else:
+                desk._open_checked_master(actions.append, lambda **kw: entries, entries,"correct")
+                self.assertEqual(actions, [menu, item])
+            actions.clear()
+            with self.assertRaisesRegex(EpisodeError, "master_open_selection"):
+                desk._open_checked_master(actions.append, lambda **kw: entries, entries, "other")
+            self.assertFalse(actions)
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "offline Chromium toolbar")
+    def test_patient_tab_menu_scopes_switch_to_the_visible_patient_tab(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.set_content("""<div id=tabs><nav class=toolbar><div>
+                  <a role=button class="navbar-brand dropdown-toggle"
+                    aria-expanded="false"><span>Health / Patients</span></a>
+                  <ul class=dropdown-menu><li><a style="display:block">Switch</a></li></ul>
+                  </div></nav></div>""")
+                def probe(mode):
+                    return page.evaluate("mode=>(function(){"+ui._VIEW+"})(mode,'EV','')", mode)
+                self.assertEqual(probe("master_menu")["type"],"click")
+                self.assertIsNone(probe("master_switch_item"))
+                page.locator(".dropdown-toggle").evaluate("e=>e.setAttribute('aria-expanded','true')")
+                self.assertEqual(probe("master_switch_item")["type"],"click")
+                page.locator("li").evaluate("e=>e.classList.add('disabled')")
+                self.assertEqual(probe("master_switch_item"),{"disabled":True})
+                page.locator("span").evaluate("e=>e.innerText='Evaluations'")
+                self.assertIsNone(probe("master_switch_item"))
+            finally:
+                browser.close()
 
     @patch.object(ui.time, "sleep")
     def test_master_switch_reappears_after_visible_scroll(self, _):
