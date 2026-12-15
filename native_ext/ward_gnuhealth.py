@@ -68,7 +68,9 @@ def _plan(p):
         (3, day + 60, 1, "hospitalized", None),
         (4, 2 * day - 1, 0, "done", None),
         (5, 2 * day, 1, "hospitalized", None),
-        (6, 480, None, "confirmed", None),
+        # A confirmed registration reserves a real bed. Native record
+        # formatting dereferences that bed even before admission.
+        (6, 480, 0, "confirmed", None),
     ]
     if p % 3:
         specs.append((7, 720, int(p % 3 == 2), "hospitalized", None))
@@ -79,9 +81,8 @@ def _plan(p):
             stay=scope["series"] + _key(p, "S", index)[1:5], patient=_key(p, "PX", person),
             title="Case Twin" if person < 2 else "Case " + _key(p, "T", person),
             state=state, admitted=local(minutes), estimate=local(point + 4 * day),
-            bed=_key(p, "BD", 2 * index) if last is not None else None,
-            ward=_key(p, "W", last) if last is not None else None,
-            status={"hospitalized": "occupied", "done": "to_clean", "confirmed": None}[state],
+            bed=_key(p, "BD", 2 * index), ward=_key(p, "W", last),
+            status={"hospitalized": "occupied", "done": "to_clean", "confirmed": "reserved"}[state],
             previous=_key(p, "BD", 2 * index + 1) if moved is not None else None,
             original=_key(p, "W", first) if first is not None else None,
             moved=local(moved) if moved is not None else None,
@@ -408,6 +409,15 @@ class Reader(base.Reader):
                    and self._actor() == self.users[ROLE] and self._sql("SELECT count(*) FROM ir_session") == str(int(self.old_sessions)+1))
         return matched, "mutation" not in events
 
+    def _list_diagnostics(self):
+        # For calibration failures only. Do not export native responses,
+        # actor IDs, registration codes, raw labels or query text.
+        if not self.audit.is_file():
+            return
+        events = self.audit.read_text().splitlines()
+        flags = {k: k in events for k in ("login", "cohort", "ward_read")}
+        print("GNU_WARD_LIST", json.dumps(flags, sort_keys=True), flush=True)
+
     def enter(self):
         require(self.initial is not None and self.role is None, "ward_order")
         stage = "login"
@@ -429,15 +439,20 @@ class Reader(base.Reader):
             click("#global-search-entry")
             self.role = ROLE
             stage = "list"
-            self.desk = ui.Desk(self.gui, self.query["series"], self.date_format)
+            self.desk = ui.Desk(self.gui, self.query["series"], self.date_format,
+                                expected=len(_plan(self.profile)))
             self.desk.open_list()
             stage = "handoff"
             require(not self._visible("login") and self._session() == (True, True) and self._readonly() and
                     self._snapshot() == self.baseline, "ward_handoff")
             self.screen = dimensions(gh.Adapter.observe(self))
         except EpisodeError:
+            if stage in ("list", "handoff"):
+                self._list_diagnostics()
             raise
         except Exception:
+            if stage in ("list", "handoff"):
+                self._list_diagnostics()
             raise EpisodeError("ward_" + stage) from None
 
     def _visible(self, what):

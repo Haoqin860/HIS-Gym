@@ -1,5 +1,6 @@
 """Screen-only ward census reference. All navigation uses recorded input events."""
 
+import json
 import re
 import time
 from collections import Counter
@@ -23,6 +24,15 @@ def _put(row, key, value):
         raise EpisodeError("ward_visible_conflict_" + key)
 
 
+def _safe_counts(raw):
+    allowed = {"filter", "allTab", "registration", "patient", "puid", "admin", "bed",
+               "status", "tables", "rows", "complete", "cells", "codes", "loading", "dialog",
+               "from", "to", "history"}
+    if type(raw) is not dict:
+        return {}
+    return {k: v for k, v in raw.items() if k in allowed and type(v) is int and 0 < v <= 40}
+
+
 def _parse(display, locale, *, beds=False):
     data = {}
     for label, raw in display:
@@ -34,7 +44,7 @@ def _parse(display, locale, *, beds=False):
         if beds:
             for ward in re.findall(r"\bW[0-9A-F]{6}\b", text):
                 _put(data, "ward", ward)
-            if text.lower() in {"occupied", "free", "to clean"}:
+            if text.lower() in {"occupied", "free", "to clean", "reserved", "needs cleaning"}:
                 _put(data, "occupancy", text.lower())
             continue
         for code in re.findall(r"\bPX[0-9A-F]{6}\b", text):
@@ -44,7 +54,8 @@ def _parse(display, locale, *, beds=False):
                 _put(data, "bed", bed)
         states = {"hospitalized":"active", "hospitalised":"active", "confirmed":"scheduled",
                   "admitted":"active", "admission scheduled":"scheduled",
-                  "discharged":"ended", "done":"ended", "finished":"ended"}
+                  "discharged":"ended", "done":"ended", "finished":"ended",
+                  "discharged - needs cleaning":"ended"}
         if text.lower() in states:
             _put(data, "state", states[text.lower()])
         if re.search(r"hospitali[zs]ation|admission|admitted", label) and not re.search(
@@ -147,15 +158,18 @@ def _answer(rows, beds, roster, scope):
 
 
 class Desk:
-    def __init__(self, gui, series, locale):
+    def __init__(self, gui, series, locale, expected=None):
         self.gui, self.series, self.locale = gui, series, locale
+        # Count only the complete synthetic list (including all distractors).
+        # No patient identifiers, inclusion flags or ward totals enter the UI.
+        self.expected = expected
 
     def probe(self, mode):
-        return self.gui.script(_VIEW, mode, self.series)
+        return self.gui.script(_VIEW, mode, self.series, self.expected)
 
     def _open(self, perform, beds):
         search = "#global-search-entry"
-        for term in (("Beds","Bed") if beds else ("Inpatient","Hospitalization")):
+        for term in (("Beds","Bed") if beds else ("Hospitalizations","Hospitalization","Inpatient")):
             perform(self.gui.click_on(search))
             perform({"type":"press","key":"Control+a"})
             perform({"type":"type","text":term})
@@ -174,11 +188,23 @@ class Desk:
         full = self.probe("all")
         if full:
             perform(full)
+            time.sleep(.45)
         # If default name search indexes the patient, try the actual
         # registration column displayed in this installation.
         term = "BD" if beds else self.series
         heading = self.probe("bedHeading" if beds else "stayHeading")
-        queries = [term] + ([f'{heading}: "{term}%"'] if heading else [])
+        # Prefer the visible Registration Code column over rec_name,
+        # which may also match patient or bed names.
+        queries = [term]
+        if heading:
+            queries.insert(0, f'{heading}: {term}%')
+            if " " in heading:
+                queries.append(f'"{heading}": "{term}%"')
+        if not beds:
+            # A deployment may index the patient by default. The common
+            # synthetic name prefix cannot distinguish any two registrations.
+            queries.append("Case")
+        diagnostics = []
         code = "ward_beds" if beds else "ward_queue"
         for query in queries:
             perform(self.gui.click_on(search))
@@ -186,10 +212,12 @@ class Desk:
             perform({"type":"type", "text":query})
             perform({"type":"press", "key":"Enter"})
             try:
-                _wait(lambda: self.probe("beds" if beds else "queue"), code, 7)
+                time.sleep(.45)
+                _wait(lambda: self.probe("beds" if beds else "queue"), code, 5)
                 return
             except EpisodeError:
-                continue
+                diagnostics.append(_safe_counts(self.probe("diagnostics")))
+        print("GNU_WARD_QUEUE", json.dumps(diagnostics, sort_keys=True), flush=True)
         raise EpisodeError(code)
 
     def open_list(self):
@@ -245,6 +273,8 @@ class Desk:
                 scroll += 1
             else:
                 break
+        print("GNU_WARD_FORM", json.dumps(_safe_counts(self.probe("diagnostics")),
+                                           sort_keys=True), flush=True)
         raise EpisodeError("ward_missing_visible_" + missing)
 
     def _patient(self, perform, row):
@@ -353,7 +383,7 @@ class Desk:
 
 
 _VIEW = r"""
-const [mode, prefix] = arguments;
+const [mode, prefix, expected] = arguments;
 const all = (sel, root=document) => Array.from(root.querySelectorAll(sel));
 function painted(el) {
     for (let n=el; n; n=n.parentElement) {
@@ -389,7 +419,7 @@ const stayTitle=/\b(inpatient registrations?|hospitali[sz]ations?|inpatients?|ad
 if (mode==='stayMenu' || mode==='bedMenu') {
     const pat=mode==='bedMenu'? /\b(hospital )?beds?\s*$/i : stayTitle;
     const menus=all('.global-search-text').filter(e=>click(e) && pat.test(e.innerText.trim()));
-    const el=menus.find(e=>/inpatient registrations?|hospital beds?/i.test(e.innerText)) || menus[0];
+    const el=menus.find(e=>/hospitalizations$|hospital beds$/i.test(e.innerText.trim())) || menus[0];
     return el ? click(el) : null;
 }
 if (mode==='stayTab') {
@@ -399,18 +429,55 @@ if (mode==='stayTab') {
 }
 const root=document.querySelector('#tabs');
 if (!root) return null;
+function rendered(el) {
+    // Sao may wrap a fully visible string inside a taller scrollable
+    // cell. A clipped element contributes only its fully painted children.
+    if (visible(el)) return el.innerText.trim();
+    const leaves=all('span,a,div',el).filter(e=>!e.children.length && visible(e) && e.innerText.trim());
+    return leaves.length===1 ? leaves[0].innerText.trim() : '';
+}
 if (mode==='switch') return button(root,/^switch( view)?\b/i);
 if (mode==='bedHeading' || mode==='stayHeading') {
     const pat=mode==='bedHeading' ? /^(hospital bed|bed|product|code)$/i :
         /^(registration( (code|number|id))?|hospitalization (code|id)|code|number|name)$/i;
-    const th=all('thead th',root).find(e=>visible(e) && pat.test(e.innerText.trim()));
-    return th ? th.innerText.trim() : null;
+    return all('thead th',root).map(rendered).map(v=>v.replace(/\s+/g,' '))
+        .find(text=>pat.test(text)) || null;
 }
 if (mode==='all') {
     const link=all('.tab-domain a',root).find(e=>click(e) && /^all\b/i.test(e.innerText.trim()));
     return link? click(link):null;
 }
 const filter=all('.filter-box input[placeholder=Search]',root).some(click);
+if (mode==='diagnostics') {
+    const stats={filter:Number(filter)};
+    const inc=k=>stats[k]=Math.min(40,1+(stats[k]||0));
+    const patterns={registration:/registration code/i,patient:/^patient$/i,puid:/^puid$/i,
+        admin:/hospitalization date/i,bed:/\bbed\b/i,status:/^status$/i,
+        from:/^from$/i,to:/^to$/i,history:/transfer history/i};
+    for (const e of all('thead th,label,legend,.panel-title,.one2many .title',root)) {
+        const text=rendered(e).replace(/\s+/g,' ');
+        for (const [k,re] of Object.entries(patterns)) if (re.test(text)) inc(k);
+    }
+    if (all('.tab-domain a',root).some(e=>click(e) && /^all\b/i.test(e.innerText.trim()))) inc('allTab');
+    if (all('.loading,[aria-busy=true]',root).some(click)) inc('loading');
+    if (all('.modal.in,.modal.show').some(click)) inc('dialog');
+    for (const body of all('tbody',root)) {
+        if (!Array.from(body.rows).some(r=>click(r))) continue;
+        inc('tables');
+        if (body.rows.length===expected) inc('complete');
+        for (const row of body.rows) {
+            if (!click(row)) continue;
+            inc('rows');
+            for (const cell of all('td[data-title]',row)) {
+                const text=rendered(cell);
+                if (!text) continue;
+                inc('cells');
+                if (codes(text,false).length===1) inc('codes');
+            }
+        }
+    }
+    return stats;
+}
 if (mode==='opened') return !filter && all('input:not([type=hidden]),select,textarea,label',root).some(click);
 function values(container) {
     const display=[];
@@ -418,15 +485,15 @@ function values(container) {
         '.form-control-static,.widget > span,.widget > a,output',container);
     for (const el of fields) {
         if (container===root && el.closest('.treeview,td[data-title]')) continue;
-        if (!visible(el) || el.closest('.filter-box') ||
+        if ((!el.matches('td') && !visible(el)) || el.closest('.filter-box') ||
             el.matches('td') && el.querySelector('input,textarea,select,button')) continue;
-        let value=el.matches('input,textarea')?el.value:
+        let value=el.matches('td') ? rendered(el) : el.matches('input,textarea')?el.value:
             el.matches('select') ? el.selectedOptions[0]?.text : el.innerText;
         if (!value || value.length>140) continue;
         let label='';
         if (el.matches('td')) {
             const th=el.closest('table').tHead?.rows[0]?.cells[el.cellIndex];
-            if (th && visible(th)) label=th.innerText;
+            if (th) label=rendered(th);
         } else {
             const direct=Array.from(el.labels||[]).find(visible);
             const box=el.closest('.form-group,td');
@@ -448,14 +515,14 @@ if (mode==='queue' || mode==='stays' || mode==='beds') {
     if (!filter) return null;
     const beds=mode==='beds';
     for (const body of all('tbody',root)) {
-        if (!beds && ![8,9].includes(body.rows.length)) continue;
+        if (!beds && body.rows.length!==expected) continue;
         const rows=[];
         for (const row of body.rows) {
-            const cell=all('td[data-title]',row).find(e=>visible(e) && codes(e.innerText,beds).length===1);
+            const cell=all('td[data-title]',row).find(e=>codes(rendered(e),beds).length===1);
             if (!cell || !click(cell)) continue;
             const selected=all('td.selection-state input:checked',row).some(click) ||
                 row.matches('.active,.selected,.info,[aria-selected=true]');
-            rows.push({key:codes(cell.innerText,beds)[0],click:click(cell),selected,
+            rows.push({key:codes(rendered(cell),beds)[0],click:click(cell),selected,
                        display:mode==='queue'?[]:values(row)});
         }
         if (rows.length && (beds || rows.length===body.rows.length) &&
@@ -467,20 +534,26 @@ if (mode==='queue' || mode==='stays' || mode==='beds') {
 function historyRows() {
     if (all('.loading,[aria-busy=true]',root).some(click)) return null;
     for (const table of all('table',root)) {
-        const headers=Array.from(table.tHead?.rows[0]?.cells || []).filter(visible);
-        const from=headers.find(h=>/\b(from|source|previous|origin)\b/i.test(h.innerText));
-        const to=headers.find(h=>/\b(to|destination|new)\b/i.test(h.innerText));
+        const headers=Array.from(table.tHead?.rows[0]?.cells || []).filter(h=>rendered(h));
+        const from=headers.find(h=>/\b(from|source|previous|origin)\b/i.test(rendered(h)));
+        const to=headers.find(h=>/\b(to|destination|new)\b/i.test(rendered(h)));
         const body=table.tBodies[0];
-        if (!from || !to || from===to || !body || table.closest('[aria-busy=true]')) continue;
-        if (!/\bbed\b/i.test(from.innerText+ ' '+to.innerText) &&
-            !all('li.active a',root).some(e=>visible(e) && /transfer/i.test(e.innerText))) continue;
+        if (!from || !to || from===to || !body || !painted(body) || table.closest('[aria-busy=true]')) continue;
+        // The native Administrative data page embeds Transfer History.
+        // Its table has Date, Date, From, To, Reason with no "bed" in
+        // either heading and no dedicated transfer tab.
+        const signature=headers.some(h=>/^date\b/i.test(rendered(h))) &&
+            headers.some(h=>/^reason\b/i.test(rendered(h))) && from.cellIndex+1===to.cellIndex;
+        if (!signature && !/\bbed\b/i.test(rendered(from)+' '+rendered(to)) &&
+            !all('li.active a,.panel-title,legend,label,.one2many .title',root)
+                .some(e=>visible(e) && /transfer/i.test(e.innerText))) continue;
         if (!body.rows.length) return [];
         if (body.rows.length!==1) return null;
         const pair=[];
         for (const h of [from,to]) {
             const cell=body.rows[0].cells[h.cellIndex];
-            if (!cell || !visible(cell)) return null;
-            const key=codes(cell.innerText,true);
+            if (!cell) return null;
+            const key=codes(rendered(cell),true);
             if (key.length!==1) return null;
             pair.push(key[0]);
         }
@@ -583,7 +656,7 @@ if (mode==='modal') {
 }
 const tabs=all('.nav-tabs a, a[data-toggle=tab], [role=tab]',root)
     .map((el,slot)=>({el,slot})).filter(t=>click(t.el) && !t.el.closest('li.active,.tab-domain') &&
-        /transfer|movement|hospitali[zs]ation|admission|general|information|beds?/i.test(t.el.innerText))
+        /administrative data|transfer|movement|hospitali[zs]ation|admission|general|information|beds?/i.test(t.el.innerText))
     .sort((a,b)=>Number(/transfer/i.test(b.el.innerText))-Number(/transfer/i.test(a.el.innerText)))
     .map(t=>({slot:t.slot,click:click(t.el)}));
 const rect=root.getBoundingClientRect();

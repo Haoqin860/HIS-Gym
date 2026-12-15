@@ -446,29 +446,54 @@ class Oracle:
                 "values": values,
                 "missing": [k for k in MEASURES if k not in values],
             }
+        # Keep the DATE predicate on the native, local encounter column. Avoid
+        # passing grouped aggregates through MariaDB's JSON rendering layer.
         source = (
-            "`tabPatient Encounter` WHERE docstatus=1 AND encounter_date="
+            "`tabPatient Encounter` WHERE docstatus=1 AND encounter_date=DATE("
             + self.quote(q["day"])
+            + ")"
         )
-        groups = dict(
-            self.select(
-                "medical_department,COUNT(DISTINCT name)",
-                source + " GROUP BY medical_department",
-            )
+        selected = self.select(
+            "name,patient,medical_department", source + " ORDER BY name"
         )
-        totals = self.select("COUNT(DISTINCT name),COUNT(DISTINCT patient)", source)
         check(
-            groups == Counter(r["department"] for r in hits)
-            and len(groups) == 2
-            and totals == [[len(hits), len({r["patient"] for r in hits})]]
-            and len(hits) > totals[0][1],
+            selected == [[r["code"], r["patient"], r["department"]] for r in hits],
+            "clinic_sql_day_membership",
+        )
+        groups = {}
+        grouped = self.sql(
+            "SELECT HEX(medical_department),COUNT(DISTINCT name) FROM "
+            + source
+            + " GROUP BY medical_department"
+        )
+        for line in grouped.splitlines():
+            pair = line.split("\t")
+            check(
+                len(pair) == 2
+                and re.fullmatch("[0-9A-Fa-f]{16}", pair[0])
+                and re.fullmatch("[1-9][0-9]*", pair[1]),
+                "clinic_sql_group_format",
+            )
+            key = bytes.fromhex(pair[0]).decode("ascii")
+            check(key not in groups, "clinic_sql_duplicate_group")
+            groups[key] = int(pair[1])
+        check(
+            groups == Counter(r["department"] for r in hits) and len(groups) == 2,
+            "clinic_sql_department_counts",
+        )
+        totals = self.sql(
+            "SELECT COUNT(DISTINCT name),COUNT(DISTINCT patient) FROM " + source
+        ).split("\t")
+        check(
+            totals == [str(len(hits)), str(len({r["patient"] for r in hits}))]
+            and sum(groups.values()) == len(hits) > int(totals[1]),
             "clinic_sql_totals",
         )
         return {
             "date": q["day"],
             "by_department": groups,
-            "total": totals[0][0],
-            "people": totals[0][1],
+            "total": int(totals[0]),
+            "people": int(totals[1]),
         }
 
     def principal(self):
@@ -589,6 +614,19 @@ function visible(el) {
     return r && click(el, r) && r.top >= 0 && r.bottom <= innerHeight &&
         r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth + 2;
 }
+function exposed(el, r) {
+    if (!r || !r.width || !r.height || r.left < 0 || r.right > innerWidth ||
+        r.top < 0 || r.bottom > innerHeight) return false;
+    let surface = el;
+    while (surface && getComputedStyle(surface).pointerEvents === "none")
+        surface = surface.parentElement;
+    if (!surface || !surface.closest(".page-head, .form-sidebar, .form-layout, .list-row, #navbar-breadcrumbs"))
+        return false;
+    return [r.left+1,r.left+r.width/2,r.right-1].every(x => {
+        const hit = document.elementFromPoint(x,r.top + r.height/2);
+        return hit && (el.contains(hit) || hit === surface);
+    });
+}
 function move(el) {
     const r = box(el);
     if (!r) return null;
@@ -604,9 +642,7 @@ function token(root, re) {
         const range = document.createRange();
         range.setStart(t, m.index);
         range.setEnd(t, m.index + m[0].length);
-        const r = range.getBoundingClientRect(), y = r.top + r.height/2;
-        if (r.width && r.top >= 0 && r.bottom <= innerHeight && click(el, r) &&
-            [r.left+1,r.right-1].every(x => el.contains(document.elementFromPoint(x,y)))) return m[0];
+        if (exposed(el, range.getBoundingClientRect())) return m[0];
     }
     return null;
 }
@@ -649,15 +685,37 @@ if (key === "display") {
         if (value) return {value};
     }
 }
-if (["visit","master","state"].includes(key)) {
+if (key === "master") {
+    // A Patient page may show only the person's name as its title. The
+    // standard Patient index also renders a document ID in the row.
+    const seen = new Set();
+    for (const el of document.querySelectorAll(
+        ".page-head, .form-sidebar, .form-layout [data-fieldname=name], .form-layout [data-fieldname=patient_id], #navbar-breadcrumbs")) {
+        const value = token(el, patterns.master);
+        if (value) seen.add(value);
+    }
+    if (seen.size > 1) return {problem:"ambiguous"};
+    if (seen.size) return {value:[...seen][0]};
+    for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]"))
+        if (/^\/app\/patient(\/view\/list)?\/?$/i.test(a.pathname) && click(a))
+            return {index:click(a)};
+    return {problem:"no_index"};
+}
+if (["visit","state"].includes(key)) {
     for (const el of document.querySelectorAll(".page-head, .form-sidebar, .form-layout [data-fieldname=name]")) {
         const value = token(el, patterns[key]);
         if (value) return {value};
     }
     return null;
 }
-let scroll, toggle;
-for (const c of document.querySelectorAll(".form-layout [data-fieldname='" + field + "']")) {
+let scroll, toggle, shown = false;
+const vital = ["temperature","respiratory_rate","bp_systolic","bp_diastolic"].includes(field);
+const controls = new Set(document.querySelectorAll(".form-layout [data-fieldname='" + field + "']"));
+if (key === "display") {
+    for (const el of document.querySelectorAll(".form-layout [data-fieldname=first_name]"))
+        controls.add(el);
+}
+for (const c of controls) {
     if (key === "link") {
         for (const a of c.querySelectorAll("a[href]")) {
             if (!/^\/app\/patient\/P[A-F0-9]{7}\/?$/.test(a.pathname)) continue;
@@ -665,22 +723,28 @@ for (const c of document.querySelectorAll(".form-layout [data-fieldname='" + fie
             scroll ||= move(a);
         }
     } else {
-        for (const el of c.querySelectorAll("input, .control-value, .like-disabled-input")) {
+        const selector = "input, .control-value, .like-disabled-input, .static-area";
+        const nodes = [...c.querySelectorAll(selector)];
+        if (c.matches(selector)) nodes.push(c);
+        for (const el of nodes) {
             if (!box(el)) continue;
-            if (!visible(el)) { scroll ||= move(el); continue; }
+            shown = true;
+            if (!visible(el) && !(vital && exposed(el,box(el)) && el.scrollWidth <= el.clientWidth + 2)) {
+                scroll ||= move(el); continue;
+            }
             const text = (el.tagName === "INPUT" ? el.value : el.innerText).trim();
             if (patterns[key]) {
                 const value = el.tagName === "INPUT" ? text.match(patterns[key])?.[0] : token(el,patterns[key]);
                 if (value) return {value};
-            } else if (text) {
-                return {value:text};
-            } else if (["temperature","respiratory_rate","bp_systolic","bp_diastolic"].includes(field)
-                       && [...c.querySelectorAll(".control-label")].some(visible)
-                       && ![...c.querySelectorAll("input, .control-value, .like-disabled-input")]
-                           .some(v => box(v) && (v.tagName === "INPUT" ? v.value : v.innerText).trim())
+            } else if (vital && !text
+                       && [...c.querySelectorAll(".control-label, label")].some(l =>
+                           l.innerText.trim() && exposed(l,box(l)))
+                       && !nodes.some(v => box(v) && (v.tagName === "INPUT" ? v.value : v.innerText).trim())
                        && !el.querySelector("input, img, svg, a, [data-fieldname]")) {
                 // An absent/hidden widget is never evidence for a missing measurement.
                 return {blank:true};
+            } else if (text) {
+                return {value:text};
             }
         }
     }
@@ -694,10 +758,104 @@ for (const c of document.querySelectorAll(".form-layout [data-fieldname='" + fie
     }
     const collapsed = c.closest(".form-section")?.querySelector(".section-head.collapsed");
     if (click(collapsed)) toggle ||= {action:click(collapsed)};
+    else if (collapsed) scroll ||= move(collapsed);
+}
+if (vital && !scroll && !toggle) {
+    for (const a of document.querySelectorAll(".form-layout button, .page-head button, .form-sidebar a")) {
+        if (click(a) && /^show (all )?(empty|blank) fields$/i.test(a.innerText.trim()))
+            return {action:click(a)};
+    }
+    return {problem:shown ? "obscured" : controls.size ? "hidden" : "no_field"};
 }
 return scroll || toggle || null;
 """
 )
+
+_MASTER_ROW = (
+    _DOM
+    + r"""
+const path = arguments[0];
+if (!/^\/app\/patient(\/view\/list)?\/?$/i.test(location.pathname)) return null;
+const rows = [...document.querySelectorAll(".list-row")].filter(box);
+if (!rows.length) return null;
+const matches = rows.filter(row => [...row.querySelectorAll("a[href]")].some(
+    a => a.pathname.replace(/\/$/, "") === path && box(a)));
+if (matches.length !== 1) return {problem:matches.length ? "ambiguous" : "no_row"};
+const row = matches[0];
+const value = token(row,patterns.master);
+if (value && [...row.querySelectorAll("a[href]")].some(
+        a => a.pathname.replace(/\/$/, "") === path && click(a))) return {value};
+const scroll = move(row);
+return scroll || {problem:"no_id"};
+"""
+)
+
+_VITAL_FILTER = (
+    _DOM
+    + r"""
+const [stage, key] = arguments;
+if (!/^\/app\/vital-signs(\/view\/list)?\/?$/i.test(location.pathname)) return null;
+const labels = {
+    temperature:/^temperature(?: \([^)]*\))?$/i,
+    respiratory_rate:/^respiratory rate(?: \([^)]*\))?$/i,
+    systolic_bp:/^(?:(?:bp|blood pressure) )?systolic(?: (?:bp|blood pressure))?(?: \([^)]*\))?$/i,
+    diastolic_bp:/^(?:(?:bp|blood pressure) )?diastolic(?: (?:bp|blood pressure))?(?: \([^)]*\))?$/i
+};
+const matches = text => labels[key].test(text.replace(/\s+/g," ").trim());
+function unique(selector, ok=()=>true) {
+    const nodes = [...document.querySelectorAll(selector)].filter(e => click(e) && ok(e));
+    return nodes.length === 1 ? nodes[0] : null;
+}
+if (stage === "open") {
+    const button = unique("button.filter-button, .filter-selector > button, button.filter-selector");
+    return click(button) || click(unique("button", b => /^filters?$/i.test(b.innerText.trim())));
+}
+if (stage === "result") {
+    // Require both the applied condition and the actual visible document ID.
+    const chips = [...document.querySelectorAll(".filter-tag, .filter-pill, .filter-area .btn-group, .filter-button")];
+    const applied = chips.some(el => {
+        if (!visible(el)) return false;
+        const m = el.innerText.trim().replace(/\s+/g," ").match(/^(.+?)\s+is\s+not set\s*$/i);
+        return m && matches(m[1]);
+    });
+    const rows = [...document.querySelectorAll(".list-row")].filter(box);
+    if (!applied || rows.length !== 1) return null;
+    const value = token(rows[0],patterns.visit);
+    if (!value || ![...rows[0].querySelectorAll("a[href]")].some(
+        a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value)) return null;
+    return {value,applied:true};
+}
+const field = unique(".fieldname-select input, .filter-field input, .filter-edit-area .awesomplete input, .filter-fieldname input");
+if (stage === "field") {
+    if (field) return {focus:click(field)};
+    const add = unique("button, a", b => /^\+?\s*add (a )?filter$/i.test(b.innerText.trim()));
+    return add ? {add:click(add)} : null;
+}
+if (stage === "focused") return !!field && field === document.activeElement;
+if (stage === "suggestion") {
+    const option = unique(".awesomplete li, [role=option]", el => matches(el.innerText));
+    return click(option);
+}
+const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition");
+const value = unique(".filter-value select, .filter-edit-area .value select");
+const shown = el => el && visible(el) && el.selectedOptions.length === 1
+    ? el.selectedOptions[0].text.trim().toLowerCase() : "";
+if (!field || !matches(field.value)) return null;
+if (stage === "operator") return click(op);
+if (shown(op) !== "is") return null;
+if (stage === "unset") return shown(value) === "not set" ? {selected:true} : click(value);
+if (stage === "apply" && shown(value) === "not set")
+    return click(unique("button", b => /^apply( filters?)?$/i.test(b.innerText.trim())));
+return null;
+"""
+)
+
+
+class _Unshown:
+    """An unreadable widget is not a missing value. Require separate list evidence."""
+
+    def __init__(self, reason):
+        self.reason = reason
 
 
 def _submitted(label):
@@ -757,6 +915,13 @@ class Desk:
         }
         for _ in range(10):
             found = self.stable(key, _FORM, route, key, fields.get(key))
+            if key in MEASURES and "problem" in found:
+                reason = found["problem"]
+                check(
+                    reason in {"obscured", "hidden", "no_field"},
+                    "clinic_measure_unknown",
+                )
+                return _Unshown(reason)
             if "action" in found:
                 yield found
                 continue
@@ -780,6 +945,87 @@ class Desk:
                 return _measure(key, value)
             return value
         raise shared._Diagnostic("clinic_navigation_" + key)
+
+    def confirm_empty(self, key, reason, visit):
+        """Use a transient native list filter, without saving or touching the document."""
+        label = {
+            "temperature": "Temperature",
+            "respiratory_rate": "Respiratory",
+            "systolic_bp": "Systolic",
+            "diastolic_bp": "Diastolic",
+        }[key]
+
+        def probe(stage):
+            return self.stable(
+                key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key
+            )
+
+        def press(name):
+            return {"action": {"type": "press", "key": name}}
+
+        yield press("Alt+ArrowLeft")
+        rows = self.stable("vital_return", _LIST, self.base)
+        check(
+            len(rows) == len(self.routes)
+            and {r["route"] for r in rows} == set(self.routes),
+            "clinic_vital_queue_changed",
+        )
+        yield {"action": probe("open")}
+        field = probe("field")
+        if "add" in field:
+            yield {"action": field["add"]}
+            field = probe("field")
+        check("focus" in field, "clinic_filter_no_field")
+        yield {"action": field["focus"]}
+        check(probe("focused") is True, "clinic_filter_focus")
+        yield press("Control+a")
+        yield {"action": {"type": "type", "text": label}}
+        yield {"action": probe("suggestion")}
+        yield {"action": probe("operator")}
+        yield press("i")
+        yield press("s")
+        yield press("Enter")
+        unset = probe("unset")
+        if unset.get("selected") is not True:
+            yield {"action": unset}
+            yield press("n")
+            yield press("Enter")
+        yield {"action": probe("apply")}
+        result = probe("result")
+        check(
+            result.get("applied") is True and result.get("value") == visit,
+            "clinic_vital_null_unconfirmed",
+        )
+
+    def master_id(self, path):
+        """Accept the code only as visible text on the chart or its linked index row."""
+        location = "form"
+        for _ in range(8):
+            if location == "form":
+                result = self.stable("master_header", _FORM, path, "master", None)
+            else:
+                result = self.stable("patient_index", _MASTER_ROW, path)
+            if "problem" in result:
+                reason = result["problem"]
+                check(
+                    reason in {"ambiguous", "no_row", "no_index", "no_id"},
+                    "clinic_master_unknown",
+                )
+                raise shared._Diagnostic("clinic_master_" + location + "_" + reason)
+            if "index" in result and location == "form":
+                yield {"action": result["index"]}
+                location = "index"
+                continue
+            if "action" in result:
+                yield {"action": result["action"]}
+                continue
+            master = _key_text("master", result["value"])
+            check(path == "/app/patient/" + master, "clinic_master_mismatch")
+            if location == "index":
+                yield {"action": {"type": "press", "key": "Alt+ArrowLeft"}}
+                self.stable("return_master", _FORM, path, "opened", None)
+            return master
+        raise shared._Diagnostic("clinic_master_navigation")
 
     def open_row(self, route):
         for _ in range(8):
@@ -831,13 +1077,20 @@ class Desk:
             if self.task == VITAL:
                 clock = yield from self.field(route, "clock")
                 if visit == q["target"]:
-                    values, missing = {}, []
+                    values, missing, unresolved = {}, [], {}
                     for key in MEASURES:
                         item = yield from self.field(route, key)
-                        if item is None:
+                        if isinstance(item, _Unshown):
+                            unresolved[key] = item.reason
+                        elif item is None:
                             missing.append(key)
                         else:
                             values[key] = item
+                    if unresolved:
+                        check(len(unresolved) == 1, "clinic_multiple_unreadable_vitals")
+                        name, reason = next(iter(unresolved.items()))
+                        yield from self.confirm_empty(name, reason, visit)
+                        missing.append(name)
                     check(values, "clinic_empty_measurement_group")
                     yield {
                         "record": {
@@ -854,11 +1107,12 @@ class Desk:
                 visits[visit] = (patient, (yield from self.field(route, "department")))
             else:
                 master_view = yield from self.field(route, "link")
-                master = yield from self.field(master_view, "master")
-                check(master_view == "/app/patient/" + master, "clinic_master_mismatch")
+                self.stable("patient_page", _FORM, master_view, "opened", None)
                 display = yield from self.field(master_view, "display")
                 check(display == q["display"], "clinic_wrong_display")
-                masters[master] = yield from self.field(master_view, "dob")
+                birthday = yield from self.field(master_view, "dob")
+                master = yield from self.master_id(master_view)
+                masters[master] = birthday
                 visits[visit] = (patient, master)
                 yield back
                 self.stable("return_visit", _FORM, route, "opened", None)

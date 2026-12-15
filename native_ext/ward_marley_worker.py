@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import sys
+from urllib.parse import quote, urlencode
 
 if __package__:
     from . import marley_worker as shared
@@ -228,6 +229,29 @@ _TABLES = tuple(t for t in shared.TABLES if t != "tabInpatient Record") + (
     "tabInpatient Occupancy", "tabHealthcare Service Unit", "tabPatient")
 
 
+def _groups(raw, rows):
+    """Check separate plain integer columns against the independent stay rows."""
+    groups = {}
+    for line in raw.splitlines():
+        fields = line.split("\t")
+        check(len(fields) == 3, "ward_group_columns")
+        label, count, unique = fields
+        check(re.fullmatch("[0-9a-fA-F]{8}", label), "ward_group_encoding")
+        key = bytes.fromhex(label)
+        check(re.fullmatch(rb"W[A-F0-9]{3}", key), "ward_group_key")
+        ward = key.decode("ascii")
+        check(ward not in groups, "ward_group_duplicate")
+        check(re.fullmatch("[1-9][0-9]*", count) and len(count) <= len(str(len(rows))),
+              "ward_group_count")
+        check(unique == count, "ward_group_nonunique")
+        groups[ward] = int(count)
+    expected = Counter(r[2] for r in rows)
+    check(groups.keys() == expected.keys(), "ward_group_coverage")
+    check(sum(groups.values()) == len(rows), "ward_group_total")
+    check(groups == expected, "ward_group_mismatch")
+    return groups
+
+
 class Oracle:
     quote = staticmethod(shared.Oracle.quote)
     rows = shared.Oracle.rows
@@ -237,7 +261,7 @@ class Oracle:
         self.keys = {s["name"] for s in demo["records"]}
         self.original = self.history()
         check(self.original == _expected(demo), "ward_history_mismatch")
-        self.check_scope(demo)
+        self.scope_keys = self.check_scope(demo)
         self.pristine = self.answer()
         # Require all admissions and current stays to be accounted for before
         # the UI is exposed. An unexpected qualifying stay blocks this clone.
@@ -283,6 +307,7 @@ class Oracle:
                         and q["start"] <= r["admitted_datetime"] < q["end"]}
         actual = self.rows("tabInpatient Record", ["name"], where)
         check({row[0] for row in actual} == expected, "ward_unexpected_qualifying_stay")
+        return expected
 
     def answer(self):
         query = self.query
@@ -302,9 +327,12 @@ class Oracle:
         check(rows and len(rows) == len({r[0] for r in rows}), "ward_nonunique_stays")
         if "asof" in query:
             return {**query, "entries": [{"stay": s, "patient": p} for s, p, _ in sorted(rows)]}
-        totals = self.fetch("SELECT HEX(JSON_ARRAY(w.name,COUNT(*)))" + _JOIN + where + " GROUP BY w.name")
-        groups = dict(totals)
-        check(groups == Counter(r[2] for r in rows), "ward_group_mismatch")
+        check({r[0] for r in rows} == self.scope_keys, "ward_join_coverage")
+        # Avoid MariaDB's aggregate-to-JSON coercions. Use the native batch
+        # channel for both counts, with a hex-encoded ward identifier.
+        totals = self.sql("SELECT HEX(w.name),COUNT(*),COUNT(DISTINCT r.name)"
+                          + _JOIN + where + " GROUP BY w.name")
+        groups = _groups(totals, rows)
         return {**query, "total": len(rows), "by_ward": groups}
 
     def principal(self):
@@ -387,6 +415,26 @@ function token(root, pattern) {
 const stay = /\bI[A-F0-9]{6}\b/, patient = /\bP[A-F0-9]{6}\b/, unit = /\bW[A-F0-9]{3}-B[0-9]{2}\b/;
 const statusText = /\b(Admission Scheduled|Discharged|Admitted)\b/i;
 if ([...document.querySelectorAll("#freeze, .modal-backdrop")].some(box)) return null;
+"""
+
+# Some Desk installations start with an active-status filter. Clear it on
+# the native list. A fresh list route with explicit statuses is an alternative
+# for layouts without a visible reset button. No stay or patient keys are used.
+_LIST_PATH = "/app/inpatient-record"
+_STATES = ("Admission Scheduled", "Admitted", "Discharge Scheduled", "Discharged", "Cancelled")
+_ALL_STATES = _LIST_PATH + "/view/list?" + urlencode(
+    {"status": json.dumps(["in", _STATES], separators=(",", ":"))}, quote_via=quote)
+_CLEAR = _DOM + r"""
+if (!/^\/app\/inpatient-record(\/view\/list)?\/?$/i.test(location.pathname)) return null;
+if (![...document.querySelectorAll(".list-row")].some(box)) return null;
+for (const button of document.querySelectorAll(
+    ".filter-x-button, .filter-section .clear-filters, .filter-section button, .filter-area button"
+)) {
+    if (!click(button) || button.disabled) continue;
+    if (button.matches(".filter-x-button, .clear-filters") ||
+        /^clear (all )?filters$/i.test(button.innerText.trim())) return click(button);
+}
+return null;
 """
 
 _LIST = _DOM + r"""
@@ -507,14 +555,18 @@ class Desk:
     def __init__(self, browser, query):
         self.browser, self.query = browser, query
 
-    def stable(self, field, script, *args):
+    def stable(self, field, script, *args, size=None):
         previous = None
+        repeats = 0
 
         def probe():
-            nonlocal previous
+            nonlocal previous, repeats
             current = self.browser.evaluate(script, *args)
             same = current == previous
+            repeats = repeats + 1 if same else 1
             previous = current
+            if size and current and len(current) < size and repeats < 8:
+                return None  # wait for list redraws before touching filters
             return current if same else None
 
         try:
@@ -522,9 +574,29 @@ class Desk:
         except TimeoutError:
             raise shared._Diagnostic("ward_missing_visible_" + field) from None
 
-    def open(self):
-        self.browser.open("/app/inpatient-record")
-        listing = self.stable("list", _LIST)
+    def clear_action(self):
+        action = self.browser.evaluate(_CLEAR)
+        if action:
+            check(action.get("type") == "click" and action.keys() == {"type", "x", "y"},
+                  "ward_queue_control")
+        return action
+
+    def open(self, size):
+        self.browser.open(_LIST_PATH)
+        listing = self.stable("list", _LIST, size=size)
+        self.changed_filters = len(listing) < size
+        if self.changed_filters:
+            # Trusted pre-episode navigation. The model starts on a complete
+            # mixed list. Return visits below use budgeted actions exclusively.
+            action = self.clear_action()
+            if action:
+                self.browser.act(action)
+                listing = self.stable("list_clear", _LIST, size=size)
+            if len(listing) < size:
+                self.browser.open(_ALL_STATES)
+                listing = self.stable("list_states", _LIST, size=size)
+        check(len(listing) >= size, "ward_queue_short")
+        check(len(listing) == size, "ward_queue_extra")
         self.routes = [r["route"] for r in listing]
         check(len(set(self.routes)) == len(self.routes), "ward_list_duplicates")
         self.steps = self.reference()
@@ -541,7 +613,13 @@ class Desk:
         observed = []
         for route in self.routes:
             for _ in range(6):
-                listing = self.stable("return_list", _LIST)
+                listing = self.stable("return_list", _LIST, size=len(self.routes))
+                if len(listing) < len(self.routes):
+                    clear = self.clear_action()
+                    check(clear, "ward_return_filtered")
+                    yield {"action": clear}
+                    continue
+                check(len(listing) == len(self.routes), "ward_return_size")
                 check({r["route"] for r in listing} == set(self.routes), "ward_list_changed")
                 item = next(r for r in listing if r["route"] == route)
                 yield {"action": item["action"]}
@@ -565,7 +643,11 @@ class Desk:
                     row["wards"] = _ward_keys((yield from self.field(route, "beds")))
             observed.append(row)
             if route != self.routes[-1]:
-                yield {"action": self.stable("return", _BACK)}
+                # A breadcrumb may route to a fresh list with default filters.
+                # Preserve the corrected list via normal browser history.
+                back = ({"type": "press", "key": "Alt+ArrowLeft"} if self.changed_filters
+                        else self.stable("return", _BACK))
+                yield {"action": back}
         yield {"records": _visible_answer(self.query, observed)}
 
 
@@ -612,7 +694,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             sid = shared._sid(browser)
             check(sid and sid != "Guest", "ward_login")
             desk = Desk(browser, query)
-            desk.open()
+            desk.open(len(oracle.keys))
             check(set(desk.routes) == {"/app/inpatient-record/" + k for k in oracle.keys},
                   "ward_queue_coverage")
             flags = oracle.verify(sid, shared._sid(browser))

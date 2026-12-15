@@ -83,6 +83,7 @@ class Reader(Visible, bootstrap.Reader):
         self.source_fingerprint = source.source_fingerprint
         self.restore_prefix = source.restore_prefix
         self._binding, self._ready = None, False
+        self._reference_projection = None
 
     def _card(self):
         # Pinned cold reset checks for a digit-only contact token before reading
@@ -367,22 +368,50 @@ class Reader(Visible, bootstrap.Reader):
             "total（全日总人次整数）、people（全日跨科按患者键去重的人数整数）。"
         )
 
+    def _check_reference(self, answer):
+        """Classify reference-only disagreement without emitting any values.
+
+        This runs only after the scripted handoff is complete, and never sees
+        the model response. The shared readback still checks exact equality.
+        """
+        visible = self._reference_projection
+        if visible is None or visible == answer:
+            return
+        path = self._visit_path()
+        if self.task == LINK:
+            reason = "patient" if visible["patient"] != answer["patient"] else "master"
+        elif visible["total"] != answer["total"]:
+            reason = "extra" if visible["total"] > answer["total"] else "short"
+            if not self._status_visible:
+                reason += "_status_unseen"
+        elif visible["people"] != answer["people"]:
+            reason = "people"
+        elif visible["by_department"].keys() != answer["by_department"].keys():
+            reason = "department_names"
+        else:
+            reason = "department_totals"
+        raise EpisodeError("opd_ui_sql_" + path + "_" + reason)
+
     def verify(self):
         check(self._ready and self.baseline is not None, "no_baseline")
         after = self._snapshot()
         unchanged = protected(self.fields, self.baseline, after, self.actor)
         answer = query_answer(self) if unchanged else self._sql_initial
         check(answer == self._sql_initial, "sql_answer_changed")
-        return {
+        verified = {
             "records": answer,
             "role": self._verified_role(),
             "read_only": self._database_role_is_read_only(),
             "preserved": unchanged,
             "tables": len(self.fields),
         }
+        if unchanged and verified["role"] and verified["read_only"]:
+            self._check_reference(answer)
+        return verified
 
     def close(self):
         try:
             super().close()
         finally:
             self._sql_initial = None
+            self._reference_projection = None

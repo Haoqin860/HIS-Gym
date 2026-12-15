@@ -56,7 +56,8 @@ class Reader(base.Reader):
                              "按患者键去重的人数，均用整数。")
         if self.task == LINK:
             return shared + (f"核对就诊号 {self.target} 与另行指定的主档（姓名 {self.name}，"
-                             f"出生日期 {self.dob}）。从就诊关联读取患者键，再到 Parties 主档"
+                             f"出生日期 {self.dob}）。从就诊关联读取患者键，再回到 Patients，"
+                             "打开两份同名患者主档，在 General Info 的 Main 页核对 DoB 和 PUID，"
                              "按姓名和生日独立查找并排除同名者。visit、patient、master 分别填"
                              "就诊号、就诊关联的患者键、指定主档键，均为字符串。same 用布尔值"
                              "表示该就诊是否属于指定主档，不得根据姓名或编号规律推断。")

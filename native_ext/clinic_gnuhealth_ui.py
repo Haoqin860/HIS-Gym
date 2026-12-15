@@ -251,15 +251,12 @@ class Desk:
             if view["visits"] and view["visits"] != [row.get("visit")]:
                 raise EpisodeError("clinic_gnu_wrong_form")
             observe(row, view["display"], self.locale, task)
-            if task == "master":
-                missing = [k for k in ("patient", "dob") if k not in row]
-            else:
-                missing = need(row, task, day)
+            missing = need(row, task, day)
             if not missing:
                 return
             if turn < 2:
                 continue
-            if task != "master" and "patient" in missing and view["link"]:
+            if "patient" in missing and view["link"]:
                 self._linked(perform, view["link"], row)
                 continue
             tab = next((t for t in view["tabs"] if t["slot"] not in tried), None)
@@ -274,26 +271,72 @@ class Desk:
                 break
         raise EpisodeError("clinic_gnu_missing_" + "_".join(missing))
 
+    def _patient_master(self, perform, expected):
+        # General Info > Main displays both Party-backed fields on the
+        # doctor's own patient form. Never carry DOB across records or read
+        # it from a different tab (e.g. family history).
+        self._switch(perform)
+        wait(lambda: self.probe("opened"), "open_master")
+        tried, scroll = set(), 0
+        for turn in range(16):
+            time.sleep(.3)
+            view = self.probe("master_form")
+            fields = {}
+            observe(fields, view["display"], self.locale, "master")
+            if fields.get("patient", expected) != expected:
+                raise EpisodeError("clinic_gnu_master_changed")
+            if fields.keys() == {"patient", "dob"}:
+                return fields
+            if turn < 2:
+                continue
+            tab = next((t for t in view["tabs"] if t["slot"] not in tried), None)
+            if tab:
+                tried.add(tab["slot"])
+                perform(tab["click"])
+            elif view["move"] and scroll < 8:
+                perform(view["move"])
+                perform({"type": "scroll", "dx": 0, "dy": 260 if scroll < 4 else -260})
+                scroll += 1
+            else:
+                break
+        raise EpisodeError("clinic_gnu_master_dob_puid")
+
     def _masters(self, perform, name):
-        self._menu(perform, "Parties")
+        # Re-query by the request's name independently of the visit's
+        # association. Read both charts even if the first DOB matches.
+        self._menu(perform, "Patients")
         self._search(perform, '"' + name + '"')
-        found = []
-        for i in range(2):
-            def queue():
-                return self.probe("masters", name)
+
+        def queue():
+            return self.probe("masters", name)
+
+        def pair():
             visible = wait(queue, "master_list")
-            if len(visible) != 2:
+            entries = {}
+            for item in visible:
+                values = {}
+                observe(values, item["display"], self.locale, "master")
+                if "patient" in values:
+                    entries[values["patient"]] = (item, values)
+            if len(visible) != 2 or len(entries) != 2:
                 raise EpisodeError("clinic_gnu_namesake_scope")
-            row = {}
-            observe(row, visible[i]["display"], self.locale, "master")
-            if not ("patient" in row and "dob" in row):
-                perform(visible[i]["click"])
-                wait(lambda: [j for j, m in enumerate(queue() or []) if m["selected"]] == [i],
+            return entries
+
+        initial = pair()
+        found = []
+        for i, key in enumerate(initial):
+            current = pair()
+            if current.keys() != initial.keys():
+                raise EpisodeError("clinic_gnu_master_queue_changed")
+            item, values = current[key]
+            if "dob" not in values:
+                perform(item["click"])
+                wait(lambda: [k for k, (m, _) in pair().items() if m["selected"]] == [key],
                      "master_selection")
-                self._form(perform, row, "master", None)
+                values = self._patient_master(perform, key)
                 if i == 0:
                     self._switch(perform)
-            found.append(row)
+            found.append(values)
         return found
 
     def _related(self, perform, reports, task, day, target):
@@ -433,8 +476,8 @@ const button = (root, pattern) => {
     return el ? click(el) : null;
 };
 if (mode==='login') return all('.login-dialog, .ask-dialog, input[type=password]').some(click);
-if (mode==='Evaluations' || mode==='Parties' || mode==='Patients') {
-    const pattern=mode==='Patients' ? /(?:^|\/\s*)Patients$/i : mode==='Parties' ? /(?:^|\/\s*)Parties$/i : /(?:^|\/\s*)(?:Patient )?Evaluations?(?:\s*\[readonly\])?$/i;
+if (mode==='Evaluations' || mode==='Patients') {
+    const pattern=mode==='Patients' ? /(?:^|\/\s*)Patients$/i : /(?:^|\/\s*)(?:Patient )?Evaluations?(?:\s*\[readonly\])?$/i;
     const el=all('.global-search-text').find(e=>click(e) && pattern.test(e.innerText.trim()));
     return el ? click(el) : null;
 }
@@ -490,6 +533,20 @@ function values(container) {
             const adjacent=before && all('label',before).filter(visible);
             const found=direct || (nearby?.length===1 && nearby[0]) || (adjacent?.length===1 && adjacent[0]);
             if (found) label=found.innerText;
+            // The patient form may render the DoB label in its own grid cell, outside
+            // the date input group. Only accept its visible left neighbour.
+            if (!label && mode==='master_form' && el.matches('input') &&
+                    /^\d{1,4}[-./]\d{1,2}[-./]\d{1,4}$/.test(value.trim())) {
+                const box=el.getBoundingClientRect();
+                const neighbours=all('label',container).filter(node=>{
+                    if (!visible(node)) return false;
+                    const b=node.getBoundingClientRect();
+                    return b.right<=box.left && box.left-b.right<=75 &&
+                        Math.abs((b.top+b.bottom-box.top-box.bottom)/2)<10;
+                });
+                if (neighbours.length===1 && /^(?:DoB|Date of Birth)\s*:?$/i.test(neighbours[0].innerText.trim()))
+                    label=neighbours[0].innerText;
+            }
             if (!label && el.closest('.datetime')) {
                 const near=el.closest('.datetime').parentElement?.previousElementSibling;
                 const dates=near && all('label',near).filter(visible);
@@ -556,6 +613,25 @@ if (mode==='modal') {
         if (body.contains(document.elementFromPoint(x,y))) move={type:'move',x,y};
     }
     return {depth:dialogs.length,link:link(modal),display:values(modal),tabs,move};
+}
+if (mode==='master_form') {
+    const tabs=all('.nav-tabs a,a[data-toggle=tab],[role=tab]',root)
+        .map((el,slot)=>({el,slot})).filter(t=>click(t.el) &&
+            !t.el.closest('li.active,.tab-domain') &&
+            /^(?:General Info|Main)$/i.test(t.el.innerText.trim()))
+        .map(t=>({slot:t.slot,click:click(t.el)}));
+    const box=root.getBoundingClientRect();
+    let move=null;
+    for (const f of [.04,.94,.5,.16]) {
+        const x=Math.floor(box.left+box.width*f);
+        const y=Math.floor(box.top+(Math.min(innerHeight,box.bottom)-box.top)*.47);
+        const hit=document.elementFromPoint(x,y);
+        if (hit && root.contains(hit) && !hit.closest('.treeview,textarea,select,.dropdown-menu')) {
+            move={type:'move',x,y};
+            break;
+        }
+    }
+    return {display:values(root),tabs,move};
 }
 const tabs=all('.nav-tabs a, a[data-toggle=tab], [role=tab], [data-toggle=collapse][aria-expanded=false]',root)
     .map((el,slot)=>({el,slot})).filter(t=>click(t.el) && !t.el.closest('li.active,.tab-domain') &&

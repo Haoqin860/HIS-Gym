@@ -6,6 +6,7 @@ import base64
 import re
 import time
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -41,7 +42,7 @@ def decode(payload):
                 w, k, int(t), int(i), word(name), word(value), int(x), int(y), int(width), int(height)
             )
             check(
-                k in {"cell", "text", "field", "selection", "label", "scroll"}
+                k in {"cell", "text", "field", "selection", "label", "scroll", "blocked"}
                 and min(item.width, item.height) > 0
                 and min(item.table, item.row, item.x, item.y) >= 0,
                 "observer_geometry",
@@ -83,14 +84,26 @@ def opd_button(controls):
 
 
 def _put(record, title, value, master):
+    key = _key(title)
+    status = re.fullmatch("(?:opd|visit)?(active|enabled|inactive|disabled|status)", key)
+    if status and not master:
+        state = value.casefold()
+        if status[1] == "status":
+            check(state in {"active", "enabled", "inactive", "disabled"}, "unknown_visit_status")
+            flag = state in {"active", "enabled"}
+        else:
+            check(state in {"1", "yes", "true", "0", "no", "false"}, "active_flag")
+            flag = (state in {"1", "yes", "true"}) != (status[1] in {"inactive", "disabled"})
+        check(record.get("active", flag) == flag, "conflict_active")
+        record["active"] = flag
+        return
     if not value:
         return
-    key = _key(title)
     if key in {"id", "code"}:
         key = "patientcode" if master else "opdid"
     if key in {"opdid", "opdcode", "visitid", "visitcode", "encounterid", "encountercode"}:
         field = "visit"
-    elif key in {"patientid", "patientcode", "patientno", "patid", "patcode"}:
+    elif key in {"patientid", "patientcode", "patientno", "patientnumber", "patid", "patcode"}:
         field = "master" if master else "patient"
     elif key in {"patient", "patientname", "name", "fullname"}:
         code = re.search(r"(?i)\b(?:code|patient id)\s*[:#]\s*([0-9]+)\b", value)
@@ -124,10 +137,22 @@ def rows(cells, window):
     master = window == identity.VIEW
     tables = {}
     for c in cells:
+        check(c.window != window or c.kind != "blocked", "status_clipped")
         if c.window != window or c.kind != "cell":
             continue
-        fields, _ = tables.setdefault(c.table, {}).setdefault(c.row, ({}, c))
+        group = tables.setdefault(c.table, {})
+        fields, anchor = group.setdefault(c.row, ({}, None))
         _put(fields, c.title, c.text, master)
+        # Do not click a checkbox or status cell merely to select a record.
+        if (
+            c.text
+            and not re.fullmatch("(?:opd|visit)?(active|enabled|inactive|disabled|status)", _key(c.title))
+            and (
+                anchor is None
+                or _key(c.title) in {"id", "code", "patientcode", "patientid", "opdid", "visitid"}
+            )
+        ):
+            group[c.row] = fields, c
         if fields.get("first") and fields.get("last"):
             _put(fields, "Name", fields["first"] + " " + fields["last"], master)
     keys = {"master", "name"} if master else {"visit", "date", "patient", "department"}
@@ -140,6 +165,7 @@ def rows(cells, window):
         "partial_roster",
     )
     selected = tables[viable[0]]
+    check(all(anchor for _, anchor in selected.values()), "unselectable_row")
     if not master:
         check(set(selected) == set(range(len(selected))), "partial_roster")
     return [selected[i] for i in sorted(selected)]
@@ -160,7 +186,7 @@ def eligible(task, query, visible):
         if task == COUNTS:
             check(row.get("department"), "missing_department")
         records.append(row)
-    check(records, "day_or_target_unseen")
+    check(records, "target_unseen" if task == LINK else "day_unseen")
     check(len(records) == len({r["visit"] for r in records}), "duplicate_visit")
     return records
 
@@ -288,43 +314,83 @@ class Visible:
     def _detail(self, perform, browser, row):
         master = browser == identity.VIEW
         dialogs = {"PatientInsert"} if master else _EDIT
-        self._press(perform, browser, ("view", "edit"), "detail_button")
-        dialog = self._await(lambda: self._window(dialogs, {browser, _MAIN}), "detail_dialog")
+        section = "master" if master else "visit"
+        self._press(perform, browser, ("view", "edit"), section + "_detail_button")
+        dialog = self._await(lambda: self._window(dialogs, {browser, _MAIN}), section + "_detail_dialog")
+
+        # The native peer may show before its controls finish laying out.
+        def populated():
+            fields = [c for c in self._frame() if c.window == dialog and c.text]
+            if (
+                master
+                and row.get("master")
+                and not any(_key(c.title) in {"birthdate", "dateofbirth", "dob"} for c in fields)
+            ):
+                return None
+            return fields
+
         result = row.copy()
-        for c in self._frame():
-            if c.window != dialog:
-                continue
-            if c.kind in {"field", "text", "selection"}:
-                _put(result, c.title, c.text, master)
-            elif c.kind == "label" and ":" in c.text:
-                title, value = c.text.split(":", 1)
-                _put(result, title, value.strip(), master)
-        self._press(perform, dialog, ("cancel", "close"), "cancel")
-        self._await(lambda: self._window({browser}, {_MAIN}), "return_to_list")
+        try:
+            frame = self._await(populated, "master_dob_unseen" if master else "visit_detail_empty")
+            for c in frame:
+                if c.kind in {"field", "text", "selection"}:
+                    _put(result, c.title, c.text, master)
+                elif c.kind == "label" and ":" in c.text:
+                    title, value = c.text.split(":", 1)
+                    _put(result, title, value.strip(), master)
+        finally:
+            # Cancel even when a value was clipped or disagreed with the list.
+            # Never send an action behind an unexpected modal.
+            if self._window(dialogs, {browser, _MAIN}) == dialog:
+                self._press(perform, dialog, ("cancel", "close"), section + "_cancel")
+                self._await(lambda: self._window({browser}, {_MAIN}), section + "_return_to_list")
+            else:
+                raise EpisodeError("opd_" + section + "_dialog_changed")
         return result
 
     def _read_visits(self, perform, browser):
+        self._used_range = False
+        self._used_detail = False
         current = rows(self._frame(), browser)
         if not current or (
             all(r.get("date") for r, _ in current)
             and not any(r["date"] == self.query["day"] for r, _ in current)
         ):
+            self._used_range = True
             self._search(perform, browser)
-            current = self._await(lambda: rows(self._frame(), browser), "empty_list")
+
+            def ranged():
+                refreshed = rows(self._frame(), browser)
+                if any(v.get("date", self.query["day"]) == self.query["day"] for v, _ in refreshed):
+                    return refreshed
+                return None
+
+            current = self._await(ranged, "empty_list")
         visible = []
         for index, (row, _) in enumerate(current):
             if not row.get("active", True) or row.get("date", self.query["day"]) != self.query["day"]:
                 continue
             if self.task == LINK and row.get("visit", self.query["target"]) != self.query["target"]:
                 continue
-            fresh = rows(self._frame(), browser)
+            fresh = self._await(lambda: rows(self._frame(), browser), "visit_refresh")
             check([r for r, _ in fresh] == [r for r, _ in current], "roster_changed")
             self._click(perform, fresh[index][1])
             check(self._window({browser}, {_MAIN}), "unexpected_modal")
             needed = {"visit", "date", "patient"}
             if self.task == COUNTS:
                 needed.add("department")
-            if not needed <= row.keys():
+            # Only a visible status or the native list's own filtering can
+            # exclude a visit. Never use sequence, code, time, or SQL for this.
+            inspect_status = (
+                self.task == COUNTS
+                and "active" not in row
+                and any(
+                    c.window == browser and c.kind == "button" and c.label.lower() in {"view", "edit"}
+                    for c in self._view()
+                )
+            )
+            if not needed <= row.keys() or inspect_status:
+                self._used_detail = True
                 row = self._detail(perform, browser, row)
             visible.append(row)
         return visible
@@ -338,18 +404,27 @@ class Visible:
         pair = namesakes(visit, [r for r, _ in roster])
         charts = []
         for record in pair:
-            fresh = rows(self._frame(), identity.VIEW)
-            candidates = [c for r, c in fresh if r == record]
-            check(len(candidates) == 1, "chart_changed")
-            self._click(perform, candidates[0])
+            # A closing dialog can briefly leave a partially repainted roster.
+            # Reacquire the exact original record, never reuse the old row index.
+            def locate(expected=record):
+                fresh = rows(self._frame(), identity.VIEW)
+                candidates = [c for r, c in fresh if r == expected]
+                check(len(candidates) <= 1, "chart_duplicate")
+                return candidates[0] if candidates else None
+
+            self._click(perform, self._await(locate, "chart_changed"))
             check(self._window({identity.VIEW}, {_MAIN}), "chart_modal")
             if not record.get("dob"):
                 record = self._detail(perform, identity.VIEW, record)
             charts.append(record)
         return charts
 
+    def _visit_path(self):
+        return ("range" if self._used_range else "default") + ("_detail" if self._used_detail else "_list")
+
     def reference(self, perform):
         check(self._ready, "not_ready")
+        self._reference_projection = None
         self._main()
         controls = self._view()
         button = opd_button(controls)
@@ -359,6 +434,16 @@ class Visible:
         visits = self._read_visits(perform, browser)
         charts = []
         if self.task == LINK:
-            visit = eligible(self.task, self.query, visits)[0]
+            try:
+                visit = eligible(self.task, self.query, visits)[0]
+            except EpisodeError as exc:
+                if str(exc) == "opd_target_unseen":
+                    raise EpisodeError("opd_target_unseen_" + self._visit_path()) from None
+                raise
             charts = self._read_charts(perform, browser, visit)
-        return visible_answer(self.task, self.query, visits, charts)
+        answer = visible_answer(self.task, self.query, visits, charts)
+        # Only the post-rollout verifier consumes this private copy. No action
+        # selection or observation has access to its SQL comparison.
+        self._reference_projection = deepcopy(answer)
+        self._status_visible = all("active" in r for r in visits)
+        return answer
