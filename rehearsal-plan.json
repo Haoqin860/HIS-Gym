@@ -1,0 +1,29 @@
+{
+  "kit": "9c3bb8d1ddc584f407caf2b1bb7c2c289a8db680a437e35c158ec0a84f9fe8f0",
+  "selectors": [
+    "agenda:gnuhealth-p02-check-in",
+    "agenda:gnuhealth-p02-no-show",
+    "charts:gnuhealth-p01-admissions",
+    "charts:gnuhealth-p01-roster",
+    "charts:gnuhealth-p01-vitals",
+    "charts:gnuhealth-p01-volume",
+    "choose:gnuhealth-p01-c01",
+    "choose:openhospital-p01-c01",
+    "contact_uniform_v4:marley-p01",
+    "contact_uniform_v4:marley-p02",
+    "contact_uniform_v4:openhospital-p01",
+    "contact_uniform_v4:openhospital-p02",
+    "gnuhealth",
+    "gnuhealth:no-show",
+    "index:gnuhealth-p01-c04",
+    "index:marley-p01-c04",
+    "index:openhospital-p01-c04",
+    "laboratory:marley-p01-ledger",
+    "marley",
+    "marley_note",
+    "openhospital",
+    "openhospital_dedup",
+    "openhospital_identity",
+    "openhospital_lab"
+  ]
+}

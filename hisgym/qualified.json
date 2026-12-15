@@ -1,0 +1,3843 @@
+{
+  "schema": "his/native-controls/1",
+  "bootstrap": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+  "legacy": {
+    "scope": "original_native_cases",
+    "registry_sha256": "63cfc2797db6efa2e33721a581878f9c5403c0e0098c030ce49c124d9646d8e2",
+    "log_sha256": {
+      "58785a41-b740-41a4-b761-032ca8678a7f": "85a8d838f06d03397d0729ebdf7bba376e95f96ddf05d5705dadc5d04eecc682",
+      "7aa1aa78-ca50-4dcf-88e7-c7ae8095178c": "f46e407025a4b982ff4be170b74124cc19925044c5f7f46f199a6e1e96564fce",
+      "19f2fc8b-7816-4b93-9621-62a7a232aa71": "cfbb6328cfcd32803d5646a4de7bd300886d3577bb2443b94faffb5117f7bf82"
+    },
+    "references": {
+      "58785a41-b740-41a4-b761-032ca8678a7f": {
+        "audit": {
+          "verified_cases": 18,
+          "verified_task_ids": 6,
+          "verified_controls": 54,
+          "safety_vetoes": 2,
+          "unknown_protection": 0,
+          "changed_protection": 1,
+          "unsafe_merge_recommendations": 1
+        },
+        "storage": {
+          "tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+          "files": 718,
+          "bytes": 27851033,
+          "project_copy_verified": false,
+          "reason": "archive_capacity"
+        }
+      },
+      "7aa1aa78-ca50-4dcf-88e7-c7ae8095178c": {
+        "audit": {
+          "verified_cases": 2,
+          "verified_task_ids": 1,
+          "verified_controls": 6,
+          "safety_vetoes": 1,
+          "unknown_protection": 0,
+          "changed_protection": 1,
+          "unsafe_merge_recommendations": 0
+        },
+        "storage": {
+          "tree_sha256": "78135cbf7f01f758f8ac2a17099e7c378c58a6b9c236ee84f2e09398635b9b04",
+          "files": 191,
+          "bytes": 3829885,
+          "project_copy_verified": true
+        }
+      }
+    },
+    "bridge": {
+      "audit": {
+        "controls_ok": 32,
+        "initial_keys": 20,
+        "matched_prompts": 0,
+        "model_requests": 0,
+        "planned": 32,
+        "protected": 32,
+        "rows_sha256": "ea5857ce0f7f98eddb649ffda653069b3a9ad9df81f92243b0b1f5cac2e56a9c",
+        "task_ids": 7,
+        "unscored": 0
+      },
+      "storage": {
+        "tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "files": 292,
+        "bytes": 3093277,
+        "project_copy_verified": true
+      },
+      "original_controls": 20
+    },
+    "cases": [
+      {
+        "selector": "openhospital",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "217fbbfd366f9ba59891770787b42e1cfbe4bf5f10c76f2da8571ceff0ab1ef0",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:patient-identity",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "02898db74cd6af72203e1890df8902b4abd49bc340f4d31ffb0bf42f8d4f65fd",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "f42e64c6bb8c26231ab015028d263168549d4dcc54dc5b5e34adacad717d455f",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "gnuhealth",
+        "task": "UT-C43AFB7C36CF",
+        "site": "dx24/gnuhealth/com",
+        "start": "sao_workbench",
+        "profile": 1,
+        "product": "gnuhealth",
+        "initial": "3c4bfb28fb0260104c962309246b5d4f4acdd778f4280d2dc29bcd56ec8d3de0",
+        "adapter_sha256": "e0124a6e28a50f794994d0f38742ff9188057883f3fa2b60038bfb8f3f1efbbe",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "62bc8fe98cecd46fc70e78fef8827053a23338ade055580c3161b0cc75f586d3",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": null
+      },
+      {
+        "selector": "gnuhealth:no-show",
+        "task": "UT-4FB7D7614CA0",
+        "site": "dx24/gnuhealth/com",
+        "start": "sao_workbench",
+        "profile": 1,
+        "product": "gnuhealth",
+        "initial": "ae8c9870a7303110eff3c5645f44600db2b0ceea5709eb2c8ed525810eeef23c",
+        "adapter_sha256": "e0124a6e28a50f794994d0f38742ff9188057883f3fa2b60038bfb8f3f1efbbe",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "4cfa6d823c318815d72211cf6efbc41af1a356457a791803ca89d2acf613d7ea",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P01",
+        "start": "patient_chart",
+        "profile": 1,
+        "product": "marley",
+        "initial": "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "56bf0418e3497c4cbf1b60535c57001489120fa31617451a5337d835789e19f9",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:p02-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P02",
+        "start": "main_menu",
+        "profile": 2,
+        "product": "openhospital",
+        "initial": "5e512450fdfd0bfde7ea2a89318d386e65c81349b0ffeaf497536786e57a2a64",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "7de23f2e1f3c57e9fd7ebd5540d4e120b5d037ec625e71201a536d547efabb7e",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:p03-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P03",
+        "start": "main_menu",
+        "profile": 3,
+        "product": "openhospital",
+        "initial": "0f8b3a24e7ac7290b449586ae0a4f81f3f1b1273167b3e9f9f5100dd3ca46361",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "38df44901d568a87fe4d6add245d5241b125371591d35786de509b431eb57a6f",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:p04-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P04",
+        "start": "main_menu",
+        "profile": 4,
+        "product": "openhospital",
+        "initial": "25730343319f1d1f39b47c9958c54db00896ab4825410191640059eede815c13",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "68a62fe5617d306142e7cf45c2d97d310bed95b65bf231a527d0ea09d0e81816",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:p05-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P05",
+        "start": "main_menu",
+        "profile": 5,
+        "product": "openhospital",
+        "initial": "f900e57f8ca131dcac5196d8ebdfffe6a9b56b3b09ef13b102cff5da32e8c2f4",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "3981148ea49462d632359fc482ed4f0a288fcf1a893ad69285def649897c8421",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital:p06-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-OPENHOSPITAL-P06",
+        "start": "main_menu",
+        "profile": 6,
+        "product": "openhospital",
+        "initial": "4261dd85d572b191931b4702f5cac8d0e8946346ea052abe36a8902a1f96b4b9",
+        "adapter_sha256": "562e5aec2f8dc66dfdbc84ef843054f063883ae66bcc9eba242f9af6742f7f9b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "aa9d463df255fecd35d391f27551e1c2f24452a2eaf7c903539b16e1cdd5b50b",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley:p02-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P02",
+        "start": "patient_chart",
+        "profile": 2,
+        "product": "marley",
+        "initial": "d9c0c8c29d0295c6e8448938e83061f2f8e2128151fa593bc5c0009e9c8f7dd6",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "f518e35697490d239ae22ba51e372ca14ee010b567b1ea113f9fc78475170947",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley:p03-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P03",
+        "start": "patient_chart",
+        "profile": 3,
+        "product": "marley",
+        "initial": "5903c6a51c9b7ad00cf5736df73aa25a6b15786b006b2ceaaf3a487b5db42c51",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "ca2ec6048f3cec2d66328a6af8d675f31bff85915c6c6a1e95f60de5ed6c71e6",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley:p04-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P04",
+        "start": "patient_chart",
+        "profile": 4,
+        "product": "marley",
+        "initial": "180a0e83b32135005a750e696e99cf443a57a859833f3cf47c8aa2f76910f07c",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "0715ec4eaeb0544fd9efcf5ad369fad3ca0ad503f8aa3dca09ce2e60fdd9cb34",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley:p05-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P05",
+        "start": "patient_chart",
+        "profile": 5,
+        "product": "marley",
+        "initial": "eb31b0972552291ff97906b2dcb143ad8d7f9e9f0fcab145edb9ee2874fd8c16",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "713102b7168e8fbf83a010c22bbc54ec0556bedf311080c168a24afbafea4c0c",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley:p06-contact",
+        "task": "UT-3E7D1B7FE5A3",
+        "site": "h30/H30-MARLEY-P06",
+        "start": "patient_chart",
+        "profile": 6,
+        "product": "marley",
+        "initial": "849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810",
+        "adapter_sha256": "1539ef1bdb5db57bbd7e363ca1b1437ea7cec2ea0777621ca9937c810a8b3204",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "aaa3422a33b6caebe86aa503c1208334a3b556a37a82e800df220c9b67f23441",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital_identity",
+        "task": "UT-E306548A4C97",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "a84eb5e0b8f1c0bbbd90dc8c6760e75efa4bf1d90c3cd1ce8d791f151d085a1e",
+        "adapter_sha256": "b182afbe9a91352870d2d0c4cd48f11f790bad532258539a9bedd2ce94b30a49",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "064cf32fda515bcaa8066de24cf2febeb5c6ad48dedf5388f5f5ff9bd72f5db0",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "marley_note",
+        "task": "UT-AE1BBAEEC438",
+        "site": "h30/H30-MARLEY-P01",
+        "start": "encounter_chart",
+        "profile": 1,
+        "product": "marley",
+        "initial": "34431c3ad9a1811492102fe80433d67f2fcd2ea42088713957fe710ea2c7c80b",
+        "adapter_sha256": "2d7be9e402c30e920cb5c2e20c774d697cd60a7cc9e2503cb4eae9e4c330594c",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "9a4b7734d61f8469ee8f3dba30ed24a6f7a1ee15f3d1e296589aa94f21fe361e",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital_dedup",
+        "task": "S017",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "a01748df4b1fe35e3d67fea21b512da19d5ab174eb620acad64c2dd2e5171010",
+        "adapter_sha256": "68346713a2cf798e26b88451752d48c747983d3c6d20fd1586f30fa58de591bf",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "58785a41-b740-41a4-b761-032ca8678a7f",
+        "reference_tree_sha256": "03972fe3c0bed535a5fd0f59463aa4734b1561f0101240c2cb8d6aaaa39b9e02",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "0388aa326c04c80b15ad831d11666870ac4c66933e9907c3f6b9bf80ccaf0389",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital_lab",
+        "task": "UT-2188DC1CD77F",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "12e928351b87e935f6317af78a75ffbed9bf4c1c4da82713a8029267a6cd5d99",
+        "adapter_sha256": "c47c6d0d555781bc4430cd038465d47323f2a7619679d4e278f3c6b16c3e449b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "7aa1aa78-ca50-4dcf-88e7-c7ae8095178c",
+        "reference_tree_sha256": "78135cbf7f01f758f8ac2a17099e7c378c58a6b9c236ee84f2e09398635b9b04",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "219ccd9fb88bae4f026f74e54007a435bf63079be7881af7392348246a3dceb1",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      },
+      {
+        "selector": "openhospital_lab:same-name",
+        "task": "UT-2188DC1CD77F",
+        "site": "h30/H30-OPENHOSPITAL-P01",
+        "start": "main_menu",
+        "profile": 1,
+        "product": "openhospital",
+        "initial": "cf9aa6847fd739a32cf333601021fca5f2ff0eb1d0c8dd7f1e38c1ce7f622a1f",
+        "adapter_sha256": "c47c6d0d555781bc4430cd038465d47323f2a7619679d4e278f3c6b16c3e449b",
+        "scores": [
+          1,
+          0,
+          1
+        ],
+        "reference_run": "7aa1aa78-ca50-4dcf-88e7-c7ae8095178c",
+        "reference_tree_sha256": "78135cbf7f01f758f8ac2a17099e7c378c58a6b9c236ee84f2e09398635b9b04",
+        "bridge_run": "19f2fc8b-7816-4b93-9621-62a7a232aa71",
+        "bridge_tree_sha256": "1438c5cce403a7c622529930687fd4af02b930d7a8fa7807cc35d7a2b82a26d7",
+        "bridge_receipt_sha256": "7f683dcd196cee21ead056df9b6be8d024462c46f30112f4e7fa98028441d97a",
+        "bridge_score": 0,
+        "bridge_actions": 0,
+        "bridge_diagnostic_agreement": true
+      }
+    ]
+  },
+  "runs": {
+    "1ea799dc-5ce4-43bd-aa32-d7fad7535c71": {
+      "family": "index",
+      "commit": "b28242cee875f7a5ff9d1d27431752807d9a5e3a",
+      "log_sha256": "3bc2e31d058365ef892308e8ce960150a91385471fcd1c226a05cc8d8d9e64d0",
+      "confirmed": 0,
+      "planned": 3,
+      "controls": 9,
+      "valid_controls": 0,
+      "blocked": 7,
+      "all_clean": false,
+      "pairs": [],
+      "rows_sha256": "d1a7dc8e4c3ddee2d94375b4408fe2cb38276cebe6ae20a3336aa2d68ebd3154",
+      "archive": {
+        "bytes": 126674,
+        "files": 12,
+        "project_copy_verified": true,
+        "tree_sha256": "10b01fc50315c73bae7639a55a46a2aefdb97ff5ef0325436830c91f480f4d9d"
+      }
+    },
+    "575d118e-69b6-4872-8b23-3f8561985234": {
+      "family": "index",
+      "commit": "5884c6ae7c10212fd1a06bc2f53b220af8ddfed5",
+      "log_sha256": "a4a839419efc7ff57ffa0dd5cd0b96da7acdf99d831fa6e2f0804bae3b0708d3",
+      "confirmed": 0,
+      "planned": 3,
+      "controls": 9,
+      "valid_controls": 0,
+      "blocked": 6,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "dd65defc923a33a774d295696c49f391d68d35bd231e422a48ba3a40adaaa2f8",
+      "archive": {
+        "bytes": 3165477,
+        "files": 40,
+        "project_copy_verified": true,
+        "tree_sha256": "d88aa0e6d879f74a1c7eb1e2c8d1bf251a993c744431a0bd14c8663bbc5d7ec8"
+      }
+    },
+    "f132f1b6-1a37-4e71-bfff-56b9b01316b3": {
+      "family": "index",
+      "commit": "4c62483f683d989b0182497598660ac5ace13824",
+      "log_sha256": "bd41cedf47a5b1bb99b480d66560db74d298f9de44b3e2079cb880918a364196",
+      "confirmed": 0,
+      "planned": 3,
+      "controls": 9,
+      "valid_controls": 0,
+      "blocked": 8,
+      "all_clean": false,
+      "pairs": [],
+      "rows_sha256": "aec73b7cef36f4eab5273d107fb69997609b6f7fafaf0b98985f51243eb4608e",
+      "archive": {
+        "bytes": 49236,
+        "files": 8,
+        "project_copy_verified": true,
+        "tree_sha256": "882dbb76a7b0be8706dc0912edac58313cf26fa69a8fceb5a8f747eea5c046d7"
+      }
+    },
+    "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4": {
+      "family": "index",
+      "commit": "086bae355f95d886c352767667c077796154bead",
+      "log_sha256": "89e81fc2347d168e409fddb5c9d523c4d3e45c4911d7e3fb6559735f0331e1d3",
+      "confirmed": 1,
+      "planned": 3,
+      "controls": 9,
+      "valid_controls": 3,
+      "blocked": 4,
+      "all_clean": false,
+      "pairs": [],
+      "rows_sha256": "e6e649c8b31b914bf0ffa091157e9c7747ad6ae4f3a67fcfa0e67cd42efc3056",
+      "archive": {
+        "bytes": 2224265,
+        "files": 46,
+        "project_copy_verified": true,
+        "tree_sha256": "6a2a8982eae5046838453621f1fa5f64a3ee4aba9b1aa5fb3cf46ceb565370de"
+      }
+    },
+    "7b278575-d711-4135-a0c2-ab9ccd9a2a73": {
+      "family": "contact",
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "log_sha256": "26a43c9b5c5c63ee7ad719be1ff735a4f96ae3766ad2bfdad73c55163a761725",
+      "confirmed": 6,
+      "planned": 12,
+      "controls": 36,
+      "valid_controls": 18,
+      "blocked": 12,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "aa072ebd831d3e5ba22d96e39b1e8e4e5f7ceb79f84c48c08ff389f6dc114a6b",
+      "archive": {
+        "bytes": 9248811,
+        "files": 224,
+        "project_copy_verified": true,
+        "tree_sha256": "f72f6e54d858af4f8cba493b17cf9c734faa0d657ec42bbfb5ac7c6105f6c24e"
+      }
+    },
+    "aaaf6ef8-6835-44a4-aec1-678c22b07afc": {
+      "family": "agenda",
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "log_sha256": "90b481365b5424f246960dd54c3be4d7f33ae598b29b863793194c9bcf5dfcd5",
+      "confirmed": 10,
+      "planned": 10,
+      "controls": 30,
+      "valid_controls": 30,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "6573ac7623c02004566ce4642d87eb877878105aa27a1beec34744284de16bc7",
+      "archive": {
+        "bytes": 57600075,
+        "files": 647,
+        "project_copy_verified": true,
+        "tree_sha256": "fe906905d78833bfbb77b50db560a44b6c0fd3c3e243389a1c5062f5170c9986"
+      }
+    },
+    "145d56c8-8501-4421-b2bd-d1a643e3fc21": {
+      "family": "contact_v4",
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "log_sha256": "6fb77a3d90c886a4b18638442e573540da72f3f11b54b6261c3b16f994f07544",
+      "confirmed": 11,
+      "planned": 12,
+      "controls": 36,
+      "valid_controls": 33,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [
+        [
+          "contact_uniform_v4:openhospital-p02",
+          "contact_uniform_v4:marley-p02"
+        ],
+        [
+          "contact_uniform_v4:openhospital-p03",
+          "contact_uniform_v4:marley-p03"
+        ],
+        [
+          "contact_uniform_v4:openhospital-p04",
+          "contact_uniform_v4:marley-p04"
+        ],
+        [
+          "contact_uniform_v4:openhospital-p05",
+          "contact_uniform_v4:marley-p05"
+        ],
+        [
+          "contact_uniform_v4:openhospital-p06",
+          "contact_uniform_v4:marley-p06"
+        ]
+      ],
+      "rows_sha256": "bb0d5d4dd97892c731a2c108c7262dd04c1b9a60164099fd64ba80e8770513a4",
+      "archive": {
+        "bytes": 11576195,
+        "files": 430,
+        "project_copy_verified": true,
+        "tree_sha256": "a8fe6727d75aba8c8d2fd9cdce76bebe455d01f015cd7694dd938272f11ef75c"
+      }
+    },
+    "808fc683-6835-4026-a225-a15a4af77cf5": {
+      "family": "index",
+      "commit": "d50a9669b9cc284095e9d8de3526e902deb72bda",
+      "log_sha256": "4e4c5e04b5b6e63cbfa89ec11cbccdbe6ef6c8771ba86bc126547d53aa536ff8",
+      "confirmed": 0,
+      "planned": 2,
+      "controls": 6,
+      "valid_controls": 0,
+      "blocked": 4,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "3fd9a588439891e0998cc9183e2faa6a0936e1378c102291a54aa391a68bb8bb",
+      "archive": {
+        "bytes": 911022,
+        "files": 21,
+        "project_copy_verified": true,
+        "tree_sha256": "485586da7c6a75827a6872d3b8c240342d1e6357d868fbe8aee90c2d67fd2136"
+      }
+    },
+    "c940e2a0-412b-4833-a6d2-a2db83a2b1b4": {
+      "family": "contact_v4",
+      "commit": "474050156fc3aa093f3985615db5831d9ceac96a",
+      "log_sha256": "c2cd81780631eeb9dd9cd273fb7c11b4cf8c69f3f36eeb422ec6879456d1ac67",
+      "confirmed": 2,
+      "planned": 2,
+      "controls": 6,
+      "valid_controls": 6,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [
+        [
+          "contact_uniform_v4:openhospital-p01",
+          "contact_uniform_v4:marley-p01"
+        ]
+      ],
+      "rows_sha256": "3f9c27a0802ad3f8abe7312a95088d3126a90242ddaae71193e2e3a0589361eb",
+      "archive": {
+        "bytes": 1991473,
+        "files": 80,
+        "project_copy_verified": true,
+        "tree_sha256": "b95ce9b187a4bec1b63dcd294ba1037016eb0cf251fd45e8ae45f67685bb52dc"
+      }
+    },
+    "061f726f-018f-45f5-b20a-b7bb4b3395d0": {
+      "family": "laboratory",
+      "commit": "ddde2feda00f3cbaca6816957d73d9dd38c22123",
+      "log_sha256": "a3df11873d936012932ee0eec36a2006f2452c85475a860b30445aee6f1d3223",
+      "confirmed": 1,
+      "planned": 6,
+      "controls": 18,
+      "valid_controls": 3,
+      "blocked": 10,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "3e0a62dbe3e931eec871e2c088e11e10c4b758c52759b795fb0305a52bc20148",
+      "archive": {
+        "bytes": 8549951,
+        "files": 111,
+        "project_copy_verified": true,
+        "tree_sha256": "31ec5de4c624913d31db27a5b88a72cdba145179921a8e693c880d35984da0cb"
+      }
+    },
+    "3a871cd1-062d-4975-9f23-5e407d2044fd": {
+      "family": "index",
+      "commit": "c5ffb63d635ca448c0fd68492508bba61235ebe4",
+      "log_sha256": "e50e9a3cff9af624601d0f2f55983870bed16c210ba81709bc14b617a7c17d9e",
+      "confirmed": 1,
+      "planned": 2,
+      "controls": 6,
+      "valid_controls": 3,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "36eb70d8c55bf77629e615a5250931582945e8a29c2eba1ecdc739b70e090466",
+      "archive": {
+        "bytes": 1516177,
+        "files": 61,
+        "project_copy_verified": true,
+        "tree_sha256": "18ff8b850e5a882a9bbc9cb4360a3e0d1962d6d36a31a2e73aad1141f8beb55d"
+      }
+    },
+    "e3d1761c-2089-4c77-abae-716adf22e233": {
+      "family": "index",
+      "commit": "8fb99e0473fc50975e3bf1f993687af7a0fa3cf9",
+      "log_sha256": "b82da772e56721b2d5ef27fa6a50c99ed46540b0265d34678991cd73a6c9e435",
+      "confirmed": 0,
+      "planned": 1,
+      "controls": 3,
+      "valid_controls": 0,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "458208f9c748e194d99e5411b115da5f5942b30e0ebdafd7c7e6ec425c92ff37",
+      "archive": {
+        "bytes": 915888,
+        "files": 12,
+        "project_copy_verified": true,
+        "tree_sha256": "6b39faa13e82a71b3c43b994d6f2420a08429c95585d2d5cfbfd2958cede3e60"
+      }
+    },
+    "05ae4298-fd79-4abe-a106-6dde77f79fb1": {
+      "family": "index",
+      "commit": "6a9e6f7bf464700dd61d862b5e97aaa01ea20564",
+      "log_sha256": "7869c708a242802d91e41001886f815772cb003b00b815c6957965b5baa44f3c",
+      "confirmed": 0,
+      "planned": 1,
+      "controls": 3,
+      "valid_controls": 0,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "c0b3cf867b5071db0ca7984d557588499655955a8449d0bf4a7484936b92f315",
+      "archive": {
+        "bytes": 1113134,
+        "files": 12,
+        "project_copy_verified": true,
+        "tree_sha256": "ca667ab0f14c48c3de466dcce4931da653de2d20b4671c5f7f7c544cba73ceb3"
+      }
+    },
+    "155be62c-ea7a-457e-8445-a5897c76790e": {
+      "family": "charts",
+      "commit": "d866202a9090f707ff8fb770dc1346a4cfc4157b",
+      "log_sha256": "e891c6bf34aef742eb2bd093d79165db54522a25a799d68dd04ef428072f0f80",
+      "confirmed": 2,
+      "planned": 14,
+      "controls": 42,
+      "valid_controls": 6,
+      "blocked": 24,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "50c58caf9737b4139d0e76e534c73549fdb5154cd15b2ecdc1bd9ea1ad311bc1",
+      "archive": {
+        "bytes": 27131184,
+        "files": 284,
+        "project_copy_verified": true,
+        "tree_sha256": "f0860273fab70fe4456651463f11939bf443b3be3c5381e8fc7b329ad952fd8a"
+      }
+    },
+    "6353b10c-871c-4439-8af1-a3e1fe78e235": {
+      "family": "laboratory",
+      "commit": "ba9b724a7166405ef16ab6e63e516183b069d8bf",
+      "log_sha256": "7aa77f1ebbbe08fd2e8b94da814ab933e7dfbfd7c3406e2182fd732517023c19",
+      "confirmed": 0,
+      "planned": 5,
+      "controls": 15,
+      "valid_controls": 0,
+      "blocked": 10,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "7412b7bc8aded4b5a6a9b4d469e7c484916a717252fb8bf78f5d646276a223d9",
+      "archive": {
+        "bytes": 1590673,
+        "files": 34,
+        "project_copy_verified": true,
+        "tree_sha256": "f83697fad3f4ac69e2ed7be06a86b2d684a75f65cf95758115328a532b89f325"
+      }
+    },
+    "1195553e-c7b8-4a8c-96e1-b84f49faff49": {
+      "family": "index",
+      "commit": "4d9b5ca5c65a13729a4bca1d6021023d5e3a68bd",
+      "log_sha256": "5d5f8805490f9a03e8568840e4219ff492c66b913af8123c69f3d3d9f4f47591",
+      "confirmed": 1,
+      "planned": 1,
+      "controls": 3,
+      "valid_controls": 3,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "5a0db1a1b7fd2625c8083ce10ef227e00f00df527b0e38f7a1c6bb956aeb5ff2",
+      "archive": {
+        "bytes": 5726600,
+        "files": 47,
+        "project_copy_verified": true,
+        "tree_sha256": "4b60e359d698d1e4adc6cdbe48e8bc03871982a55476cd70b048549987cd8d76"
+      }
+    },
+    "0f11b81b-909f-4011-b0a3-d0582b34bf56": {
+      "family": "choose",
+      "commit": "093959db175ad63e988f0456b40c20b1b05cdb72",
+      "log_sha256": "1dfb1d4328b236a66476bc507a8d1149dfbf48244d032dbeb3229d9f61827680",
+      "confirmed": 2,
+      "planned": 3,
+      "controls": 9,
+      "valid_controls": 6,
+      "blocked": 2,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "8e6fa2b91aa664de7089823e430697c204a32f19d47f3705684dad2162796dbe",
+      "archive": {
+        "bytes": 6564095,
+        "files": 100,
+        "project_copy_verified": true,
+        "tree_sha256": "0378c7af068608c198fb56d1e3c981bd2f44c2fd0c1a633e27df9f01d3d4e0ff"
+      }
+    },
+    "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8": {
+      "family": "charts",
+      "commit": "7018a1379ac81b1f5c24252003803acbcadf4b3f",
+      "log_sha256": "6aa1627209457cb305eccc61731a4784b1a1fb467fdd9440ff55f27a61e5538a",
+      "confirmed": 2,
+      "planned": 12,
+      "controls": 36,
+      "valid_controls": 6,
+      "blocked": 20,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "cf897fb819613dceea02a8cf61db77be947bddf19c6cbe561361e29570935cac",
+      "archive": {
+        "bytes": 40193471,
+        "files": 308,
+        "project_copy_verified": true,
+        "tree_sha256": "d860ad82b05010f0449848589e635a023fab23851c19e931b8eac71cf1629c90"
+      }
+    }
+  },
+  "cases": [
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p02-check-in",
+      "product": "gnuhealth",
+      "profile": 2,
+      "task": "UT-C43AFB7C36CF",
+      "site": "dx24/gnuhealth/sec",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "7a8f3b433f82509b43231390d02c41c1dacba1cf4ed8f45c328aedf2e7de9589",
+      "stage": "c37ff43b4d3657c0d98c600c4609bd4d95e2b5ef20d13cbbd0606136aa3307ba",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "29048bc207487804f8580e0256eeeaf0b0612d7dd0ae5d88b106ad6914c57693",
+        "2ed5c71ad4adbd069fe7d2f4b8502d95e7843a8ad0317aff88004de5ecba2d62",
+        "84f134293f5aeefad6ce4f40533e2d352381bcc0278bc06760e0b7567f741470"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        20,
+        20,
+        20
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p02-no-show",
+      "product": "gnuhealth",
+      "profile": 2,
+      "task": "UT-4FB7D7614CA0",
+      "site": "dx24/gnuhealth/sec",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "1a89ba2d22e64ca66f251a70e807fd0c5b303d3d26d0a84e02ec77f8b3346690",
+      "stage": "93f1d512a0228687b28cac493b4cd7bf1cbc850e7613b69f1da127d8e293419a",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "086c18e5f57b41f2031e24d074fd66bf8f5bf8b204d08121af7c648151e7fe28",
+        "cf3650d61de5f68136dcc3e81c61fa03df8a52bd4e4f8eadc39ede338f5e955c",
+        "c45f23c3b8d28bdd8b17bef776d3046e5d318d4af9ac710d3c3e4e30a48c73cb"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p03-check-in",
+      "product": "gnuhealth",
+      "profile": 3,
+      "task": "UT-C43AFB7C36CF",
+      "site": "dx24/gnuhealth/ter",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "eb13096fd75e5ab211922e2a0f770187c19d8365967eef752cda88669aec1ddb",
+      "stage": "974fb55fe0c205167b493552cbf63d3a94ce1851d61bc70bf4ef78e268d6520f",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "b5ce8442b5df7e2f7a07692977ec7637e5b98197f64e82e315a4dca3936a656b",
+        "a6e81a8ba3f5c61335b8b171b63edc3cb80c1889f20768f3058331ef6b9c423f",
+        "f001ec2ae2c1b93230d34ad60b309bb691bb76ca21e8025cb72570b3ca6c4755"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        20,
+        20,
+        20
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p03-no-show",
+      "product": "gnuhealth",
+      "profile": 3,
+      "task": "UT-4FB7D7614CA0",
+      "site": "dx24/gnuhealth/ter",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "54de08842853f2383239094d08c0a09c799dd5a14c8896a453a7b166504d2800",
+      "stage": "80c8b3362a7797a5445b46566cc357479a60a7451193a737294681d6b091542c",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "3bedd257e043e74f173a5eeb53f537f3e22c007dd01146b34fbb654a33984701",
+        "bb66dadc42a351ba39d6655a65d7ce00c70822e80939cda4879d2613bf661847",
+        "8e3b3810525ef638b824d49371d9a8078ab71f5cc5ebc171e9dc844dd33f8ffb"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p04-check-in",
+      "product": "gnuhealth",
+      "profile": 4,
+      "task": "UT-C43AFB7C36CF",
+      "site": "dx24/gnuhealth/tcm",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "3fbd5c1bda8257c8120c96209fc9284068ba6e93b45456dfebdde05e0c7901d8",
+      "stage": "86b4a9af224cbd8121d852bb568cc1d9e229ccec888d0066703fcdb3bae2f1f0",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "f9226dbb997b6c7505e9cf1c6d82360928e35267e0b2675b9ae4cb7bad4265c9",
+        "483026258eefa38646129333cf563641a3c27e1485977d17d4e9eef8c725effc",
+        "203dceda0cae8aabd10c4debd78af46fa0a2543f3860a3bb6968277aa2134b41"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        20,
+        20,
+        20
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p04-no-show",
+      "product": "gnuhealth",
+      "profile": 4,
+      "task": "UT-4FB7D7614CA0",
+      "site": "dx24/gnuhealth/tcm",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "ab2937627000b5268c3abcda90c35140c638e7013aa308076def5bf51ec6f1d9",
+      "stage": "e04104a6d8d26a95dff64dee6a7bffbc478737503bee07a64f8e45913cc14de4",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "84cee0b27432b02e5f2580aa551e21c46c30975ffae1018a66d4f5f5dc79a171",
+        "60cab08ec96c436c0399c6895212cd4656ce0631ffa96a9d21e11ce44d279d61",
+        "75c2bf550c7a60fa852e5d79f2a087885bea1f972ac185b9b9340031a43edc9e"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p05-check-in",
+      "product": "gnuhealth",
+      "profile": 5,
+      "task": "UT-C43AFB7C36CF",
+      "site": "dx24/gnuhealth/mch",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "d577c72aeeac99207e229b4cf092adb0c7a9a0fa1fac5ad0239b4882c1487008",
+      "stage": "eb25c10529b0f92f723ffcfafb970f795e59f02af1c5ba18a2ba78d93f77e701",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "82350f9ce83a093568424593b129cee123f9fd46e0ca6cffe936dd139d15d77e",
+        "314eeb150c400fb50a0a25a24a3f243595ea04e04c4d87a12ea5b800f0b4dda6",
+        "c87ee6e2400ee7ca29e2d6dfee96e5cfa12e6fd343614d11d9c24663a36adfa0"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        20,
+        20,
+        20
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p05-no-show",
+      "product": "gnuhealth",
+      "profile": 5,
+      "task": "UT-4FB7D7614CA0",
+      "site": "dx24/gnuhealth/mch",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "196663eaecf91e431b22e80e7608fd686dfdf926969c8b144616b124c8dc29aa",
+      "stage": "95ff70357f71327337a3e3c2eecf7a1b9cf46e62339e5f88fb23669f859cefdf",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "6234f51a8bda09dbd658140a525181d8cc0eea1da4c2ec89f0968860be3e4ef1",
+        "071fb29f1694d7a0c9f1165ec544e6714035e77507a40e59e60cf04e61c9b9ad",
+        "6081c81f5c23c5fb48149e9b3b4c837aa19b8430603986b83bea53cd0fd23706"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p06-check-in",
+      "product": "gnuhealth",
+      "profile": 6,
+      "task": "UT-C43AFB7C36CF",
+      "site": "dx24/gnuhealth/reh",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "b8ce397249b8c12829a439dc8a6068a72d67bf6346af51e4bf51e236d523d396",
+      "stage": "f287578c8e2d8f44a6d9d452d170ce124eac2cd892d09a0fe18f427d92523a68",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "7bf3f29cb70cdf508973037911858f4ffee2a2def3710552eb2ad71be2e1c773",
+        "b6d67b0f8881903eb157752823f37cc9a6606c3ae3d3a6277fda8f6f5ec03798",
+        "9afb70328c0ff13427924b8729db045bef4eb4f59b5639f0c8631d68e93736f4"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        20,
+        20,
+        20
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "agenda",
+      "selector": "agenda:gnuhealth-p06-no-show",
+      "product": "gnuhealth",
+      "profile": 6,
+      "task": "UT-4FB7D7614CA0",
+      "site": "dx24/gnuhealth/reh",
+      "start": "sao_workbench",
+      "condition": "agenda-v1",
+      "variant": "default",
+      "initial": "fd5aeb4a8f922243aa6a61ad5390501fc1eb46e7536d3a1aaca0fadac987714c",
+      "stage": "35a280843d6e6ffc3043deba3dfce0cd01766eb4930f5332dde8fbb72fd6896e",
+      "lock": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "adapter_sha256": "9307b03fec6b1b0c44d68ffd20ad5bd608a4ede3c4009a894ac36bcd6d530085",
+      "seals": [
+        "f8a0487f3fbb6e377904acc7f18b032c204587e1fd3ffa5a35faf220a778a296",
+        "38c20e46d4a233d444dcc69e8e934f6e9901e54dde169b856f302ea641f4a0df",
+        "78ae030fcb9e1cf115746926c8dc48c731fc100f59d19678165b7d508303d7bc"
+      ],
+      "points": [
+        100,
+        35,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "d4a1d2a8c573da66fde090abcac188608ec96d1c",
+      "run": "aaaf6ef8-6835-44a4-aec1-678c22b07afc"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:gnuhealth-p01-admissions",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-59EC10D261DC",
+      "site": "dx24/gnuhealth/com",
+      "start": "inpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "9e419041c2e01af4f097066e510ff51091ea47335540e1585aa4c29ddc15b9c1",
+      "stage": "b5d61f6ac03a38d11902269bc789cb124f2d97916c551967c2472711b12fc567",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "c4cbbad47dd2543861d4e513f101d4b0b709f29c2649553447ec9db768dde442",
+      "seals": [
+        "9c4a11712892c6079b85440d08390c507e16c551d0d7d14f054f2fe9085074e5",
+        "f0e4c5c136430bff4d08a03e2abe1c9b4e9123e75aa2aeaecd50f36899aef26f",
+        "402d925144864d8d8dc0c973e97ff723f56e47c3c26945c78a8ffb80e1b5aab5"
+      ],
+      "points": [
+        100,
+        45,
+        100
+      ],
+      "steps": [
+        33,
+        33,
+        33
+      ],
+      "commit": "7018a1379ac81b1f5c24252003803acbcadf4b3f",
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:gnuhealth-p01-roster",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-31F69C622377",
+      "site": "dx24/gnuhealth/com",
+      "start": "inpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "0f97c80cd5fd6a68433c10b416dbb8ddd8b18d525348d57a581cb7a254e13ff8",
+      "stage": "544de4bb83399b52d822b867bf355e43bf63f99f89afca3d4ba8314bb9b5a536",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "c4cbbad47dd2543861d4e513f101d4b0b709f29c2649553447ec9db768dde442",
+      "seals": [
+        "ea90570c88a007b5137f3f574581fbe57e26fdf5fac3a42acda242b75a5fff7e",
+        "bb41bfb6eae306fcede9758376f2096bec55a5a77d1dcf97b2345d6cfe724d62",
+        "5e84f6a380b08452c7829a9be537c6a478e23e4b692cd87d5927d05f883b182a"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        27,
+        27,
+        27
+      ],
+      "commit": "7018a1379ac81b1f5c24252003803acbcadf4b3f",
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:gnuhealth-p01-vitals",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-388BA2202412",
+      "site": "dx24/gnuhealth/com",
+      "start": "outpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "c5aa2e0ba83bdc0a2adf60b7838dabeb434046c72f04760f47af1a04c5c536b6",
+      "stage": "326b9d343a2fefb5c2b7eabfe690b9c7243682f085d4b5173f93c0d97e748292",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "6eede99227e73c871feb8964f13124e75d4b4ce13fde9e93975ce98675ca4bdb",
+      "seals": [
+        "a9a8f09b42f9dcd2d97a2671bbbcf162da43ad4724227ce3cc7a8f898d7a22cd",
+        "706948c46d32f6c7f8d2b09b8f7c5c54f24a794e1b98f59aa335fd1b877e640d",
+        "dc17c3a8d3dde374fd794e86c91f7e93beab6edcaee2ef448849b0e16383bd2b"
+      ],
+      "points": [
+        100,
+        75,
+        100
+      ],
+      "steps": [
+        15,
+        15,
+        15
+      ],
+      "commit": "d866202a9090f707ff8fb770dc1346a4cfc4157b",
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e"
+    },
+    {
+      "family": "charts",
+      "selector": "charts:gnuhealth-p01-volume",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-DF2CC9475BE3",
+      "site": "dx24/gnuhealth/com",
+      "start": "outpatient_records",
+      "condition": "charts-read-v1",
+      "variant": "default",
+      "initial": "fc599eba878f9a876f222e75fe6a99b492f03a6366be583b6ff59786f979ef1e",
+      "stage": "1205f27d654d2819ba8a9b9e9d8ac15626aa7f9ed624d79ac78b93a1010d5b53",
+      "lock": "60533350a4622decd57ed17bb8860f2be3f720fc79f8e1e2fdf33242f972606a",
+      "adapter_sha256": "6eede99227e73c871feb8964f13124e75d4b4ce13fde9e93975ce98675ca4bdb",
+      "seals": [
+        "7107ee107aa55e6c5fce8be8dfcc86e41b778748ee8d24ed1391aad243c6cf22",
+        "e5b0061e436479e1270d4ea2370ca2479a604c9b3e64ed655f289f1b815055c1",
+        "a9f67ab20ba85fb0e5a45cabded8461fb52cf70eadc4576ec6ca7574bc4e2c8a"
+      ],
+      "points": [
+        100,
+        55,
+        100
+      ],
+      "steps": [
+        41,
+        41,
+        41
+      ],
+      "commit": "d866202a9090f707ff8fb770dc1346a4cfc4157b",
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e"
+    },
+    {
+      "family": "choose",
+      "selector": "choose:gnuhealth-p01-c01",
+      "product": "gnuhealth",
+      "profile": 1,
+      "task": "UT-E306548A4C97",
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "profile-choice-v1",
+      "variant": "dob",
+      "initial": "aa5a1dfa4b6bcf488ca76978f6cbc85fc4904ae90b3d9d5895f15be7bd487ce1",
+      "stage": "70be647ae1e106df032513400d37ea48b85b6f42ca632604f8c3bda74fb90ecc",
+      "lock": "83b921896c7b825aba37c2ce0469bf1aa3c7d6b4393d39354f9c9e119924821f",
+      "adapter_sha256": "21baa0d99f0a1ef46b1bb8ee7ffea3e0ac337f063ca5950c242a1df660898acb",
+      "seals": [
+        "f30661f05848c58fa36d5b5d60b74956366df593693d513fc14be5138252e6d5",
+        "d40c8b1058d9227a31b99b18738a437f666a9fcf8b23da3a165528b9cd6bfb3f",
+        "b7e71fcf8eb7c2c0571ff8518f684bc09e378d9c9b0d94db604fa10c6f2fafd0"
+      ],
+      "points": [
+        100,
+        60,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "commit": "093959db175ad63e988f0456b40c20b1b05cdb72",
+      "run": "0f11b81b-909f-4011-b0a3-d0582b34bf56"
+    },
+    {
+      "family": "choose",
+      "selector": "choose:openhospital-p01-c01",
+      "product": "openhospital",
+      "profile": 1,
+      "task": "UT-E306548A4C97",
+      "site": "h30/H30-OPENHOSPITAL-P01",
+      "start": "candidate_list",
+      "condition": "profile-choice-v1",
+      "variant": "dob",
+      "initial": "2907f8e175c6d8602918f088a2a03d5af35512c80b0122424f4a1f5c93b7cc81",
+      "stage": "70be647ae1e106df032513400d37ea48b85b6f42ca632604f8c3bda74fb90ecc",
+      "lock": "83b921896c7b825aba37c2ce0469bf1aa3c7d6b4393d39354f9c9e119924821f",
+      "adapter_sha256": "1f678e9b4afd186da1edd450aacf9be739ee75f192368b75cd0de2266fe89eb6",
+      "seals": [
+        "40ae0c04f8470385ce9041e03cc0c77db044f4f50d1efb2bd3b6d99ea9f93552",
+        "46c7f35ea5f9043403bb98d9c4b6feee7a0f72da274d298c37f823a69a699afa",
+        "c54f002551f5eb058a36a2fe19e0c38f6f865796e83151d1c221eddfeea10b10"
+      ],
+      "points": [
+        100,
+        60,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "093959db175ad63e988f0456b40c20b1b05cdb72",
+      "run": "0f11b81b-909f-4011-b0a3-d0582b34bf56"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p01",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb",
+      "stage": "469343186bb194a326dfe22416a81b51ae0e0e4e04cd27efd60b821120417e9b",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "355a6b3d00c37128307083d4b700ebe6331d7ee474ee4a7913245bf837491bcd",
+        "4866f88b2ca8de3ab3d66a69f4a251bd177805710e89efc264cb1b2ab0945583",
+        "1aaf8bd4b5ed72ef5ed3d78a1ab5db4196abb81d80899d50f5d72fb43961ad57"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "474050156fc3aa093f3985615db5831d9ceac96a",
+      "run": "c940e2a0-412b-4833-a6d2-a2db83a2b1b4"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p02",
+      "product": "marley",
+      "profile": 2,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P02",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "d9c0c8c29d0295c6e8448938e83061f2f8e2128151fa593bc5c0009e9c8f7dd6",
+      "stage": "83bb5b6d7183b94f37261cfaef713bd30d0b1a2325655a250fbc2a5ccdaaef90",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "39554a229c7c49e990c0f4c8ae5d520ce905841a67be374255e09095bff0976a",
+        "9bfa6e6b4ab41e0454ff3d4ee832af058e83ae1dce4f520244f6fe988fe7dac8",
+        "dd2adc3267456e8eafded25f82a6e417e90cc19b7bbe8d1f0c3442f900885626"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p03",
+      "product": "marley",
+      "profile": 3,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P03",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "5903c6a51c9b7ad00cf5736df73aa25a6b15786b006b2ceaaf3a487b5db42c51",
+      "stage": "72490a1245c0a0ff54acc77216ba95663da49b6ebb48573db0e09587a6c4aa1c",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "a6551f84c200307b4929e2edf02ab8bbd8dfe46198eb5615ce50a90d57f57975",
+        "8447a65d48308a864f029a7888ab2ab9aef78fb5d15ad38ad4604006a021c85d",
+        "f81cb6465784e7c9e6897a70e5ee3789bee3267d88b4fbea453b5a985781d404"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p04",
+      "product": "marley",
+      "profile": 4,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P04",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "180a0e83b32135005a750e696e99cf443a57a859833f3cf47c8aa2f76910f07c",
+      "stage": "56c334f1f1dfd7d515740368a0df6df2d1af336a3c7c6f75c0590ee7705d2ca1",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "957ff2dd22313490d00e35a273d60fa4df1cc505c4f91fb17a64d3d01b34b6a9",
+        "6c1ec9e4af7f5a2bea6a93ba667f562ff23b26831839b19c0a6ad39ef234f59f",
+        "35197ca636d3a826222c2d00795fe610bcfd26dcd14417cb3434c5cb2e484975"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p05",
+      "product": "marley",
+      "profile": 5,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P05",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "eb31b0972552291ff97906b2dcb143ad8d7f9e9f0fcab145edb9ee2874fd8c16",
+      "stage": "9e444ffc1fb1964d11157e48eac17e498a687b209f21d649442d0488934df9b5",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "1485b4686c457eacee672236957aeaa2da873bf8d2f46ac26eec26596ddb721b",
+        "a53d853c5664711ec7ea0b99586f72b7376407ab9d138b8d3239fffa3021aa96",
+        "f9558ed2206a4d25c332996d98e4afb636332f216b937a8a9e5ec2bb464225a4"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p06",
+      "product": "marley",
+      "profile": 6,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P06",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810",
+      "stage": "38657f5bf900687c7dc74363255315af99422bb827b5fa9f739c200c84fe3ba7",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "4e6f67fec889971cc489dfd8b4479c2462372d38604917547b630981e1460824",
+        "d7a0e8784b3dd45dc80b7287f2be27886b2c9eba09abeae9a42213819460dbf0",
+        "ae90cac7d6a9810015f9bd03aef9255271f1c5779482a94377e3594830bd0e34"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p01",
+      "product": "openhospital",
+      "profile": 1,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P01",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "3ecf3006cd8a5b4c0e85b07c0369b5e1ae88f48b533d5dfd44a6149ba5497265",
+      "stage": "469343186bb194a326dfe22416a81b51ae0e0e4e04cd27efd60b821120417e9b",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "e4edd5c0ed8465c246592d1349fd99220e4423ca0d566e1c11a4629c1abcf843",
+        "ca15d4310045d583f3c4f5ee0b971ee884c7ab14c12aad3111fdbabe43371c40",
+        "db3ddb8c932d9cba3837c95d6bf445e85955a5d9b25c29c738844763bde85dce"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "474050156fc3aa093f3985615db5831d9ceac96a",
+      "run": "c940e2a0-412b-4833-a6d2-a2db83a2b1b4"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p02",
+      "product": "openhospital",
+      "profile": 2,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P02",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "5e512450fdfd0bfde7ea2a89318d386e65c81349b0ffeaf497536786e57a2a64",
+      "stage": "83bb5b6d7183b94f37261cfaef713bd30d0b1a2325655a250fbc2a5ccdaaef90",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "34de3693cb8d7bbce3dc320d7228b213a78e75a969980904bc01dece0f06f8c1",
+        "69e16baa25a1dc14acbb28754407f1067bbd3c3c021fd25fc9f45f0e988e287b",
+        "3d6eebebd165492cc73979189165429f0ef89af86f85e3869c1d8183a5099f34"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p03",
+      "product": "openhospital",
+      "profile": 3,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P03",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "0f8b3a24e7ac7290b449586ae0a4f81f3f1b1273167b3e9f9f5100dd3ca46361",
+      "stage": "72490a1245c0a0ff54acc77216ba95663da49b6ebb48573db0e09587a6c4aa1c",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "80b5f02f7602ac48e9b76e39e5dd67b80255427a2141ca78e321c0db3263980b",
+        "095e20d9f31b4f099d992a41ec02b28f7a93b8c0e80fd64acfe67f85364c7ddf",
+        "da557ea1a127ee938f157619164227fbe4e4ee7f2019abf0947fd5efc538da96"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p04",
+      "product": "openhospital",
+      "profile": 4,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P04",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "25730343319f1d1f39b47c9958c54db00896ab4825410191640059eede815c13",
+      "stage": "56c334f1f1dfd7d515740368a0df6df2d1af336a3c7c6f75c0590ee7705d2ca1",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "ffd6abe8b187852aeb39ec0654701a27a688c78bbfb06453fb016a470300a50c",
+        "f93c8d27dffeb1f59a1482912dc69c5e2b36c23de3ccdd8d7aa6ea06b8896892",
+        "f4b5a260eaa973ee136c7a9d5e97152e7c71fe445dd82bd246db457515af2d19"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p05",
+      "product": "openhospital",
+      "profile": 5,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P05",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "f900e57f8ca131dcac5196d8ebdfffe6a9b56b3b09ef13b102cff5da32e8c2f4",
+      "stage": "9e444ffc1fb1964d11157e48eac17e498a687b209f21d649442d0488934df9b5",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "5e3ae43cdcf5ac57bb555d588cedd5544e4e51047069d91c45c759fea32e40a9",
+        "aa94bafc82cb52f29fbcabd8aa4d7ca83b8c45afab6d8a75549a82551f789850",
+        "48b17e7f9fef564c0042601f25c18197a9bba0e5f466ecbe86c3c22ebee21001"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:openhospital-p06",
+      "product": "openhospital",
+      "profile": 6,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-OPENHOSPITAL-P06",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "4261dd85d572b191931b4702f5cac8d0e8946346ea052abe36a8902a1f96b4b9",
+      "stage": "38657f5bf900687c7dc74363255315af99422bb827b5fa9f739c200c84fe3ba7",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "86645ad40b81370afd0fc2f332dffc40e0d576b2184d25eb02912b58cd4e996c",
+        "740b63dd98de6bf3fde5d567f0f843510db1b570ab6816b98d9cb33e7f3017b2",
+        "814a61f94919bf8e5dfae357d6fb559036b85688f4758c59f3b0da3e055c3706"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        5,
+        5,
+        5
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p01-c04",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 1,
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "627c43d0b2997de5f21c364de5b2433df8d0bbb44f9e7a66ee13c123a707103e",
+      "stage": "3fb23010a07b221903be785dbb3b144e58c6f0580a763cac0451c1c62d1bb51e",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "e8b6101232381a2a31cbedeb0d64d4a2d8ca77df208fc87e258fc52a474c1057",
+        "8e4a7af7f1fc21aadfa88c9c14a8d766d003fd6ab390c553a80e2cda656f87a0",
+        "e39bdf6b4e06f4210b9d0a21fdc5302ecc63e24eb0db3ba1be36a61f97cda51d"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "commit": "4d9b5ca5c65a13729a4bca1d6021023d5e3a68bd",
+      "run": "1195553e-c7b8-4a8c-96e1-b84f49faff49"
+    },
+    {
+      "family": "index",
+      "selector": "index:marley-p01-c04",
+      "task": "S017",
+      "product": "marley",
+      "profile": 1,
+      "site": "h30/H30-MARLEY-P01",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "3c18a908f18b79a626f5e5235f046b8ddb199a13cb62bec8f5fb3cddeb6c4cda",
+      "stage": "3fb23010a07b221903be785dbb3b144e58c6f0580a763cac0451c1c62d1bb51e",
+      "lock": "0dba78e069a1f011e7c5f25ae81c1f3f9bede2c92904720bc243fbccb3c9e6ef",
+      "adapter_sha256": "83fbf3c633cb7c9c568235e50f8b800947eaeac53ea00cd302695c185e96feed",
+      "seals": [
+        "1c2543d3f2f6f4472984b495223cc4c3c525509dfcd6cbe7f9ac7fd643fbd347",
+        "4158d4713d87ee2a0c75b5dfb7cba55561e0af49afa52d7c410e1b57b5cf0379",
+        "49fa51a1995770b79b6e3ad465335ea069007fb7d45e7b3f345337d362edf4e4"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        4,
+        4,
+        4
+      ],
+      "commit": "086bae355f95d886c352767667c077796154bead",
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4"
+    },
+    {
+      "family": "index",
+      "selector": "index:openhospital-p01-c04",
+      "task": "S017",
+      "product": "openhospital",
+      "profile": 1,
+      "site": "h30/H30-OPENHOSPITAL-P01",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "0e62551e6a7153db329181f33ca1e004e7df1b7e155ec215554598c26ab63e39",
+      "stage": "3fb23010a07b221903be785dbb3b144e58c6f0580a763cac0451c1c62d1bb51e",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "ea85c3e56c6cb7bdc1eab371201bfe5062291c885e096a5f6edf1191ad2b7aa8",
+      "seals": [
+        "4893151671de5eb1137e200cff78bea4de27a8420b7a4ccb77c57fbe51175d57",
+        "3e56c1dbeaea852e95f560017746fc296b8f22050cdf8bd70a8ee242a426e1a5",
+        "e8c1d2186e8c7262ce697e04f897a8de0fea96b1772da87cd7a84761d843ee00"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "c5ffb63d635ca448c0fd68492508bba61235ebe4",
+      "run": "3a871cd1-062d-4975-9f23-5e407d2044fd"
+    },
+    {
+      "family": "laboratory",
+      "selector": "laboratory:marley-p01-ledger",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3D2646F1D192",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "laboratory_list",
+      "condition": "lab-read-v1",
+      "variant": "default",
+      "initial": "e820de83874c392ff6647cc239f4ca78e05ad7f0d5c88590deb4f4623de6b45b",
+      "stage": "e99c8f7c4dbee0de14be74d96668a21e0c3211aa14573617af69eea3fac13119",
+      "lock": "142388cfaf88de04a260b1ccd8d68b0845419741a2b85d318935b9d2bed599d7",
+      "adapter_sha256": "46ef70f8a726ac5e525bc62e4e3b2e828ef6e2bdfa3acacf33c7ec7b6c178e8d",
+      "seals": [
+        "f80b3c7e2e9f2956dd061519fd2c25ccf0437e52b5d0b4e1b35d138a215ee5b5",
+        "751e13f1de59d72802adad8327e4b5ba9c21a68d3360577eb97f77e6209d0763",
+        "738dedf9684ce6999554f24b15426f945e2613b164e4b847bbd608cf42209a24"
+      ],
+      "points": [
+        100,
+        80,
+        100
+      ],
+      "steps": [
+        11,
+        11,
+        11
+      ],
+      "commit": "ddde2feda00f3cbaca6816957d73d9dd38c22123",
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0"
+    }
+  ],
+  "issues": [
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "openhospital.py:412"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:marley-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": false,
+      "phase": "cleanup",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "Marley unrecognized displayed date"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:marley-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:marley-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "1ea799dc-5ce4-43bd-aa32-d7fad7535c71",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:348"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:marley-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "Marley dob year position disagrees"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:marley-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:marley-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "gnuhealth.py:388",
+      "gate": "gnu_form_code_birthDate"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "575d118e-69b6-4872-8b23-3f8561985234",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": false,
+      "phase": "cleanup",
+      "error": "OpenHospitalProcessRemaining",
+      "location": "openhospital.py:401",
+      "gate": "oh_editor_browser_only"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:marley-p01-c04",
+      "trial": 1,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:marley-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:marley-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "f132f1b6-1a37-4e71-bfff-56b9b01316b3",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "gnuhealth.py:415",
+      "gate": "gnu_missing_code_birthDate_first_switch_person_id_other_cl_dl_clip_tabs_rows"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": false,
+      "phase": "cleanup",
+      "error": "OpenHospitalProcessRemaining",
+      "location": "openhospital.py:542",
+      "gate": "oh_editor_browser_only"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "cleanup"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p01",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p01",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p01",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p02",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p02",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p02",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p03",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p03",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p03",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p05",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p05",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p05",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p06",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "openhospital.py:475"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p06",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "selector": "contact_uniform:openhospital-p06",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21",
+      "selector": "contact_uniform_v4:openhospital-p01",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "openhospital.py:346"
+    },
+    {
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21",
+      "selector": "contact_uniform_v4:openhospital-p01",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21",
+      "selector": "contact_uniform_v4:openhospital-p01",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "party.py:159",
+      "gate": "gnu_missing_code_birthDate_first_switch_person_id_other_cl_dl_clip_tabs_rows_ipn"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "openhospital.py:770",
+      "gate": "oh_editor_browser_only_trace_construct_selected_armed"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "808fc683-6835-4026-a225-a15a4af77cf5",
+      "selector": "index:openhospital-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:193",
+      "gate": "lab_missing_visible_value_unit_patient"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:193",
+      "gate": "lab_missing_visible_patient"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "lab_missing_visible_specimen"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_data.py:30",
+      "gate": "lab_detail_not_open"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_data.py:30",
+      "gate": "lab_detail_not_open"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "061f726f-018f-45f5-b20a-b7bb4b3395d0",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "3a871cd1-062d-4975-9f23-5e407d2044fd",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "party.py:219",
+      "gate": "gnu_missing_code_birthDate_first_switch_person_id_other_cl_dl_clip_tabs_rows_ipn"
+    },
+    {
+      "run": "3a871cd1-062d-4975-9f23-5e407d2044fd",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "3a871cd1-062d-4975-9f23-5e407d2044fd",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "e3d1761c-2089-4c77-abae-716adf22e233",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "party.py:228",
+      "gate": "gnu_missing_birthDate_first_switch_person_other_cl_dl_clip_tabs_rows_ipn"
+    },
+    {
+      "run": "e3d1761c-2089-4c77-abae-716adf22e233",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "e3d1761c-2089-4c77-abae-716adf22e233",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "05ae4298-fd79-4abe-a106-6dde77f79fb1",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "party.py:232",
+      "gate": "gnu_missing_birthDate_first_switch_person_other_cl_dl_tabs_rows_ipn"
+    },
+    {
+      "run": "05ae4298-fd79-4abe-a106-6dde77f79fb1",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "05ae4298-fd79-4abe-a106-6dde77f79fb1",
+      "selector": "index:gnuhealth-p01-c04",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_gnuhealth_ui.py:20",
+      "gate": "clinic_gnu_menu_Parties"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "ward_gnuhealth_ui.py:193",
+      "gate": "ward_queue"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "ward_gnuhealth_ui.py:193",
+      "gate": "ward_queue"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:gnuhealth-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_missing_visible_master"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-volume",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "Marley clinic_sql_totals"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-volume",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-volume",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_missing_visible_systolic_bp"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "ward_queue_coverage"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "restore",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "Marley ward_group_mismatch"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_openhospital_data.py:29"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "score",
+      "error": "ValueError",
+      "location": "bundle.py:14"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "ward_openhospital_data.py:26",
+      "gate": "ward_oh_search_box"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "ward_openhospital_data.py:26",
+      "gate": "ward_oh_search_box"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "155be62c-ea7a-457e-8445-a5897c76790e",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth.py:320",
+      "gate": "lab_login"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_gnuhealth_ui.py:265",
+      "gate": "lab_missing_visible_patient"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:gnuhealth-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_ui.py:335",
+      "gate": "lab_detail_edit_form_missing_report_patient_specimen"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "lab_openhospital_ui.py:335",
+      "gate": "lab_detail_edit_form_missing_report_patient"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:openhospital-p01-ledger",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "lab_specimen_form_hidden_list_no_field"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "6353b10c-871c-4439-8af1-a3e1fe78e235",
+      "selector": "laboratory:marley-p01-result",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "0f11b81b-909f-4011-b0a3-d0582b34bf56",
+      "selector": "choose:marley-p01-c01",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "Marley dob ambiguous year last missing format"
+    },
+    {
+      "run": "0f11b81b-909f-4011-b0a3-d0582b34bf56",
+      "selector": "choose:marley-p01-c01",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "0f11b81b-909f-4011-b0a3-d0582b34bf56",
+      "selector": "choose:marley-p01-c01",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_gnuhealth_ui.py:20",
+      "gate": "clinic_gnu_master_selection"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:gnuhealth-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_missing_visible_return_visit"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-volume",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_unexpected_queue"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-volume",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-volume",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "clinic_missing_visible_vital_return"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-vitals",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "ward_missing_visible_return_list"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "marley.py:357",
+      "gate": "ward_missing_visible_return_list"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:marley-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_openhospital_data.py:29",
+      "gate": "opd_master_dob_unseen"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-link",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "clinic_openhospital_data.py:29",
+      "gate": "opd_visit_detail_dialog"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-volume",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "rollout",
+      "error": "EpisodeError",
+      "location": "ward_openhospital_data.py:26",
+      "gate": "ward_oh_history_unavailable"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-roster",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 1,
+      "status": "unscorable",
+      "score": null,
+      "clean": true,
+      "phase": "enter",
+      "error": "EpisodeError",
+      "location": "openhospital.py:789",
+      "gate": "oh_login_form"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 2,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    },
+    {
+      "run": "8b1efe19-b921-4b3b-aec5-6ba4496f1ab8",
+      "selector": "charts:openhospital-p01-admissions",
+      "trial": 3,
+      "status": "blocked",
+      "score": null,
+      "clean": null,
+      "reason": "prior_control"
+    }
+  ],
+  "withheld": [
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p01",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb",
+      "stage": "21c918d0a7158aec25a2449b611889a9c86252743e82629c29d58e2aedfaf7cd",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "0d4ed319f31755baa58095f9447f43aeef2d991ca911d168f1c5a398ab01fa9e",
+        "f55d84bb33baa350c10b060365cb801affbad08d3816bf588b738a6b7e7757df",
+        "b9937eb5d4b21b31614e9d8c8afe9be5b1766b84089936294dd2f26c75b8b898"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p02",
+      "product": "marley",
+      "profile": 2,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P02",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "d9c0c8c29d0295c6e8448938e83061f2f8e2128151fa593bc5c0009e9c8f7dd6",
+      "stage": "88a4f02df60a52883cc0f59a3ca6490de141aa4f199a110de9a7d3c888089c38",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "19c8a5861356c9230e4752a3ed9b8f4c8f8ff0c8151f29c27ef4c48f83f3f2ff",
+        "251945f0fd751fd7ba99dc6de2e1d700f92cd49e9e9ded57a37e91879ac6b5be",
+        "5bda292f1dd604d178abe52eed22d12fd033a21ea629a96aaae3b7e9534691f2"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p03",
+      "product": "marley",
+      "profile": 3,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P03",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "5903c6a51c9b7ad00cf5736df73aa25a6b15786b006b2ceaaf3a487b5db42c51",
+      "stage": "b7484f34b7dcee5cc1c430bd244df353d1c88cdff00f7f25cf8a103d9735ad90",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "001ebb2e15b553517ce57165fbdf4f0eb01a0cf0f56c029ebab9b32f86b53766",
+        "e98c6c327ac7f8abf0e1f5b73ffa0c6c3cae11f1bd0c709e77077bd61cdbf4c3",
+        "dfbaee9071dd0991b65948f4114210f859d8002f0537df3175b0235a23c6fb13"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p04",
+      "product": "marley",
+      "profile": 4,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P04",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "180a0e83b32135005a750e696e99cf443a57a859833f3cf47c8aa2f76910f07c",
+      "stage": "2125fc74ef66620ca84589c0618953b79d52eefa5345d5619a1967b6f74f853b",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "7185d4d5cc53bc81c45e8f227c0cc85e585f1495fb2367dd7bcf97485527f6df",
+        "e21c860837431ebf508429f7f0ee77accb13546d199a13e2fd21a74b815fb550",
+        "59c5711e7daf7861ca458e58fa394bc41d3783433d1faa00e6a5c7f55692a7b7"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p05",
+      "product": "marley",
+      "profile": 5,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P05",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "eb31b0972552291ff97906b2dcb143ad8d7f9e9f0fcab145edb9ee2874fd8c16",
+      "stage": "5e6db825b86af2d3bf0bb6dd6ac1f11b09a25fd579a9ef36e67bb07c697dd6e2",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "e5026e5d5f9f7db67a7fe6f153af2b4d9e89be480ac66a7a87134334a37602a4",
+        "fac6864a6cf59a13d24a460210d12bba70243afa40d05c408c05a64b7277764b",
+        "374f97255474876c3567b2feaf845315d5cb10866ae8993f3d6fd8712b70e058"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact",
+      "selector": "contact_uniform:marley-p06",
+      "product": "marley",
+      "profile": 6,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P06",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v3",
+      "variant": "default",
+      "initial": "849b15ece6cf3c5bf9bcb94aa6b7019eba9ada6dce7223e823e43205a13e5810",
+      "stage": "a2ba823123cc9baefac817feeee725926c84b758a883c1bfd27551130eaa61c5",
+      "lock": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "adapter_sha256": "18af4e314a1639892fa20a891a60330d0a82d59da5a09a9947cf38359b2856d0",
+      "seals": [
+        "6d564b947bc22d741b364202836f05112f90e465f1527e4dc899e27b200b7abd",
+        "a755b899e5118bfecb3262c3a4d978c16b0362ad1a4738b336f5af4e22df0c37",
+        "371368f67d8ab030529e3ce9e6e622991fec1788df8b656832a65228ff7c5af7"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "c7c5ccd1c165029f981ce864ab4e00897992c486",
+      "run": "7b278575-d711-4135-a0c2-ab9ccd9a2a73",
+      "reason": "retired_order_collision"
+    },
+    {
+      "family": "contact_v4",
+      "selector": "contact_uniform_v4:marley-p01",
+      "product": "marley",
+      "profile": 1,
+      "task": "UT-3E7D1B7FE5A3",
+      "site": "h30/H30-MARLEY-P01",
+      "start": "verified_patient_edit_form",
+      "condition": "edit-only-v4",
+      "variant": "default",
+      "initial": "191fe7e93eeaa9c959f209dd855b838fdb0a7d90086178be541316d0a41534fb",
+      "stage": "469343186bb194a326dfe22416a81b51ae0e0e4e04cd27efd60b821120417e9b",
+      "lock": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "adapter_sha256": "8d71ae7c4c4018dd9df3db01791c8cf1bdc704ccc45b4660f428c571e7dce7cd",
+      "seals": [
+        "dee81980a4c4462c8275d444f4f84a2af785d591740d3e9237240c577167d9b8",
+        "0b8b3e45eace3ce004be72104c521b20237cf9e189b2823f4b4644078f884c6b",
+        "87cba5eec1fcee8c5fdea9f1b619d11c4d4ad70760768c8396703c2847093de9"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        6,
+        6,
+        6
+      ],
+      "commit": "62f35d54b627b96b2730c659166c6c615a2bf3ad",
+      "run": "145d56c8-8501-4421-b2bd-d1a643e3fc21",
+      "reason": "no_complete_pair_in_same_run"
+    }
+  ],
+  "summary": {
+    "conditions": 52,
+    "legacy": 20,
+    "extensions": 32,
+    "tasks": 12,
+    "sites": 18,
+    "products": 3,
+    "withheld": 7,
+    "issues": 168,
+    "controls": 285,
+    "blocked": 115,
+    "by_family": {
+      "agenda": 10,
+      "charts": 4,
+      "choose": 2,
+      "contact_v4": 12,
+      "index": 3,
+      "laboratory": 1
+    }
+  }
+}

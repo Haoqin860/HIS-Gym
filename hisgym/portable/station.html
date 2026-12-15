@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>临床工作站 · 合成练习</title>
+<style>
+:root {
+  --ink: #152f42;
+  --sub: #50677a;
+  --line: #d6e0e5;
+  --paper: #f3f7f9;
+  --teal: #006c68;
+  --active: #e1f4f1;
+  font: 16px/1.5 "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, dl, dd, p { margin: 0 }
+body { height: 100vh; display: flex; flex-direction: column; overflow-wrap: anywhere }
+button, input, select { color: inherit; font: inherit }
+button { cursor: pointer; background: white; border: none; padding: 0 }
+button:hover { background: #eef6f8 }
+button:focus-visible, input:focus, select:focus {
+  outline: 2px solid #087cba; outline-offset: -2px;
+}
+header, .brand, .role, .bar, .back, nav button, .notice, .actions {
+  display: flex; align-items: center; gap: 12px;
+}
+header {
+  padding: 13px 24px; background: #12364b; color: white;
+  border-bottom: 3px solid #319c92; gap: 22px;
+}
+.brand { font-size: 19px; font-weight: 600; letter-spacing: 1px; white-space: nowrap }
+svg { flex: none; width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7 }
+.brand svg { color: #94e1d7; height: 27px; width: 27px }
+#site { padding-left: 22px; border-left: 1px solid #688694; font-size: 17px }
+.role { margin-left: auto; gap: 8px }
+.synthetic {
+  color: #ffdf9a; border: 1px solid #b3a077; border-radius: 3px;
+  padding: 2px 10px; font-size: 14px; white-space: nowrap;
+}
+main { flex: 1; min-height: 0; display: grid }
+.ledger { grid-template-rows: auto 1fr }
+.tree { grid-template-columns: 235px minmax(0, 1fr) }
+nav { background: white }
+nav button { color: #394f62; text-align: left; min-width: 0; gap: 10px }
+nav button[aria-current] { color: var(--teal); font-weight: 600 }
+.count { font-size: 14px; color: var(--sub); font-weight: 400 }
+.ledger nav { padding: 0 20px; display: flex; border-bottom: 1px solid #c8d5dc }
+.ledger nav button { padding: 14px 18px 11px; border-bottom: 3px solid transparent }
+.ledger nav button[aria-current] { border-color: var(--teal); background: #f1faf9 }
+.tree nav { border-right: 1px solid var(--line); padding-top: 8px; overflow: auto }
+.tree nav h2 { font-size: 16px; margin: 14px 20px 10px; color: var(--sub) }
+.tree nav button {
+  position: relative; width: 100%; padding: 14px 18px 14px 48px;
+  border-left: 4px solid transparent;
+}
+.tree nav button::before, .tree nav button::after {
+  position: absolute; content: ""; left: 23px; background: #acbfc9; width: 1px;
+  top: 0; bottom: 0;
+}
+.tree nav button:last-child::before { bottom: 50% }
+.tree nav button::after { top: 50%; width: 13px; height: 1px }
+.tree nav button[aria-current] { background: var(--active); border-color: var(--teal) }
+.tree .count { margin-left: auto }
+#workspace { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 18px 20px }
+.notice { background: #daf1ea; color: #03584f; padding: 9px 16px; margin-bottom: 12px }
+.error { color: #912f20; background: #ffebe3 }
+.panes {
+  flex: 1; min-height: 0; display: grid; background: white; border: 1px solid #cbd9e0;
+  grid-template-rows: minmax(0,1fr);
+}
+.ledger .panes { grid-template-columns: 46% 54% }
+.pane { overflow: auto }
+.ledger .index { border-right: 1px solid #cbd9e0 }
+.bar {
+  min-height: 60px; padding: 12px 20px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 1; background: white;
+}
+h2 { font-size: 19px; font-weight: 600 }
+.bar small { color: var(--sub); font-size: 14px; margin-left: auto }
+.columns, .row {
+  display: grid; grid-template-columns: 26fr 31fr 43fr 16px;
+  column-gap: 14px; align-items: center; padding: 0 20px;
+}
+.columns { background: var(--paper); color: var(--sub); font-size: 14px; font-weight: 600; min-height: 39px }
+.row {
+  text-align: left; width: 100%; min-height: 52px; padding-block: 7px;
+  border-bottom: 1px solid #e1e9ed;
+}
+.row span, dd, dt, #site, #role { white-space: pre-wrap }
+.row svg { color: #658094; width: 17px }
+.row[aria-current] { background: var(--active); box-shadow: inset 4px 0 var(--teal) }
+.uid {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 15px; color: var(--teal); font-weight: 600;
+}
+.empty {
+  display: grid; justify-items: center; gap: 12px;
+  margin-top: min(21vh, 215px); color: var(--sub);
+}
+.empty svg { width: 46px; height: 46px; color: #7895a4; stroke-width: 1.2 }
+.back { color: var(--teal); margin-left: auto; gap: 4px; flex: none; padding: 4px 6px }
+.tree .back { margin: 0 8px 0 -6px; padding-right: 18px; border-right: 1px solid var(--line) }
+.details { padding: 18px 22px 22px }
+h3 { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; margin-bottom: 12px }
+h3::before { content: ""; height: 16px; width: 4px; background: #168880 }
+dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); border-top: 1px solid var(--line) }
+.pair {
+  display: grid; grid-template-columns: minmax(88px, 32%) 1fr; align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+dt, dd { padding: 8px 11px }
+dt { background: var(--paper); color: var(--sub); font-size: 15px }
+.wide, .pair:last-child:nth-child(odd) {
+  grid-column: 1/-1; grid-template-columns: minmax(88px, 16%) 1fr;
+}
+.ledger form { margin-top: 20px }
+.tree .details { padding: 24px; display: flex; gap: 32px; align-items: flex-start }
+.tree .details > * { flex: 1; min-width: 0 }
+.tree dl { display: block }
+.tree .pair { grid-template-columns: 29% 1fr }
+.tree dt, .tree dd { padding: 12px 16px }
+.tree form { border-left: 1px solid var(--line); padding-left: 32px }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 18px }
+label { display: grid; align-content: end; gap: 5px; color: var(--sub); font-size: 15px; min-width: 0 }
+input, select {
+  background: white; color: var(--ink); border: 1px solid #99b0bd; border-radius: 3px;
+  width: 100%; min-width: 0; padding: 6px 10px; height: 38px; font-size: 16px;
+}
+select:has(option:checked[value=""]) { color: var(--sub) }
+option { color: var(--ink) }
+/* Keep native options in the page's screenshot and pointer coordinate space. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select }
+  ::picker(select) {
+    background: white; border: 1px solid #7895a4; border-radius: 3px;
+    max-height: 260px; box-shadow: 0 4px 12px #12364b24;
+  }
+  option { padding: 7px 12px; white-space: normal }
+  option:checked { background: var(--active); color: var(--teal) }
+  option:hover, option:focus-visible { background: var(--paper); outline: 2px solid #087cba; outline-offset: -2px }
+}
+.actions { justify-content: flex-end; margin-top: 18px }
+.save { background: var(--teal); color: white; padding: 8px 30px; border-radius: 3px; font-weight: 600 }
+.save:hover { background: #005953 }
+.save:focus-visible { outline-color: white; outline-offset: -4px }
+@media (max-height: 820px) {
+  #workspace { padding: 12px }
+  .bar { min-height: 48px; padding-block: 6px }
+  .row { min-height: 43px; padding-block: 6px }
+  .details { padding-block: 12px }
+  dt, dd { padding-block: 5px }
+  .fields { gap: 8px 14px }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="brand">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 2h7v6.5H22v7h-6.5V22h-7v-6.5H2v-7h6.5Z"/></svg>
+    临床工作站
+  </h1>
+  <span id="site"></span>
+  <div class="role">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span id="role"></span>
+  </div>
+  <span class="synthetic">模拟练习 · 合成数据</span>
+</header>
+<main>
+  <nav aria-label="登记簿"></nav>
+  <div id="workspace"></div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const main = document.querySelector("main");
+  const nav = document.querySelector("nav");
+  const workspace = document.querySelector("#workspace");
+  const iconPath = {
+    next: "M9 5l7 7-7 7",
+    back: "M11 5l-7 7 7 7M4 12h16",
+    record: "M5 2h10l4 4v16H5ZM14 2v5h5M8 12h8M8 16h6",
+  };
+  let tables, edits, register, selected, pending;
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", iconPath[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function button(cls, action, text) {
+    const node = el("button", cls, text);
+    node.type = "button";
+    node.addEventListener("click", () => {
+      if (!pending) action();
+    });
+    return node;
+  }
+
+  // Keep input and navigation locked until the host acknowledges this exact action.
+  // A new init invalidates any response from the preceding scenario.
+  async function request(callback, apply, error) {
+    const token = Symbol();
+    pending = token;
+    main.inert = true;
+    try {
+      const result = await callback();
+      if (pending === token) apply(result);
+    } catch {
+      if (pending === token) notify(error, false);
+    } finally {
+      if (pending === token) {
+        main.inert = false;
+        pending = null;
+      }
+    }
+  }
+
+  function notify(message, ok) {
+    workspace.querySelector(".notice")?.remove();
+    const notice = el("p", ok ? "notice" : "notice error", message);
+    notice.setAttribute("role", ok ? "status" : "alert");
+    workspace.prepend(notice);
+  }
+
+  function visit(uid) {
+    request(() => window.onVisit(register, uid), ok => {
+      if (ok !== true) throw new Error();
+      selected = uid;
+      render();
+    }, "无法打开记录，请重试。");
+  }
+
+  function save(uid, controls) {
+    const fields = Object.fromEntries(controls.map(c => [c.dataset.field, c.value]));
+    request(() => window.onSave(register, uid, fields), result => {
+      tables = result.tables;
+      render(result.ok ? null : fields);
+      notify(result.message || (result.ok ? "已保存" : "未保存"), result.ok);
+    }, "未收到保存结果，请核对记录。");
+  }
+
+  function renderNav() {
+    nav.replaceChildren();
+    if (main.className === "tree") nav.append(el("h2", "", "登记簿目录"));
+    for (const [name, rows] of Object.entries(tables)) {
+      const tab = button("", () => {
+        register = name;
+        selected = null;
+        render();
+      });
+      tab.dataset.register = name;
+      tab.append(el("span", "", name), el("span", "count", rows.length));
+      if (name === register) tab.setAttribute("aria-current", "true");
+      nav.append(tab);
+    }
+  }
+
+  function index(rows) {
+    const pane = el("section", "pane index");
+    const bar = el("div", "bar");
+    bar.append(el("h2", "", register), el("small", "", "共 " + rows.length + " 条记录"));
+    pane.append(bar);
+    if (!rows.length) {
+      pane.append(el("p", "empty", "暂无记录"));
+      return pane;
+    }
+    const fields = rows.map(row => Object.keys(row).filter(key => key !== "uid").slice(0, 2));
+    const headings = fields[0].map((key, i) =>
+      fields.every(pair => pair[i] === key) ? key : null);
+    const columns = el("div", "columns");
+    columns.append(el("span", "", "记录编号"));
+    headings.forEach((key, i) => columns.append(el("span", "", key ?? ("字段 " + (i + 1)))));
+    pane.append(columns);
+    rows.forEach((row, i) => {
+      const item = button("row", () => visit(row.uid));
+      item.dataset.uid = row.uid;
+      if (row.uid === selected) item.setAttribute("aria-current", "true");
+      item.append(el("span", "uid", row.uid));
+      fields[i].forEach((key, j) => {
+        const prefix = headings[j] === null ? key + "　" : "";
+        item.append(el("span", "", prefix + row[key]));
+      });
+      item.append(icon("next"));
+      pane.append(item);
+    });
+    return pane;
+  }
+
+  function editor(uid, schema, draft) {
+    const form = el("form");
+    form.autocomplete = "off";
+    form.addEventListener("submit", event => event.preventDefault());
+    const fields = el("div", "fields");
+    const controls = [];
+    for (const [name, choices] of Object.entries(schema)) {
+      const label = el("label", "", name);
+      const control = el(choices.length ? "select" : "input");
+      control.dataset.field = name;
+      if (choices.length) {
+        control.append(new Option("请选择", ""));
+        for (const choice of choices) control.append(new Option(choice, choice));
+      } else {
+        control.type = "text";
+        control.spellcheck = false;
+      }
+      control.value = draft ? draft[name] : "";
+      controls.push(control);
+      label.append(control);
+      fields.append(label);
+    }
+    const actions = el("div", "actions");
+    const submit = button("save", () => save(uid, controls), "保存");
+    submit.dataset.save = "";
+    actions.append(submit);
+    form.append(el("h3", "", "办理登记"), fields, actions);
+    return form;
+  }
+
+  function detail(row, draft) {
+    const pane = el("section", "pane detail");
+    const bar = el("div", "bar");
+    bar.append(el("h2", "", "记录详情"));
+    pane.append(bar);
+    if (!row) {
+      const empty = el("div", "empty");
+      empty.append(icon("record"), el("p", "", "尚未选择记录"));
+      pane.append(empty);
+      return pane;
+    }
+    const back = button("back", () => {
+      selected = null;
+      render();
+    }, "返回列表");
+    back.dataset.back = "";
+    back.prepend(icon("back"));
+    bar.append(el("span", "uid", row.uid));
+    if (main.className === "tree") bar.prepend(back);
+    else bar.append(back);
+    const details = el("div", "details");
+    const info = el("section");
+    const list = el("dl");
+    for (const [label, raw] of Object.entries(row)) {
+      if (label === "uid") continue;
+      const value = String(raw);
+      const pair = el("div", value.length > 18 || value.includes("\n") ? "pair wide" : "pair");
+      pair.append(el("dt", "", label), el("dd", "", value));
+      list.append(pair);
+    }
+    info.append(el("h3", "", "登记信息"), list);
+    details.append(info);
+    if (Object.hasOwn(edits, register)) details.append(editor(row.uid, edits[register], draft));
+    pane.append(details);
+    return pane;
+  }
+
+  function render(draft = null) {
+    if (!Object.hasOwn(tables, register)) register = Object.keys(tables)[0];
+    const rows = tables[register] || [];
+    const row = rows.find(item => item.uid === selected);
+    if (!row) selected = null;
+    renderNav();
+    const panes = el("div", "panes");
+    if (main.className === "ledger" || !row) panes.append(index(rows));
+    if (main.className === "ledger" || row) panes.append(detail(row, draft));
+    workspace.replaceChildren(panes);
+  }
+
+  window.idle = () => !pending;
+  window.init = data => {
+    pending = null;
+    main.inert = false;
+    main.className = data.layout === "tree" ? "tree" : "ledger";
+    document.querySelector("#site").textContent = data.site;
+    document.querySelector("#role").textContent = data.role;
+    tables = data.tables;
+    edits = data.edits;
+    register = Object.keys(tables)[0];
+    selected = null;
+    render();
+  };
+})();
+</script>
+</body>
+</html>

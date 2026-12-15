@@ -1,4 +1,4 @@
-"""One synthetic Chat Completions check. Default to a private, keyless loopback stub."""
+"""One synthetic vision check. Default to a private, keyless Chat Completions stub."""
 
 import argparse
 import base64
@@ -52,32 +52,42 @@ def _challenge():
     return png, {"type": "finish", "answer": " ".join(colors)}
 
 
-def _matches(body, png):
+def _matches(body, png, fmt="chat"):
     """Independently check the public request fields at the mock HTTP boundary."""
-    (message,) = body["messages"]
-    text, image = message["content"]
+    url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    if fmt == "chat":
+        messages, limit, kind = "messages", "max_completion_tokens", "text"
+        image = {"type": "image_url", "image_url": {"url": url}}
+    else:
+        messages, limit, kind = "input", "max_output_tokens", "input_text"
+        image = {"type": "input_image", "image_url": url}
     prefix = PROMPT + "\n"
-    return (
-        set(body) == {"model", "messages", "store", "max_completion_tokens"}
-        and body["model"] == "mock-vision"
-        and body["store"] is False
-        and body["max_completion_tokens"] == 512
-        and message["role"] == "user"
-        and text["type"] == "text"
-        and text["text"].startswith(prefix)
-        and decode(text["text"][len(prefix):]) == {
-            "protocol": "hisgym/1", "role": ROLE, "instruction": TASK, "step": 0,
-            "history": [], "width": SIZE[0], "height": SIZE[1],
-        }
-        and image == {
-            "type": "image_url",
-            "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode("ascii")},
-        }
-    )
+    try:
+        text = body[messages][0]["content"][0]["text"]
+        if not isinstance(text, str) or not text.startswith(prefix):
+            return False
+        task = decode(text[len(prefix):])
+        return (
+            body == {
+                "model": "mock-vision", "store": False, limit: 512,
+                messages: [{"role": "user", "content": [{"type": kind, "text": text}, image]}],
+            }
+            and body["store"] is False
+            and type(body[limit]) is int
+            and task == {
+                "protocol": "hisgym/1", "role": ROLE, "instruction": TASK, "step": 0,
+                "history": [], "width": SIZE[0], "height": SIZE[1],
+            }
+            and all(type(task[key]) is int for key in ("step", "width", "height"))
+        )
+    except (KeyError, IndexError, TypeError, ValueError, RecursionError):
+        return False
 
 
 @contextmanager
-def _mock(png, expected):
+def _mock(png, expected, fmt="chat"):
+    path = "/v1/chat/completions" if fmt == "chat" else "/v1/responses"
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -86,16 +96,25 @@ def _mock(png, expected):
             self.connection.settimeout(2)
             size = int(self.headers.get("Content-Length", 0))
             if (
-                self.path != "/v1/chat/completions"
+                self.path != path
                 or "Authorization" in self.headers
                 or self.headers.get("Content-Type") != "application/json"
                 or not 0 < size <= 65536
-                or not _matches(decode(self.rfile.read(size)), png)
+                or not _matches(decode(self.rfile.read(size)), png, fmt)
             ):
                 self.send_error(400)
                 return
-            message = {"role": "assistant", "content": json.dumps(expected)}
-            data = json.dumps({"choices": [{"finish_reason": "stop", "message": message}]}).encode()
+            text = json.dumps(expected)
+            if fmt == "chat":
+                message = {"role": "assistant", "content": text}
+                reply = {"choices": [{"finish_reason": "stop", "message": message}]}
+            else:
+                message = {
+                    "type": "message", "role": "assistant", "status": "completed",
+                    "content": [{"type": "output_text", "text": text}],
+                }
+                reply = {"status": "completed", "output": [message]}
+            data = json.dumps(reply).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -114,7 +133,7 @@ def _mock(png, expected):
         try:
             yield validate_config(
                 {"base_url": f"http://127.0.0.1:{server.server_address[1]}/v1",
-                 "model": "mock-vision", "timeout": 5, "retries": 0},
+                 "model": "mock-vision", "format": fmt, "timeout": 5, "retries": 0},
                 native=False, allow_remote=False,
             )
         finally:
@@ -122,9 +141,35 @@ def _mock(png, expected):
             worker.join()
 
 
+class _ProbeVision(Vision):
+    def request(self, body, deadline):
+        reply = super().request(body, deadline)
+        if self.cfg["format"] == "responses":
+            # The practice client permits omitted status and role. Require both
+            # here before the shared client checks the single text part and action.
+            if (
+                reply.get("status") != "completed"
+                or reply.get("incomplete_details") is not None
+                or not isinstance(reply.get("output"), list)
+            ):
+                raise BadAction("Incomplete response")
+            for item in reply["output"]:
+                if (
+                    not isinstance(item, dict)
+                    or item.get("status", "completed") != "completed"
+                    or item.get("type") not in ("reasoning", "message")
+                    or (item["type"] == "message" and item.get("role") != "assistant")
+                    or item.get("refusal") is not None
+                    or item.get("tool_calls") not in (None, [])
+                    or item.get("function_call") is not None
+                ):
+                    raise BadAction("Unsupported output")
+        return reply
+
+
 def _probe(cfg, png, expected, *, allow_remote=False):
     # A check has an independent, single-request budget even with a suite config.
-    client = Vision({**cfg, "retries": 0}, allow_remote=allow_remote, strict_chat=True)
+    client = _ProbeVision({**cfg, "retries": 0}, allow_remote=allow_remote, strict_chat=True)
     policy = Policy(None, client=client)
     policy.start_role(ROLE)
     result = Queue()
@@ -169,21 +214,25 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = _Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--format", choices=("chat", "responses"), help="Mock only (default: chat)")
     parser.add_argument("--live", action="store_true", help="Send one synthetic image to the configured service")
-    parser.add_argument("--api-config", type=Path, help="Chat configuration file, only with --live")
+    configs = parser.add_mutually_exclusive_group()
+    configs.add_argument("--config", type=Path, help="With --live, use the file's format (default: chat)")
+    configs.add_argument("--api-config", type=Path, help="Legacy Chat configuration file, only with --live")
     parser.add_argument("--allow-remote", action="store_true", help="Also allow non-loopback HTTPS with --live")
     args = parser.parse_args(argv)
-    if args.live != bool(args.api_config) or (args.allow_remote and not args.live):
+    config = args.config or args.api_config
+    if args.live != bool(config) or (args.allow_remote and not args.live) or (args.live and args.format):
         parser.error("Invalid live mode")
     try:
         png, expected = _challenge()
         if args.live:
-            cfg = read_config(args.api_config, native=False, allow_remote=args.allow_remote)
-            if cfg["format"] != "chat":
+            cfg = read_config(config, native=False, allow_remote=args.allow_remote)
+            if args.api_config and cfg["format"] != "chat":
                 raise ValueError("Chat Completions required")
             reason = _probe(cfg, png, expected, allow_remote=args.allow_remote)
         else:
-            with _mock(png, expected) as cfg:
+            with _mock(png, expected, args.format or "chat") as cfg:
                 reason = _probe(cfg, png, expected)
     except (OSError, ValueError):
         reason = "configuration" if args.live else "mock_unavailable"

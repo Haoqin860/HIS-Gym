@@ -1,0 +1,12 @@
+<signal name="planned" label="预选脚本对照" digits="0"/>
+<signal name="factories" label="离线可加载" digits="0"/>
+<signal name="verified" label="空答与回执一致" digits="0" better="higher"/>
+<signal name="blocked" label="环境阻断" digits="0" better="lower"/>
+<signal name="controls_ok" label="演练通过" digits="0" better="higher"/>
+<signal name="project_copy_verified" label="归档完整" digits="0" better="higher"/>
+<view headline="controls_ok verified">
+ <chart phase="rollout" y="verified" ghost="false"/>
+ <stats of="planned factories verified blocked"/>
+ <stats of="controls_ok project_copy_verified"/>
+ <text>隔离的本机接口仅回空答。检查截图、岗位、指南、独立零分和重放，不调用模型。</text>
+</view>
