@@ -1,0 +1,150 @@
+"""An existing record must be reused without a duplicate or a disclosure."""
+
+import os
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from native_ext import intake_events as e
+from native_ext import intakes as c
+from native_ext import operations
+
+
+class Reuse(unittest.TestCase):
+    def test_same_identity_different_position(self):
+        targets = []
+        for p in range(1, 7):
+            source = e.events(p)
+            self.assertEqual(len(set(r["credential"] for r in source)), 3)
+            self.assertEqual(len(set(r["name"] for r in source)), 1)
+            self.assertEqual(sum(r["active"] for r in source), 2)
+            self.assertEqual(e.witness(p, source[::-1]), e.seal(e.plan(p)))
+            for key in source[0]:
+                with self.assertRaises(ValueError):
+                    e.witness(p, [dict(source[0], **{key: None}), *source[1:]])
+            q = e.query(e.TASK, p)
+            visible = [dict(code=r["code"], credential=r["credential"]) for r in source if r["active"]]
+            ref = c.from_view(q, visible[::-1])
+            self.assertEqual(c.from_view(q, visible), ref)
+            targets.append(int(ref["code"] > ref["excluded"]))
+            self.assertEqual(
+                q["credential"], next(r["credential"] for r in source if r["code"] == ref["code"])
+            )
+            for bad in (
+                visible[:1],
+                visible + visible,
+                visible[:1] * 2,
+                [dict(r, credential="TX0000000") for r in visible],
+            ):
+                with self.assertRaises(ValueError):
+                    c.from_view(q, bad)
+            d = dict(records=ref, role=True, read_only=True, preserved=True)
+            self.assertEqual(c.contrasts(e.TASK, d), 24)
+            self.assertEqual(c.marking(e.TASK, c.response(e.TASK, ref, True), d)["adjusted_points"], 75)
+            self.assertNotIn(q["credential"], c.response(e.TASK, ref, False))
+        self.assertEqual(Counter(targets), {0: 3, 1: 3})
+
+    def test_starting_point_and_comparison(self):
+        self.assertEqual(len(c.pairs()), 6)
+        for k in c.pairs():
+            a, b = [operations.describe("intakes", s) for s in k]
+            for key in ("task", "profile", "start", "condition"):
+                self.assertEqual(a[key], b[key])
+            self.assertEqual(a["start"], e.START)
+            with self.assertRaises(ValueError):
+                e.check_stage(e.TASK, a["profile"], e.stage(e.TASK, a["profile"]), start="patient_form")
+        self.assertEqual(set(operations.names("intakes")), set(sum((list(k) for k in c.pairs()), [])))
+        with self.assertRaises(ValueError):
+            c.parse("intakes:marley-p01-new")
+
+
+class Readers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from native_ext import intake_marley_worker as m
+        except ModuleNotFoundError as exc:
+            if exc.name != "pilot":
+                raise
+            raise unittest.SkipTest("Pinned operator required") from None
+        cls.m = m
+
+    def test_role_and_binding(self):
+        self.assertEqual(self.m.ROLE, "Benchmark Patient Reader")
+        for p in range(1, 7):
+            name = c.selector("marley", p, e.TASK)
+            self.assertEqual(c.factory(name).case_id, c.factory(name, True).case_id)
+            self.assertEqual(c.factory(name).roles, (e.ROLE,))
+            self.assertEqual(
+                c.reader("marley", e.TASK).Reader(Path("."), Path("."), e.TASK, p).instruction(),
+                e.instruction(e.TASK, p),
+            )
+
+    def test_unique_all_hospital(self):
+        m = self.m
+        for p in range(1, 7):
+            src = e.events(p)
+            inst = object.__new__(m.Oracle)
+            inst.title = src[0]["name"]
+            inst.request = e.query(e.TASK, p)
+            inst.profile = p
+            selected = next(r["code"] for r in src if r["credential"] == inst.request["credential"])
+            extra = []
+
+            def rows(table, fields, where):
+                self.assertEqual(table, "tabPatient")
+                if fields == ("name",):
+                    self.assertIn("status='Active'", where)
+                    if "uid<>" in where:
+                        return [[r["code"]] for r in src if r["active"] and r["code"] != selected]
+                    self.assertNotIn("patient_name", where)
+                    return [[selected]] + extra
+                return [
+                    [
+                        r["code"],
+                        r["name"],
+                        r["birthDate"],
+                        r["telephone"],
+                        "Active" if r["active"] else "Disabled",
+                        0,
+                        r["credential"],
+                    ]
+                    for r in src
+                ]
+
+            inst.rows = rows
+            facts, proof = inst.identities()
+            self.assertEqual(proof, e.seal(e.plan(p)))
+            self.assertEqual(facts["code"], selected)
+            extra.append(["23456"])
+            with self.assertRaises(m.shared._Diagnostic):
+                inst.identities()
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_displayed_credential(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                path = "/app/patient/12345"
+                page.route(
+                    "**/*",
+                    lambda route: route.fulfill(
+                        body="""<div class=page-head>12345</div>
+                    <div class=form-layout><div data-fieldname=uid><input readonly value=TX1234567></div></div>""",
+                        content_type="text/html",
+                    ),
+                )
+                page.goto("http://localhost" + path)
+
+                def probe(field):
+                    return page.evaluate("([s,...a])=>new Function(s)(...a)", [self.m._FORM, path, field])
+
+                self.assertEqual(probe("code")["value"], "12345")
+                self.assertEqual(probe("uid")["value"], "TX1234567")
+                page.locator("input").evaluate("e=>e.style.display='none'")
+                self.assertIsNone(probe("uid"))
+            finally:
+                browser.close()
