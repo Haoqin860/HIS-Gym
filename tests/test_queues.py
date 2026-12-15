@@ -188,6 +188,14 @@ class SaoQueue(unittest.TestCase):
                     return page.evaluate("s=>new Function(s)()", gnu.ui._READONLY_CLOSE)
 
                 self.assertEqual(close()["type"], "click")
+                page.locator(".modal").evaluate("e=>e.style='position:fixed;inset:0;overflow:auto'")
+                page.locator(".modal-body").evaluate("e=>e.style.height='980px'")
+                move = close()
+                self.assertEqual(move["type"], "move")
+                page.mouse.move(move["x"], move["y"])
+                page.mouse.wheel(0, 355)
+                page.wait_for_function("()=>document.querySelector('.modal').scrollTop>0")
+                self.assertEqual(close()["type"], "click")
                 b = page.locator(".modal-footer button")
                 for code in (
                     "e.innerText='Save'",

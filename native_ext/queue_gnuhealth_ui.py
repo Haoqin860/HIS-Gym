@@ -79,6 +79,20 @@ const hit=e=>{
 };
 const buttons=[...topDialog.querySelectorAll("form.modal-content>.modal-footer>:is(button,input[type=submit])")]
  .filter(b=>b.closest(".modal")===topDialog&&hit(b));
+if(!buttons.length){
+ const off=[...topDialog.querySelectorAll('form.modal-content>.modal-footer')]
+  .filter(e=>e.getClientRects().length&&e.closest(".modal")===topDialog&&
+   e.getBoundingClientRect().bottom>=innerHeight-5);
+ if(off.length===1 && topDialog.scrollHeight>topDialog.scrollTop+topDialog.clientHeight+1){
+    const r=off[0].getBoundingClientRect(), y=Math.floor(innerHeight*.55);
+    for(const f of [.025,.975,.5]){
+      const x=Math.floor(r.left+r.width*f), h=document.elementFromPoint(x,y);
+      if(h && topDialog.contains(h)&&!h.closest('.treeview,textarea,select')){
+        return {type:"move",x,y};
+      }
+    }
+ }
+}
 if(buttons.length!==1)return null;
 const b=buttons[0],labels=[b.title,b.getAttribute("aria-label"),b.getAttribute("data-original-title")];
 if(!b.matches("button.btn-primary[type=submit]")||b.disabled||b.matches(".disabled,[aria-disabled=true]")||
@@ -204,7 +218,19 @@ class Desk(booking.Desk):
             if step == {"type": "press", "key": "Escape"}:
                 # The read-only native window disables keyboard dismissal.
                 # Its unique visible Close is the only submit we can use.
-                step = self.gui.script(_READONLY_CLOSE) or step
+                depth = (self.visits.probe("modal") or {}).get("depth")
+                for _ in range(5):
+                    option = self.gui.script(_READONLY_CLOSE)
+                    if not option or option["type"] == "click":
+                        step = option or step
+                        break
+                    perform(option)
+                    perform({"type": "scroll", "dx": 0, "dy": 355})
+                    time.sleep(0.32)
+                    if depth is None or (self.visits.probe("modal") or {}).get("depth") != depth:
+                        raise EpisodeError("queue_patient_window_changed")
+                else:
+                    raise EpisodeError("queue_patient_footer")
             perform(step)
 
         self.visits._linked(action, link, record)
