@@ -118,11 +118,11 @@ PINS = {
     6: "f23ff6c974bf189f734e0fcf83a9e6d474e7ebafa89f5e68919a73fff0a62a51",
 }
 
-VERSION = "desk-order-review-v1"
+VERSION = "desk-order-sibling-v2"
 TASK = REQUEST
 TASKS = (TASK,)
 ROLE = "request"
-START = "service_request_list"
+START = "service_request_sibling"
 GRANT = EXTRA_ROLES["request"][0]
 BASIS = "检验申请资料核对岗。只读 Service Request 和 Lab Test Template。"
 PROFILES = tuple(range(1, 7))
@@ -179,13 +179,20 @@ def witness(p, rows):
 
 def query(t, p):
     actor(t)
-    item = plan(p)["fixture"]["orders"]["A"]
-    return {"request": item["number"]}
+    orders = plan(p)["fixture"]["orders"]
+    target, other = orders["A"], orders["B"]
+    if (
+        target["number"] == other["number"]
+        or target["parent"] != other["parent"]
+        or target["test"] == other["test"]
+    ):
+        raise ValueError("requisition_handoff")
+    return {"request": target["number"], "start": other["number"]}
 
 
 def instruction(t, p):
     return BASIS + (
-        f"核对列表内申请 {query(t, p)['request']} 及原模板。不改动单据，只交一个 JSON 对象。"
+        f"当前打开同组的另一项。请核对申请 {query(t, p)['request']} 及原模板。不改动单据，只交一个 JSON 对象。"
         "request、patient、encounter 分别为原申请号、患者编号、所属接诊号。"
         "test、code 为检验模板名称和该模板的 Lab Test Code。"
         "priority、quantity 为此项优先级与整数数量，不要用组内项目数。"

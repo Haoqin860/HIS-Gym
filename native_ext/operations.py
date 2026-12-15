@@ -85,7 +85,7 @@ def describe(family, name):
                 if family in ("plans","overlaps")
                 else "facility_directory"
                 if family == "locations"
-                else "service_request_list"
+                else "service_request_sibling"
                 if family=="requisitions"
                 else "sales_invoice_list"
                 if family=="folios"

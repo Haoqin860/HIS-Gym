@@ -23,6 +23,9 @@ class Inputs(unittest.TestCase):
             name = family.selector("marley", p, events.TASK)
             self.assertEqual(operations.describe("requisitions", name)["start"], events.START)
             self.assertEqual(events.PINS[p], plan["original"])
+            q = events.query(events.TASK, p)
+            self.assertNotEqual(q["request"], q["start"])
+            self.assertEqual(q["start"], plan["fixture"]["orders"]["B"]["number"])
             d = plan["fixture"]
             rows = {}
             for l, o in d["orders"].items():
@@ -131,12 +134,30 @@ class Inputs(unittest.TestCase):
                 tab = browser.new_page()
                 ctx = "/app/service-request/B123456abcdef12"
                 tab.route("**/*", lambda r: r.fulfill(content_type="text/html", body="<body></body>"))
-                tab.goto("http://request.test/app/service-request")
-                tab.set_content('<button class="filter-x-button">Reset</button>')
-                self.assertEqual(
-                    tab.evaluate("s=>new Function(s)('queue')", ui._VIEW)["clear"]["type"], "click"
-                )
                 tab.goto("http://request.test" + ctx)
+                tab.set_content(
+                    '<div class="page-head">B123456abcdef12</div><div class="form-layout">Form</div>'
+                )
+                first = tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx])
+                self.assertEqual(first["order"], ctx.split("/")[-1])
+                self.assertFalse(first["submitted"])
+                self.assertIsNone(tab.evaluate("([s,p])=>new Function(s)('submitted',p)", [ui._VIEW, ctx]))
+                tab.set_content("""<div class="page-head"><div class="inner-group-button">
+                    <button data-toggle="dropdown">Create</button>
+                    <div class="dropdown-menu"><a class="dropdown-item">Lab Test</a></div>
+                    </div></div><div class="form-layout">Document</div>""")
+                visible = tab.evaluate("([s,p])=>new Function(s)('submitted',p)", [ui._VIEW, ctx])
+                self.assertTrue(visible["offered"])
+                self.assertEqual(
+                    tab.evaluate("a=>document.elementFromPoint(a.x,a.y).innerText", visible["action"]),
+                    "Create",
+                )
+                tab.locator(".dropdown-menu").evaluate("e=>e.hidden=true")
+                self.assertNotIn(
+                    "offered", tab.evaluate("([s,p])=>new Function(s)('submitted',p)", [ui._VIEW, ctx])
+                )
+                self.assertFalse(ui.client_guard("no document guard"))
+                self.assertIsNone(tab.evaluate("([s,p])=>new Function(s)('after',p)", [ui._VIEW, ctx]))
                 tab.set_content(
                     '<div class="form-layout"><div class="frappe-control" data-fieldname="quantity"><input hidden value="3"><div class="control-value">1</div></div></div>'
                 )

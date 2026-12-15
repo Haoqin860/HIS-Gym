@@ -1,6 +1,7 @@
 """Read a submitted order and follow its visible template without using HTTP data."""
 
 import re
+from pathlib import Path
 
 if __package__:
     from . import ward_marley_worker as ward
@@ -31,6 +32,14 @@ if(phase==="issue"){
 }
 if(modals.length===1){
  const pane=modals[0],msg=text(pane);
+ if(phase==="after"&&path===expected){
+    const body=all(".modal-body",pane).filter(box);
+    if(body.length===1&&/^No further records\.?$/i.test(text(body[0]))&&
+       /^(?:(?:Message|Notice) )?No further records\.?(?: OK)?$/i.test(msg.replace(/[×✕]/g,"").trim().replace(/\s+/g," "))){
+       const close=all('.modal-header .btn-modal-close,.modal-header [data-dismiss=modal],.modal-header button[aria-label=Close]',pane).filter(e=>click(e)&&!e.disabled);
+       if(close.length===1)return {boundary:click(close[0])}
+    }
+ }
  if(/\bCode (?:Value|System)\b/i.test(msg)&&/permi|denied|authori/i.test(msg)&&
        !/service request|patient|encounter|lab test|practitioner|create|save|submit|delete|write|update|are you sure/i.test(msg)){
     const close=all('.modal-header .btn-modal-close,.modal-header [data-dismiss=modal],.modal-header button[aria-label=Close]',pane)
@@ -39,37 +48,35 @@ if(modals.length===1){
  }
 }
 if(modals.length||all("#freeze,.modal-backdrop,.grid-row-open").some(box))return null;
-if(phase==="queue"){
- if(!list)return null;
- if(rows.length!==4){
-    const clear=all(".filter-x-button,.filter-section .clear-filters,.filter-section button,.filter-area button").find(e=>
-       click(e)&&!e.disabled&&(e.matches(".filter-x-button,.clear-filters")||/^clear (?:all )?filters?$/i.test(text(e))));
-    return clear?{clear:click(clear)}:null
- }
- const entries=[];
- for(const row of rows){
-    const a=all("a[href]",row).find(e=>click(e)&&e.origin===location.origin&&
-     /^\/app\/service-request\/B[0-9a-f]{14}\/?$/.test(e.pathname));
-    if(!a)return null;
-    const code=token(row,id);
-    const status=token(row,/\b(?:Active|On Hold|Submitted|Cancelled|Draft)\b/i);
-    entries.push({code,status,route:a.pathname.replace(/\/$/,""),action:click(a)});
- }
- const applied=all(".filter-pill,.filter-section,.filter-list,.filter-field,.filter-button,.filter-area").filter(box);
- const submitted=applied.some(el=>token(el,/\bSubmitted\b/i));
- return {entries,submitted}
+if(phase==="after"||phase==="initial"){
+ if(!/^\/app\/service-request\/B[a-f0-9]{14}$/.test(path)||!all(".form-layout").some(box))return null;
+ if((phase==="after")===(path===expected))return null;
+ const blocks=all(".page-head,#navbar-breadcrumbs,.breadcrumb,.form-sidebar").filter(box);
+ const order=blocks.map(b=>token(b,id)).find(Boolean);
+ if(!order)return null;
+ return {order,route:path,submitted:blocks.some(b=>token(b,/\bSubmitted\b/i))}
 }
 if(path!==expected||!all(".form-layout").some(box))return null;
-if(phase==="back"){
- const a=all("a[href]").find(e=>e.origin===location.origin&&/^\/app\/service-request(\/view\/list)?\/?$/i.test(e.pathname)&&
-     click(e)&&text(e)&&e.target!=="_blank");
- if(a)return {action:click(a)};
- return window.scrollY>0?{scroll:{type:"scroll",dx:0,dy:-600}}:null
+if(phase==="adjacent"){
+ const dir=key==="previous"?"prev":"next";
+ const opts=all(".page-head button."+dir+"-doc").filter(b=>!b.disabled&&click(b));
+ if(opts.length>1)return null;
+ return {action:opts.length?click(opts[0]):{type:"press",key:key==="previous"?"Control+Shift+,":"Control+Shift+."}}
 }
-if(phase==="heading"){
- const blocks=all(".page-head,#navbar-breadcrumbs,.breadcrumb,.form-sidebar").filter(box);
- return {order:blocks.map(h=>token(h,id)).find(Boolean)||null,
-         submitted:blocks.some(h=>token(h,/\bSubmitted\b/i))};
+if(phase==="submitted"){
+ // Observe the client side create menu. Never press the Lab Test item.
+ const actions=all(".page-head .inner-group-button,.page-head .inner-toolbar .btn-group,.page-head .custom-actions .btn-group").filter(box);
+ for(const group of actions){
+   const toggle=all("button[data-toggle=dropdown],button.dropdown-toggle",group).find(b=>click(b)&&/^create$/i.test(text(b)));
+   if(!toggle)continue;
+   if(all(".dropdown-menu",group).some(box)){
+     const lab=all(".dropdown-menu a,.dropdown-item",group).filter(a=>click(a)&&/^lab test$/i.test(text(a)));
+     return lab.length===1?{offered:true,action:click(toggle)}:null
+   }
+   return {action:click(toggle)}
+ }
+ if(window.scrollY>0)return {action:{type:"scroll",dx:0,dy:-600}};
+ return null
 }
 const widgets=all(".form-layout .frappe-control[data-fieldname='"+key+"']").filter(e=>!e.closest(".form-in-grid,.grid-row"));
 let scroll;
@@ -124,6 +131,27 @@ def read_code(text, k):
     return text
 
 
+def client_guard(text):
+    """A rendered Lab Test option is a submission witness only for the guarded native handler."""
+    body = "".join(text.replace('"', "'").split())
+    fn = "setup_create_buttons:function(frm){"
+    guard = "if(frm.doc.docstatus!==1||frm.doc.status==='Completed')return;"
+    button = "frm.add_custom_button(__('LabTest'),function()"
+    branch = "if(frm.doc.template_dt==='LabTestTemplate'){"
+    return (
+        body.count(fn) == body.count(button) == 1
+        and fn + guard in body
+        and branch + button in body
+        and body.index(fn) < body.index(button)
+    )
+
+
+def matched_client():
+    # Static handler text only. No business records, session or document state.
+    location = Path("/apps/healthcare/healthcare/healthcare/doctype/service_request/service_request.js")
+    return location.is_file() and client_guard(location.read_text(encoding="utf-8"))
+
+
 class Desk(ward.Desk):
     def view(self, phase, path=None, key=None):
         try:
@@ -138,24 +166,21 @@ class Desk(ward.Desk):
             raise shared._Diagnostic("requisition_" + phase + "_" + (key or "page") + "_" + hint) from None
 
     def open(self):
-        self.browser.open(ROOT + "/view/list")
-        self.view("queue")
+        # Only preparation can route to the predeclared non-target form.
+        # On handoff no target-specific browser navigation is injected.
+        initial = ROOT + "/" + self.query["start"]
+        check(self.query["request"] != self.query["start"], "requisition_start_equal")
+        self.proven_control = matched_client()
+        self.browser.open(initial)
+        first = self.view("initial", initial)
+        check(
+            first.get("order") == self.query["start"] and first.get("route") == initial, "requisition_handoff"
+        )
         self.steps = self.reference()
 
     def probe(self, phase, path=None, key=None):
-        cleared = False
-        for _ in range(6):
+        for _ in range(4):
             step = self.view(phase, path, key)
-            if "clear" in step:
-                if cleared:
-                    hint = self.browser.evaluate(_VIEW, "issue", path, key)
-                    tag = next(
-                        (k for k in ("zero", "short", "extra") if "_" + k + "_" in (hint or "")), "list"
-                    )
-                    raise shared._Diagnostic("requisition_filter_" + tag)
-                yield dict(action=step["clear"])
-                cleared = True
-                continue
             if "notice" not in step:
                 return step
             yield dict(action=step["notice"])
@@ -169,38 +194,51 @@ class Desk(ward.Desk):
             yield dict(action=step["action"])
         raise shared._Diagnostic("requisition_scroll_" + key)
 
+    def advance(self, path, direction):
+        op = yield from self.probe("adjacent", path, direction)
+        yield dict(action=op["action"])
+        step = yield from self.probe("after", path)
+        if "boundary" in step:
+            yield dict(action=step["boundary"])
+            yield from self.probe("initial", path)
+            return None
+        return step
+
     def reference(self):
         order = self.query["request"]
-        queue = yield from self.probe("queue")
-        entries = queue["entries"]
-        matches = [r for r in entries if r["code"] == order]
-        check(len(matches) <= 1 and len({r["route"] for r in entries}) == 4, "requisition_list")
-        path = None
-        for i, row in enumerate(matches or entries):
-            if i:
-                for _ in range(6):
-                    link = yield from self.probe("back", path)
-                    if "action" in link:
-                        yield dict(action=link["action"])
-                        break
-                    yield dict(action=link["scroll"])
-                queue = yield from self.probe("queue")
-                (row,) = [x for x in queue["entries"] if x["route"] == row["route"]]
-            path = row["route"]
-            yield dict(action=row["action"])
-            head = yield from self.probe("heading", path)
-            codes = {v for v in (row["code"], head["order"]) if v}
-            check(len(codes) == 1 and path == ROOT + "/" + next(iter(codes)), "requisition_visible_order")
-            if order in codes:
+        path = ROOT + "/" + self.query["start"]
+        head = yield from self.probe("initial", path)
+        direction = "next"
+        seen = set()
+        selected = None
+        for _ in range(16):
+            path = head["route"]
+            check(path == ROOT + "/" + head["order"], "requisition_identity")
+            seen.add(head["order"])
+            if head["order"] == order and selected is None:
+                submitted = head["submitted"]
+                if not submitted:
+                    for _ in range(6):
+                        state = yield from self.probe("submitted", path)
+                        yield dict(action=state["action"])
+                        if state.get("offered"):
+                            submitted = self.proven_control
+                            break
+                check(submitted, "requisition_submission")
+                selected = {}
+                for k in ("patient", "order_group", "priority", "quantity", "status", "template_dn"):
+                    selected[k] = yield from self.field(path, k)
+            if len(seen) == 4 and head["order"] == order and selected:
                 break
+            check(len(seen) <= 4, "requisition_extras")
+            following = yield from self.advance(path, direction)
+            if following:
+                head = following
+            else:
+                direction = "previous" if direction == "next" else "next"
         else:
-            raise shared._Diagnostic("requisition_not_found")
-        check(
-            queue["submitted"] or head["submitted"] or row["status"] == "Submitted", "requisition_submission"
-        )
-        source = {}
-        for k in ("patient", "order_group", "priority", "quantity", "status", "template_dn"):
-            source[k] = yield from self.field(path, k)
+            raise shared._Diagnostic("requisition_four")
+        source = selected
         for _ in range(10):
             link = yield from self.probe("follow", path, "template_dn")
             yield dict(action=link["action"])
