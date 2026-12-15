@@ -398,6 +398,7 @@ class ClinicMarley(unittest.TestCase):
             stages = None
             add_needed = False
             native_select = False
+            badge = False
 
             def evaluate(self, script, *args):
                 if script != w._VITAL_FILTER:
@@ -420,7 +421,11 @@ class ClinicMarley(unittest.TestCase):
                     return {"matched": self.stages.count(stage) > 2}
                 if stage == "focused":
                     return True
+                if stage == "review":
+                    return {"applied": self.condition}
                 if stage == "result":
+                    if self.badge:
+                        return {"reopen": click(91), "value": self.current["code"] if self.correct_row else "wrong"}
                     return {
                         "applied": self.condition,
                         "value": self.current["code"] if self.correct_row else "wrong",
@@ -454,6 +459,18 @@ class ClinicMarley(unittest.TestCase):
                     any(a["type"] == "type" for a in ui.actions), not select
                 )
                 self.assertEqual("selected_field" in ui.stages, select)
+            for attr in ("condition", "correct_row", None):
+                ui = Filtered(w.VITAL, profile)
+                ui.badge = True
+                ui.overrides[key] = {"problem": "hidden"}
+                if attr is None:
+                    self.assertEqual(ui.replay(), expected)
+                    self.assertIn("review", ui.stages)
+                    self.assertEqual(ui.actions.count(click(91)), 1)
+                else:
+                    setattr(ui, attr, False)
+                    with self.assertRaisesRegex(RuntimeError, "null_unconfirmed"):
+                        ui.replay()
             for attr in ("condition", "correct_row"):
                 ui = Filtered(w.VITAL, profile)
                 ui.overrides[key] = {"problem": "hidden"}
@@ -715,6 +732,15 @@ class SelectVitalField(unittest.TestCase):
             self.assertEqual(probe("unset"), {"selected": True})
             self.assertEqual(probe("apply")["type"],"click")
             self.assertIsNone(probe("apply","diastolic_bp"))
+            badge = '<button id=applied class=filter-button>Filters <span class=filter-label>1</span></button>'
+            page.evaluate("html=>document.body.insertAdjacentHTML('afterbegin',html)", badge)
+            self.assertEqual(probe("review"), {"applied": True})
+            self.assertIsNone(probe("review", "diastolic_bp"))
+            page.locator("#option").select_option(label="Set")
+            self.assertIsNone(probe("review"))
+            page.locator("#option").select_option(label="Not Set")
+            page.locator(".filter-label").evaluate("e=>e.innerText='2'")
+            self.assertIsNone(probe("review"))
             page.locator(".fieldname-select-area").evaluate("e=>e.remove()")
             self.assertIsNone(probe("field"))
             page.set_content(form)
@@ -735,7 +761,13 @@ class SelectVitalField(unittest.TestCase):
             page.set_content(chip + row)
             self.assertEqual(probe("result"), {"value": "M1234567", "applied": True})
             self.assertIsNone(probe("result", "diastolic_bp"))
-            for html in (chip + row * 2, row, chip + row.replace("4567", "4568", 1),
+            page.set_content(badge + row)
+            self.assertEqual(points_to(probe("result")["reopen"]), "applied")
+            self.assertNotIn("applied", probe("result"))
+            self.assertTrue(probe("result_state")["link"])
+            for html in (badge + row * 2, badge.replace(">1<", ">2<") + row,
+                         badge + row + chip.replace("Not Set", "Set"),
+                         chip + row * 2, row, chip + row.replace("4567", "4568", 1),
                          chip.replace("Not Set", "Set") + row, chip + row.replace(">M1", ">")):
                 page.set_content(html)
                 self.assertIsNone(probe("result"))

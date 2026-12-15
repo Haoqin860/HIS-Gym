@@ -846,7 +846,12 @@ if (stage === "open") {
     const button = unique("button.filter-button, .filter-selector > button, button.filter-selector");
     return click(button) || click(unique("button", b => /^filters?$/i.test(b.innerText.trim())));
 }
-if (stage === "result") {
+const badge = () => unique("button.filter-button", el =>
+    visible(el) && /^filters\s+1$/i.test(el.innerText.trim().replace(/\s+/g," ")) &&
+    [...el.querySelectorAll(".filter-label")].filter(node=>box(node) &&
+        node.innerText.trim()==="1" && click(node)).length===1
+);
+if (stage === "result" || stage === "result_state") {
     // Require both the applied condition and the actual visible document ID.
     const chips = [...document.querySelectorAll(".filter-tag, .filter-pill, .filter-area .btn-group, .filter-button, .filter-tag button, .filter-area .filter-label")];
     const applied = chips.some(el => {
@@ -855,11 +860,21 @@ if (stage === "result") {
         return m && matches(m[1]);
     });
     const rows = [...document.querySelectorAll(".list-row")].filter(box);
-    if (!applied || rows.length !== 1) return null;
-    const value = token(rows[0],patterns.visit);
-    if (!value || ![...rows[0].querySelectorAll("a[href]")].some(
-        a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value)) return null;
-    return {value,applied:true};
+    const value = rows.length===1 && token(rows[0], patterns.visit);
+    const target = value && [...rows[0].querySelectorAll("a[href]")].some(
+        a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value);
+    const counted=badge();
+    const anyTag=chips.some(el=>el.matches(".filter-tag,.filter-pill") && box(el));
+    if (stage==="result_state") return {badge:!!counted, chip:!!applied, tag:anyTag,
+        empty:!rows.length, single:rows.length===1, multiple:rows.length>1, code:!!value, link:!!target};
+    if (!target) return null;
+    if (applied) return {value,applied:true};
+    // Desk renders a counter rather than a full chip on the standard
+    // List page. Require the *applied* single filter, a unique visible
+    // result and an independent inspection of the reopened filter.
+    if (!anyTag && counted && ![...document.querySelectorAll(".filter-popover")].some(box))
+        return {value,reopen:click(counted)};
+    return null;
 }
 // Desk versions differ in their filter editor wrappers. Locate the open
 // popover by its visible controls, never a search box on the underlying list.
@@ -931,6 +946,12 @@ if (stage === "selected_field") {
 if (!label || !matches(label)) return null;
 if (stage === "operator") return click(op);
 if (shown(op) !== "is") return null;
+if (stage === "review") {
+    if (!badge() || !explicit || !apply || !editor || !editor.contains(field) ||
+        !editor.contains(op) || !editor.contains(value) || shown(value)!=="not set")
+        return null;
+    return {applied:true};
+}
 if (stage === "unset") return shown(value) === "not set" ? {selected:true} : click(value);
 if (stage === "apply" && shown(value) === "not set")
     return click(apply);
@@ -1079,9 +1100,11 @@ class Desk:
                 return self.stable(key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key)
             except shared._Diagnostic:
                 # Surface flags only. Never emit a label, value, key or screenshot.
-                data = self.browser.evaluate(_VITAL_FILTER,"diagnostic",key) or {}
+                mode = "result_state" if stage == "result" else "diagnostic"
+                data = self.browser.evaluate(_VITAL_FILTER, mode, key) or {}
                 flags = ("field","focused","autocomplete","typed","named","options","match",
-                         "ambiguous","narrow","blood","form","operator")
+                         "ambiguous","narrow","blood","form","operator","badge","tag",
+                         "empty","single","multiple","code","link","chip")
                 suffix = "_".join(k for k in flags if data.get(k) is True)
                 raise shared._Diagnostic("clinic_filter_" + stage + "_" + (suffix or "none")) from None
 
@@ -1131,6 +1154,10 @@ class Desk:
             yield press("Enter")
         yield {"action": probe("apply")}
         result = probe("result")
+        if "reopen" in result:
+            check(result.get("value") == visit, "clinic_vital_null_unconfirmed")
+            yield {"action": result["reopen"]}
+            result["applied"] = probe("review").get("applied")
         check(
             result.get("applied") is True and result.get("value") == visit,
             "clinic_vital_null_unconfirmed",
