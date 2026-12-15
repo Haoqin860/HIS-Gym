@@ -1,7 +1,15 @@
 {
   "family": "observations",
   "selectors": [
-    "observations:gnuhealth-p01-vitals",
-    "observations:marley-p01-vitals"
+    "observations:gnuhealth-p02-vitals",
+    "observations:gnuhealth-p03-vitals",
+    "observations:gnuhealth-p04-vitals",
+    "observations:gnuhealth-p05-vitals",
+    "observations:gnuhealth-p06-vitals",
+    "observations:marley-p02-vitals",
+    "observations:marley-p03-vitals",
+    "observations:marley-p04-vitals",
+    "observations:marley-p05-vitals",
+    "observations:marley-p06-vitals"
   ]
 }
