@@ -37,6 +37,46 @@ function rendered(element, r){
     return !!h&&(element.contains(h)||(css.pointerEvents==="none"&&h.contains(element)));
  });
 }
+// A Frappe disabled Link may paint short text in a wide, partly occluded
+// box. Check the glyph range itself, independently of the padded border.
+function rangeReason(element,r){
+ if(!r||!box(element)||!r.height||!r.width||r.left<0||r.right>innerWidth||
+    r.top<0||r.bottom>innerHeight)return "offscreen";
+ const css=getComputedStyle(element);
+ if(css.fontSize==="0px"||/rgba\(.*,\s*0\)$/.test(css.color)||css.visibility!=="visible")return "style";
+ for(let a=element;a;a=a.parentElement){
+    const style=getComputedStyle(a),b=a.getBoundingClientRect();
+    if(style.overflowX!=="visible"&&(r.left<b.left-.5||r.right>b.right+.5))return "clipped";
+    if(style.overflowY!=="visible"&&(r.top<b.top-.5||r.bottom>b.bottom+.5))return "clipped";
+ }
+ // Sample the interior of each word. A pointer-transparent element may
+ // hit its own ancestor but never a sibling overlay.
+ for(const dy of [.28,.53,.75]){
+   for(let x=Math.ceil(r.left+1);x<=Math.floor(r.right-1);x+=2){
+     const hit=document.elementFromPoint(x,Math.floor(r.top+r.height*dy));
+     if(!hit||!(element.contains(hit)||(css.pointerEvents==="none"&&hit.contains(element))))return "covered";
+   }
+ }
+ return "clear";
+}
+function witnessed(w,key){
+ const pattern=key==="priority"?/^(Routine|Urgent|ASAP)(?:-Priority)?$/:/^(active|on-hold)(?:-Request Status)?$|^(Active|On Hold)$/;
+ const out=new Set(),reasons=[];
+ const walker=document.createTreeWalker(w,NodeFilter.SHOW_TEXT);
+ while(walker.nextNode()){
+    const node=walker.currentNode,e=node.parentElement,s=node.data.trim();
+    if(!s||!e||!box(e)||e.closest(".control-label,.help-box,.dropdown-menu,.awesomplete li,ul,option,.link-btn,.tooltip,.popover,script,style"))continue;
+    const cell=e.closest(".control-value,.like-disabled-input,.static-area,.link-field,.control-input,.control-input-wrapper");
+    if(!cell||!w.contains(cell)||!box(cell))continue;
+    const range=new Range();
+    range.setStart(node,node.data.indexOf(s));
+    range.setEnd(node,node.data.indexOf(s)+s.length);
+    const why=rangeReason(e,range.getBoundingClientRect());
+    reasons.push(why);
+    if(why==="clear"&&pattern.test(s)&&text(cell)===s)out.add(s)
+ }
+ return {values:[...out],reason:reasons.includes("clear")?"clear":reasons[0]||"absent"};
+}
 function painted(element){
  return !element.scrollLeft&&(!element.clientWidth||element.scrollWidth<=element.clientWidth+2)&&
    rendered(element,box(element))
@@ -71,7 +111,10 @@ if(phase==="fieldstate"){
  return [!fields.length?"absent":!live.length?"hidden":!boxes.length?"node":"cell",
    !boxes.some(painted)?"unseen":boxes.filter(painted).some(e=>e.value||text(e))?"present":"empty",
    live.some(w=>all(".control-label",w).some(box))?"label":"plain",
-   fields.some(w=>w.closest(".form-section")?.querySelector(".section-head.collapsed"))?"closed":"open"].join("_")
+   fields.some(w=>w.closest(".form-section")?.querySelector(".section-head.collapsed"))?"closed":"open",
+   boxes.some(e=>e.tagName==="INPUT")?"input":boxes.some(e=>e.matches("a"))?"anchor":"block",
+   live.map(w=>witnessed(w,key).reason)[0]||"absent",
+   boxes.some(e=>e.scrollWidth>e.clientWidth+2)?"wide":"fit"].join("_")
 }
 if(phase==="issue"){
  const s=modals.map(text).join(" ");
@@ -143,22 +186,15 @@ for(const w of widgets){
  if(header&&box(header)){const a=click(header)||move(header);if(a)return {action:a}}
  if(!box(w))continue;
  if(phase==="field"&&(key==="priority"||key==="status")){
-    const pattern=key==="priority"?/^(Routine|Urgent|ASAP)(?:-Priority)?$/:/^(active|on-hold)(?:-Request Status)?$|^(Active|On Hold)$/;
-    const seen=new Set();
-    for(const surface of all(".control-value,.like-disabled-input,.static-area,.link-field,.control-input",w).filter(box)){
-        if(!pattern.test(text(surface)))continue;
-        const walker=document.createTreeWalker(surface,NodeFilter.SHOW_TEXT);
-        while(walker.nextNode()){
-           const node=walker.currentNode,s=node.data.trim();
-           if(!pattern.test(s)||node.parentElement.closest(".dropdown-menu,ul,.awesomplete li,.help-box,.control-label"))continue;
-           const range=new Range();
-           range.setStart(node,node.data.indexOf(s));
-           range.setEnd(node,node.data.indexOf(s)+s.length);
-           if(rendered(node.parentElement,range.getBoundingClientRect()))seen.add(s);
-        }
+    const audit=witnessed(w,key);
+    if(audit.values.length>1)return null;
+    if(audit.values.length===1)return {value:audit.values[0]};
+    if(audit.reason==="covered"||audit.reason==="offscreen"){
+        const a=move(w);
+        if(a)return {action:a};
     }
-    if(seen.size>1)return null;
-    if(seen.size===1)return {value:[...seen][0]};
+    // No fallback to an unobstructed outer div when the text is covered.
+    if(audit.reason!=="absent")continue;
  }
  if(phase==="follow"){
    const a=all("a[href]",w).find(e=>click(e)&&e.origin===location.origin&&/^\/app\/lab-test-template\//.test(e.pathname)&&
@@ -230,7 +266,8 @@ class Desk(ward.Desk):
             if phase in ("field", "follow"):
                 state = self.browser.evaluate(_VIEW, "fieldstate", path, key)
                 if re.fullmatch(
-                    "(?:absent|hidden|node|cell)_(?:unseen|present|empty)_(?:label|plain)_(?:closed|open)",
+                    "(?:absent|hidden|node|cell)_(?:unseen|present|empty)_(?:label|plain)_(?:closed|open)"
+                    "_(?:input|anchor|block)_(?:offscreen|style|clipped|covered|clear|absent)_(?:wide|fit)",
                     state or "",
                 ):
                     raise shared._Diagnostic("requisition_" + phase + "_" + key + "_" + state) from None

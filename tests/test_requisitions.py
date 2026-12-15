@@ -216,5 +216,31 @@ class Inputs(unittest.TestCase):
                 self.assertEqual(priority(), dict(value="ASAP-Priority"))
                 tab.locator(".control-value").evaluate("e=>e.hidden=true")
                 self.assertNotIn("value", priority() or {})
+                tab.set_content("""<div class="form-layout">
+                   <div class="frappe-control" data-fieldname="priority">
+                     <label class="control-label">Priority</label>
+                     <div class="control-input-wrapper"><div class="control-value" style="width:600px">
+                     <span>Urgent-Priority</span></div></div>
+                     <div class="help-box">Routine-Priority</div>
+                   </div></div>
+                   <div id="cover" style="position:fixed;left:300px;top:0;width:240px;height:90px;background:white"></div>""")
+                self.assertEqual(priority(), dict(value="Urgent-Priority"))
+                tab.locator("#cover").evaluate("e=>e.style.left='51px'")
+                self.assertNotIn("value", priority() or {})
+                tab.locator("#cover").evaluate("e=>e.hidden=true")
+                tab.locator(".control-value").evaluate("e=>{e.style.overflow='hidden';e.style.width='38px'}")
+                self.assertNotIn("value", priority() or {})
+                tab.locator(".control-value").evaluate("e=>{e.style.width='600px';e.style.opacity='0'}")
+                self.assertNotIn("value", priority() or {})
+                tab.locator(".control-value").evaluate(
+                    "e=>{e.style.opacity='1';e.innerHTML='<b>Urgent-Priority</b><span>extra</span>'}"
+                )
+                self.assertNotIn("value", priority() or {})
+                tab.locator(".control-value").evaluate(
+                    "e=>{e.innerText='Routine-Priority';e.style.marginTop='1500px'}"
+                )
+                self.assertGreater(priority()["action"]["dy"], 0)
+                tab.locator(".control-value").evaluate("e=>e.scrollIntoView({block:'center'})")
+                self.assertEqual(priority(), dict(value="Routine-Priority"))
             finally:
                 browser.close()
