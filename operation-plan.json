@@ -1,6 +1,10 @@
 {
   "family": "overlaps",
   "selectors": [
-    "overlaps:gnuhealth-p01-course"
+    "overlaps:gnuhealth-p02-course",
+    "overlaps:gnuhealth-p03-course",
+    "overlaps:gnuhealth-p04-course",
+    "overlaps:gnuhealth-p05-course",
+    "overlaps:gnuhealth-p06-course"
   ]
 }
