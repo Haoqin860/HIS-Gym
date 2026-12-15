@@ -200,22 +200,30 @@ class Native(unittest.TestCase):
                 page = browser.new_page()
                 wanted, other = "W121314-BABC123", "W121314-BABC124"
 
-                def pick(opts, value=wanted, extra=""):
+                def pick(opts, value=wanted, extra="", phase="suggestion"):
                     page.set_content(
                         '<div class="form-layout">Inpatient Record</div>'
                         '<div class="modal"><div class="modal-title">Admit Patient</div>'
                         f'<div data-fieldname="service_unit"><div class="awesomplete"><input value="{value}">'
                         f"{opts}</div></div>{extra}</div>"
                     )
+                    if phase == "vacant":
+                        page.locator("input").first.focus()
                     return page.evaluate(
-                        "([src,key])=>new Function(src)(location.pathname,'suggestion',key,false)",
-                        [self.ui._TOOLS, wanted],
+                        "([src,key,phase])=>new Function(src)(location.pathname,phase,key,false)",
+                        [self.ui._TOOLS, wanted, phase],
                     )
 
                 row = f'<div role="option"><p><strong>{wanted}</strong><br>Service Unit</p></div>'
                 decoy = f'<div role="option"><p><strong>{other}</strong><br>{wanted}</p></div>'
                 self.assertEqual(pick(decoy + row)["type"], "click")
                 self.assertEqual(pick(f"<li>{wanted}</li>")["type"], "click")
+                self.assertEqual(pick(decoy + row, value="", phase="vacant")["type"], "click")
+                self.assertIsNone(pick(row + row, value="", phase="vacant"))
+                self.assertIsNone(pick(row, value=other, phase="vacant"))
+                report = pick(row, phase="diagnostic")
+                self.assertRegex(report, r"^occupancy_[a-z_]+$")
+                self.assertNotIn(wanted, report)
                 self.assertIsNone(pick(row + row))
                 self.assertIsNone(pick(decoy))
                 self.assertIsNone(pick(row, value=other))

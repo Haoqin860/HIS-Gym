@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 if __package__:
     from . import occupancy_events as events
     from . import ward_marley_worker as ward
@@ -85,6 +87,24 @@ if(phase==="after"){
  }
  return null
 }
+if(phase==="diagnostic"){
+ const top=modals[modals.length-1]||document;
+ const copy=text(top);
+ let problem=/not permitted|permission|not allowed/.test(copy.toLowerCase())?"rights":
+     (/missing|invalid|mandatory|not found|does not exist/i.test(copy)?"invalid":
+     (/error|exception|traceback/i.test(copy)?"error":"plain"));
+ if(!card)return "occupancy_popup_"+problem;
+ const field=input(card,"service_unit"), group=field?.closest("[data-fieldname=service_unit]");
+ const inside=group?all(group,".awesomplete li,[role=option]").filter(box):[];
+ const outer=all(document,".awesomplete li,[role=option]").filter(box);
+ const status=!field?"noinput":field.value===desired?"exact":field.value?"other":"empty";
+ const params=input(card,"service_unit_type")?.value?"kind":"any";
+ const hit=inside.some(e=>token(e,unitCode)===desired)?"key":inside.some(e=>text(e).includes(desired))?"partial":
+   inside.some(e=>/W[A-F0-9]{6}-/.test(text(e)))?"foreign":inside.length?"misc":outer.length?"detached":"none";
+ const focus=field===document.activeElement?"focus":"blur";
+ const ok=inside.some(e=>click(e))?"live":"idle";
+ return ["occupancy",problem,status,params,focus,hit,ok].join("_")
+}
 if(!card)return null;
 const title=card.querySelector(".modal-title");
 if(!title || !box(title) || !(transfer?/^Transfer Patient$/i:/^Admit Patient$/i).test(text(title)))return null;
@@ -93,9 +113,10 @@ if(phase==="focus"){
  const box=input(card,"service_unit");
  return box&&!box.readOnly&&!box.disabled?click(box):null;
 }
-if(phase==="suggestion"){
+if(phase==="suggestion"||phase==="vacant"){
  const link=input(card,"service_unit");
- if(!link||link.value.trim()!==desired)return null;
+ if(!link||link.value.trim()!==(phase==="vacant"?"":desired))return null;
+ if(phase==="vacant"&&document.activeElement!==link)return null;
  const root=link.closest("[data-fieldname=service_unit]");
  // Frappe's autocomplete renders a div with an option role on some installations.
  // A description may repeat a different bed. Use only the visible leading label.
@@ -162,8 +183,23 @@ class Desk(ward.Desk):
         if transfer:
             check(see("source")["origin"] == q["origin"], "occupancy_visible_prior")
         yield {"action": see("focus")}
-        yield {"action": {"type": "type", "text": q["bed"]}}
-        yield {"action": see("suggestion")}
+        # Desk also lists the eligible units on focus. Choose by its painted
+        # code only, never from the setup or the hidden dropdown data model.
+        choice = None
+        for _ in range(12):
+            time.sleep(0.2)
+            hit = self.browser.evaluate(_TOOLS, route, "vacant", q["bed"], transfer)
+            if hit and hit == choice:
+                break
+            choice = hit
+        else:
+            yield {"action": {"type": "type", "text": q["bed"]}}
+            try:
+                choice = see("suggestion")
+            except ward.shared._Diagnostic:
+                cause = self.browser.evaluate(_TOOLS, route, "diagnostic", q["bed"], transfer)
+                raise ward.shared._Diagnostic(cause or "occupancy_unknown_popup") from None
+        yield {"action": choice}
         # The matched vacancy is selected, but no business action has
         # been submitted yet. The foil stops at this precise boundary.
         commit = see("commit")
