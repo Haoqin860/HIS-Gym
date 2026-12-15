@@ -58,7 +58,11 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     ward._guard("posting_setup", station._install, base.SITE, secret, demo, zone)
     stage.write_text("baseline SQL readback")
     oracle = ward._guard("posting_sql_setup", station.Oracle, db, demo, task, profile, zone)
-    binding = marley._sha(json.dumps([zone, oracle.original], separators=(",", ":")).encode())
+    binding = marley._sha(
+        json.dumps(
+            [events.VERSION, sorted(data.TYPES.values()), zone, oracle.original], separators=(",", ":")
+        ).encode()
+    )
     marley._send(
         output,
         {

@@ -152,11 +152,23 @@ def _entry_types(frappe):
         check(frappe.db.get_value("Stock Entry Type", kind, "purpose") == kind, tag + "lookup")
 
 
+def _prepare_types(frappe):
+    """Dedicated fixture v2. Replicate just the two standard non-transit masters in an empty clone."""
+    check(not frappe.get_all("Stock Entry Type", pluck="name"), "posting_catalog_not_empty")
+    for kind in sorted(TYPES.values()):
+        doc = frappe.get_doc(
+            dict(doctype="Stock Entry Type", name=kind, purpose=kind, is_standard=1, add_to_transit=0)
+        )
+        stage("stock_type", doc.insert, set_name=kind)
+        check(doc.name == kind, "posting_stock_type_key")
+    _entry_types(frappe)
+
+
 def _seed(frappe, records):
     company = frappe.db.get_value("Company", {}, "name")
     group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
     check(company and group and frappe.db.exists("UOM", "Nos"), "posting_master")
-    _entry_types(frappe)
+    _prepare_types(frappe)
 
     def put(doctype, key, **fields):
         check(not frappe.db.exists(doctype, key), "posting_key_collision")
@@ -617,6 +629,8 @@ class Oracle(ward.Oracle):
         self.opened = False
         self.keys = {r["order"] for r in demo["records"]}
         check(self.principal(), "posting_sql_actor")
+        types = self.rows("tabStock Entry Type", ["name", "purpose", "is_standard", "add_to_transit"])
+        check(types == [[name, name, 1, 0] for name in sorted(TYPES.values())], "posting_sql_entry_types")
         self.columns = {}
         for t in DYNAMIC:
             cols = [r.split("\t")[0] for r in sql("SHOW COLUMNS FROM " + tick(t)).splitlines()]

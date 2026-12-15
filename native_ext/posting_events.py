@@ -9,7 +9,9 @@ import json
 from datetime import date
 from hashlib import sha256
 
-VERSION = "draft-stock-v1"
+VERSION = "draft-stock-v2"
+# Same synthetic vouchers and task conditions as v1. The setup master data differ.
+_KEY_SPACE = "draft-stock-v1"
 TRANSFER, RECEIVE = TASKS = ("UT-D7D914C8484E", "UT-B6B51027B686")
 ROLE = "inventory_operator"
 START = "stock_entry_list"
@@ -30,7 +32,7 @@ def events(profile):
         raise ValueError("posting_profile")
 
     def code(k, i):
-        return k + digest([VERSION, profile, k, i])[:5].upper()
+        return k + digest([_KEY_SPACE, profile, k, i])[:5].upper()
 
     item = code("K", 0)
     main, station, other = [code("W", i) for i in range(3)]

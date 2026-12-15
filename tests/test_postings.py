@@ -140,6 +140,31 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
+    def test_v2_catalog_is_empty_only(self):
+        from types import SimpleNamespace
+
+        m = self.m
+        self.assertEqual(e.VERSION, "draft-stock-v2")
+        rows = []
+
+        def insert(fields):
+            def create(*, set_name):
+                self.assertEqual(fields["name"], set_name)
+                rows.append(fields)
+
+            return SimpleNamespace(name=fields["name"], insert=create)
+
+        site = SimpleNamespace(
+            get_all=lambda *a, **kw: rows,
+            get_doc=insert,
+            db=SimpleNamespace(get_value=lambda doctype, k, f: k),
+        )
+        m._prepare_types(site)
+        self.assertEqual([r["purpose"] for r in rows], sorted(m.TYPES.values()))
+        with self.assertRaisesRegex(RuntimeError, "not_empty"):
+            m._prepare_types(site)
+        self.assertEqual(len(rows), 2)
+
     def test_stock_catalog_cannot_fall_back_to_a_different_event(self):
         from types import SimpleNamespace
 
