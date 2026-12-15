@@ -37,14 +37,20 @@ class Reader(clinic.Reader):
     def instruction(self):
         return events.instruction(self.task, self.profile)
 
+    contract = events
+
+    def _launch(self, sandbox):
+        return _command(self.root, self.case, sandbox)
+
     def reset(self):
+        events = self.contract
         self.close()
         try:
             clinic.bootstrap.marley._check_work_directory(self.root, self.work)
             self.scratch = tempfile.TemporaryDirectory(prefix="visit-marley-", dir=self.work)
             sandbox = Path(self.scratch.name)
             self.process = subprocess.Popen(
-                _command(self.root, self.case, sandbox),
+                self._launch(sandbox),
                 cwd=sandbox,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -67,9 +73,9 @@ class Reader(clinic.Reader):
             )
             self.initial = fingerprint(
                 [
-                    VERSION,
-                    BASIS,
-                    START,
+                    events.VERSION,
+                    events.BASIS,
+                    events.START,
                     self.task,
                     events.stage(self.task, self.profile),
                     self.case.hospital,
