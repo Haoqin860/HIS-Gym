@@ -230,7 +230,11 @@ class Stations(unittest.TestCase):
                 self.assertEqual(found["lines"][0]["parent"], "WA01234")
                 self.assertIsNone(read()["up"])
                 page.set_viewport_size({"width": 800, "height": 400})
-                page.locator("a").first.evaluate("e=>e.innerText='unknown'")
+                # The separate ward link may precede the bed link. An
+                # obscured bed never qualifies as a group row in that order.
+                page.locator(".list-row").first.evaluate("r=>r.prepend(r.lastElementChild)")
+                self.assertEqual(read()["lines"][0]["bed"], "BD123456")
+                page.locator("a[href*=BD123456]").first.evaluate("e=>e.innerText='unknown'")
                 self.assertIsNone(read())
             finally:
                 b.close()

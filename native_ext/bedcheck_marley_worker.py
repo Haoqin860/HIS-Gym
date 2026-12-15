@@ -152,7 +152,12 @@ if (phase==="suggestion"){
 if (phase==="diagnostic"){
     const terms=find(".navbar .awesomplete li,.navbar [role=option],#navbar-search-results li");
     const txt=terms.map(e=>e.innerText).join(" ");
-    return {list:index.test(here),tree:/\/tree/i.test(here),form:!!path&&here===path,
+    const shown=[...document.querySelectorAll(".list-row")].filter(e=>!!click(e));
+    const names=shown.map(e=>token(e,unitLabel)||token(e,room));
+    const units=shown.map(e=>[...e.querySelectorAll("a[href]")].filter(a=>box(a)&&a.pathname.startsWith(base+"/")));
+    return {scroll:window.scrollY>0,nolink:units.some(a=>!a.length),masked:units.some(a=>a.length&&!a.some(e=>click(e))),
+        missing:names.some(e=>!e),mismatch:names.some((k,i)=>k&&!units[i].some(a=>decodeURIComponent(a.pathname).replace(/\/$/,"")===base+"/"+k)),
+        list:index.test(here),tree:/\/tree/i.test(here),form:!!path&&here===path,
         options:!!terms.length,named:/healthcare service unit/i.test(txt),listing:/list/i.test(txt),
         rows:!!document.querySelector(".list-row"),link:!!find(".list-row a[href]").length,
         heading:!!find(".page-head").length,layout:!!find(".form-layout").length,
@@ -175,7 +180,10 @@ if (phase==="directory"){
     const scanned=[];
     for(const [i,item] of items.entries()){
         const rect=box(item);
-        if(rect.bottom>innerHeight || rect.top<0 || !click(item)){
+        const topbar=[...document.querySelectorAll(".page-head,.navbar,.list-row-head")].filter(box)
+            .filter(e=>["fixed","sticky"].includes(getComputedStyle(e).position)&&box(e).top<innerHeight/2)
+            .reduce((top,e)=>Math.max(top,box(e).bottom),0);
+        if(rect.bottom>innerHeight || rect.top<topbar || !click(item)){
             if(rect.y+rect.height/2 > innerHeight/2) down ||= move(item);
             else up=move(item)||up;
             continue;
@@ -184,23 +192,29 @@ if (phase==="directory"){
         const links=[...item.querySelectorAll("a[href]")].filter(e=>box(e)&&e.pathname.startsWith(base+"/"));
         if(!links.length) return null;
         const label=token(item,unitLabel), area=token(item,room);
-        const route=decodeURIComponent(links[0].pathname).replace(/\/$/,"");
+        const routeOf=a=>decodeURIComponent(a.pathname).replace(/\/$/,"");
         if(!label){
-            if(area&&route===base+"/"+area) continue;
+            if(area&&links.every(a=>routeOf(a)===base+"/"+area)&&links.some(a=>token(a,room)===area)) continue;
+            // Existing facility roots can have human-readable names. Count such
+            // a row only if the whole linked label is independently visible.
+            const external=links.find(e=>visible(e)&&e.innerText.trim()&&
+                routeOf(e)===base+"/"+e.innerText.trim()&&!room.test(e.innerText)&&!unitLabel.test(e.innerText));
+            if(external&&!area&&!links.some(e=>room.test(routeOf(e))))continue;
             const rect=box(item);
             const wheel=rect && (rect.top<0||rect.bottom>innerHeight) && move(item);
             if(wheel) return {scroll:wheel};
             return null;
         }
         const [parent,bed]=label.split(/\s+/);
-        if(route!==base+"/"+parent+" "+bed) return null;
+        const candidates=links.filter(e=>routeOf(e)===base+"/"+parent+" "+bed);
+        if(!candidates.length) return null;
         if(parent!==ward) continue;
-        const a=links.find(e=>click(e));
+        const a=candidates.find(e=>click(e));
         if(!a)return null;
         const parents=[...item.querySelectorAll("a[href]")].filter(e=>
             box(e)&&decodeURIComponent(e.pathname).replace(/\/$/,"")===base+"/"+ward &&
             token(e,room)===ward);
-        lines.push({bed,path:route,state:token(item,state),action:click(a),parent:parents.length?ward:null});
+        lines.push({bed,path:routeOf(a),state:token(item,state),action:click(a),parent:parents.length?ward:null});
     }
     if(scanned.length) return {lines,scanned,count:items.length,down,up};
     return null;
@@ -274,6 +288,11 @@ class Desk(paired.Desk):
                 "layout",
                 "status",
                 "table",
+                "scroll",
+                "nolink",
+                "masked",
+                "missing",
+                "mismatch",
             )
             raise shared._Diagnostic(
                 "bedcheck_" + phase + "_" + "_".join(k for k in tags if facts.get(k) is True)
