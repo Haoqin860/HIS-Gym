@@ -1,0 +1,268 @@
+"""Visible-only N02 policy and separately frozen, per-observation evidence.
+
+The route is an equality guard and a boundary for combining several screens
+of one form. An order number is recorded only when visibly painted.
+"""
+
+import re
+from hashlib import sha256
+
+if __package__:
+    from . import ward_marley_worker as ward
+else:
+    import ward_marley_worker as ward
+
+shared, check = ward.shared, ward.check
+ID = re.compile(r"M[0-9a-f]{16}")
+BASE = {"order": "/app/service-request", "report": "/app/lab-test"}
+SIZE = {"order": 4, "report": 2}
+
+
+def stable_view(before, after):
+    if not before or not after or (before["kind"], before["page"]) != (after["kind"], after["page"]):
+        return None
+    fields = {k: v for k, v in before["fields"].items() if after["fields"].get(k) == v}
+    if not fields:
+        return None
+    return dict(kind=before["kind"], page=sha256(before["page"].encode()).hexdigest(), fields=fields)
+
+
+_VIEW = (
+    shared._DOM
+    + r"""
+const [phase,kind,expect,field]=arguments;
+const all=(s,root=document)=>Array.from(root.querySelectorAll(s));
+const text=e=>(e.innerText||"").trim();
+const path=decodeURIComponent(location.pathname).replace(/\/$/,"");
+const base=kind==="report"?"/app/lab-test":"/app/service-request";
+const isList=path.toLowerCase()===base||path.toLowerCase()===base+"/view/list";
+const id=/^M[0-9a-f]{16}$/;
+const token=e=>id.test(e)||false;
+const forms=all(".form-layout").filter(e=>box(e)&&!e.closest(".form-in-grid,.modal"));
+const form=forms.length===1?forms[0]:null;
+const modal=all(".modal,[role=dialog]").filter(box);
+const overlay=all("#freeze,.modal-backdrop,.grid-row-open").filter(box);
+const rows=all(".list-row").filter(box);
+const match=path.match(/^\/app\/(service-request|lab-test)\/(M[0-9a-f]{16})$/);
+const doc=match?(match[1]==="lab-test"?"report":"order"):null;
+function painted(e) {
+ const b=box(e);if(!b||b.top<0||b.left<0||b.bottom>innerHeight||b.right>innerWidth||
+    (e.clientWidth&&e.scrollWidth>e.clientWidth+2)||e.scrollLeft)return false;
+ return [.1,.5,.9].every(f=>{
+     const h=document.elementFromPoint(b.left+b.width*f,b.top+b.height/2);
+     if(!h)return false;
+     if(e.contains(h))return true;
+     return getComputedStyle(e).pointerEvents==="none"&&h.contains(e);
+ });
+}
+function reveal(e){
+ const b=box(e); if(!b)return null;
+ const dy=Math.max(-475,Math.min(475,Math.round(b.y+b.height/2-innerHeight*.52)));
+ return Math.abs(dy)>20?{action:{type:"scroll",dx:0,dy}}:null;
+}
+function matches(s,name){return name==="status"?/^(Approved|Completed)$/.test(s):token(s);}
+function textNode(p,n,s){
+ if(!box(p)||!s||getComputedStyle(p).fontSize==="0px")return false;
+ const range=new Range();range.selectNodeContents(n);
+ const r=range.getBoundingClientRect();
+ if(!r.width||!r.height||r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)return false;
+ return [r.left+1,r.left+r.width/2,r.right-1].every(x=>p.contains(document.elementFromPoint(x,r.y+r.height/2)));
+}
+function heading(name){
+ const blocks=all(".page-head,.form-sidebar,#navbar-breadcrumbs,.breadcrumb").filter(box);
+ for(const b of blocks){
+    const walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+        const node=walker.currentNode,s=node.data.trim();
+        if(!matches(s,name)||(name==="order"&&s!==match[2]))continue;
+        if(textNode(node.parentElement,node,s))return s;
+    }
+ }
+ return null;
+}
+const roles=doc==="order"?{patient:["patient"],group:["order_group"],test:["template_dn"],order:["name"]}:
+   {patient:["patient"],order:["service_request"],test:["template","lab_test_name"],status:["status"]};
+function widgets(name){
+ return !form?[]:(roles[name]||[]).flatMap(f=>all("[data-fieldname='"+f+"']",form).filter(e=>
+     e.matches(".frappe-control,.form-group")&&!e.closest(".grid-row,.form-in-grid")));
+}
+function cells(w){
+ return all("input:not([type=hidden]):not([type=password]),select,.control-value,.like-disabled-input",w)
+   .filter(e=>box(e)&&(!e.matches("input,select")||e.disabled||e.readOnly));
+}
+function read(name){
+ if((name==="order"&&doc==="order")||name==="status"){
+    const value=heading(name);
+    if(value)return value;
+ }
+ let values=new Set();
+ for(const w of widgets(name).filter(box)){
+    for(const e of cells(w)){
+       if(!painted(e))continue;
+       const s=e.tagName==="SELECT"?e.selectedOptions[0]?.innerText.trim():
+           e.tagName==="INPUT"?e.value.trim():text(e);
+       if(matches(s,name)&&!(name==="order"&&doc==="order"&&s!==match[2]))values.add(s);
+    }
+ }
+ return values.size===1?[...values][0]:null;
+}
+if(phase==="state"){
+ const w=widgets(field), shown=w.filter(box), ready=shown.flatMap(cells);
+ return [isList?"list":doc&&form?"form":"else",
+   modal.length?/permi|authori/i.test(modal.map(text).join(" "))?"denied":"dialog":overlay.length?"overlay":"plain",
+   rows.length>4?"many":String(rows.length),
+   !w.length?"absent":!shown.length?"hidden":!ready.length?"blank":ready.some(painted)?"format":"clip"].join("_");
+}
+if(modal.length||overlay.length)return null;
+if(phase==="trace"){
+ if(!doc||!form)return null;
+ const fields={};
+ for(const key of Object.keys(roles)){
+    const s=read(key);if(s)fields[key]=s;
+ }
+ return {kind:doc,page:path,fields};
+}
+if(phase==="list"){
+ if(!isList||rows.length!==(kind==="report"?2:4))return null;
+ const entries=[];
+ for(const row of rows){
+   const a=all("a[href]",row).find(e=>e.origin===location.origin&&
+      e.pathname.startsWith(base+"/")&&token(e.pathname.split("/")[3])&&click(e));
+   if(!a)return null;
+   entries.push({route:decodeURIComponent(a.pathname).replace(/\/$/,""),action:click(a)});
+ }
+ return entries;
+}
+if(phase==="lookup"){
+ const choices=all(".navbar .awesomplete li,.navbar [role=option],#navbar-search-results li").filter(e=>
+    painted(e)&&click(e)&&/^(?:service requests? list|list (?:of )?service requests?)$/i.test(text(e).replace(/\s+/g," ")));
+ return choices.length===1?{action:click(choices[0])}:null;
+}
+if(!form||doc!==kind||expect!==path)return null;
+if(phase==="open")return true;
+if(phase==="back"){
+ const a=all("#navbar-breadcrumbs a[href],.breadcrumb a[href], .page-head a[href],.navbar a[href]").find(e=>{
+    const route=e.pathname.toLowerCase().replace(/\/$/,"");
+    return e.origin===location.origin&&e.target!=="_blank"&&(route===base||route===base+"/view/list")&&click(e);
+ });
+ return a?{action:click(a)}:null;
+}
+if(phase==="orders"){
+ const a=widgets("order").flatMap(w=>all("a[href]",w)).find(e=>e.origin===location.origin&&
+   e.target!=="_blank"&&painted(e)&&token(text(e))&&click(e)&&e.pathname==="/app/service-request/"+text(e));
+ if(a)return {action:click(a),route:a.pathname};
+ const search=all("input#navbar-search, .navbar .search-bar input[type=text], .navbar input[type=search]")
+    .find(e=>click(e)&&!e.disabled&&!e.readOnly&&!e.value);
+ return search?{search:click(search)}:null;
+}
+if(phase!=="field")return null;
+const s=read(field);if(s)return {value:s};
+let move;
+for(const w of widgets(field)){
+  const tab=w.closest(".tab-pane");
+  if(tab&&!box(tab)){
+    const link=all('a.nav-link,[role=tab]').find(e=>!!tab.id&&click(e)&&
+      (e.hash==="#"+tab.id||e.getAttribute("data-target")==="#"+tab.id||e.getAttribute("aria-controls")===tab.id));
+    if(link)return {action:click(link)};
+  }
+  const sec=w.closest(".form-section"),head=sec?.querySelector(".section-head.collapsed");
+  if(head&&click(head))return {action:click(head)};
+  if(!box(w)){move ||= reveal(head);continue;}
+  for(const e of cells(w)){
+    if(!painted(e))move ||= reveal(e);
+  }
+}
+return move||null;
+"""
+)
+
+
+def reconcile(query, orders, reports):
+    check(len(orders) == 4 and len(reports) == 2, "pending_population")
+    check(
+        len({r["order"] for r in orders}) == 4 and len({r["order"] for r in reports}) == 2,
+        "pending_duplicate",
+    )
+    check(
+        all(ID.fullmatch(v) for r in [*orders, *reports] for k, v in r.items() if k != "status"),
+        "pending_format",
+    )
+    for report in reports:
+        check(
+            report["status"] in ("Completed", "Approved")
+            and sum(all(report[key] == o[key] for key in ("patient", "order", "test")) for o in orders) == 1,
+            "pending_result_owner",
+        )
+    original = [o for o in orders if o["patient"] == query["patient"] and o["group"] == query["group"]]
+    items = sorted([[r["order"], r["test"]] for r in original])
+    results = sorted(
+        [
+            [r["patient"], r["order"], r["test"]]
+            for r in reports
+            if r["patient"] == query["patient"] and [r["order"], r["test"]] in items
+        ]
+    )
+    check(len(items) == 2 and len(results) == 1, "pending_original")
+    return dict(**query, items=items, results=results)
+
+
+class Desk(ward.Desk):
+    def visible(self):
+        return self.browser.evaluate(_VIEW, "trace", None, None, None)
+
+    def probe(self, phase, kind, path=None, name=None):
+        args = (kind, path, name)
+        try:
+            return self.stable("pending", _VIEW, phase, *args)
+        except shared._Diagnostic:
+            state = self.browser.evaluate(_VIEW, "state", *args)
+            if not isinstance(state, str) or not re.fullmatch(
+                r"(list|form|else)_(denied|dialog|overlay|plain)_([0-4]|many)_(absent|hidden|blank|format|clip)",
+                state,
+            ):
+                state = "unknown"
+            raise shared._Diagnostic("_".join(["pending", kind, phase, name or "base", state])) from None
+
+    def open(self):
+        self.browser.open(BASE["report"] + "/view/list")
+        self.probe("list", "report")
+        self.steps = self.reference()
+
+    def field(self, kind, path, name):
+        for _ in range(12):
+            step = self.probe("field", kind, path, name)
+            if "value" in step:
+                return step["value"]
+            yield step
+        raise shared._Diagnostic("pending_scroll_" + kind + "_" + name)
+
+    def forms(self, kind, names):
+        docs = []
+        routes = [r["route"] for r in self.probe("list", kind)]
+        check(len(set(routes)) == SIZE[kind], "pending_distinct")
+        for i, path in enumerate(routes):
+            current = self.probe("list", kind)
+            check(sorted(routes) == sorted(r["route"] for r in current), "pending_queue_changed")
+            yield {"action": next(r["action"] for r in current if r["route"] == path)}
+            self.probe("open", kind, path)
+            doc = {}
+            for name in names:
+                doc[name] = yield from self.field(kind, path, name)
+            docs.append(doc)
+            if i + 1 < len(routes):
+                yield self.probe("back", kind, path)
+        return docs, routes[-1]
+
+    def reference(self):
+        reports, path = yield from self.forms("report", ("test", "status", "patient", "order"))
+        step = self.probe("orders", "report", path)
+        if "route" in step:
+            yield {"action": step["action"]}
+            self.probe("open", "order", step["route"])
+            yield self.probe("back", "order", step["route"])
+        else:
+            yield {"action": step["search"]}
+            yield {"action": dict(type="type", text="Service Request")}
+            yield self.probe("lookup", "order")
+        orders, _ = yield from self.forms("order", ("order", "patient", "group", "test"))
+        yield dict(records=reconcile(self.query, orders, reports))
