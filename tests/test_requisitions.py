@@ -205,5 +205,16 @@ class Inputs(unittest.TestCase):
                 self.assertIsNone(view())
                 with self.assertRaises(ui.shared._Diagnostic):
                     ui.read_code("1 outside", "quantity")
+                tab.set_content("""<div class="form-layout"><div class="frappe-control" data-fieldname="priority">
+                    <label class="control-label">Priority</label>
+                    <div class="control-value"><a style="pointer-events:none">ASAP-Priority</a></div>
+                    <input hidden value="Routine-Priority"></div></div>""")
+
+                def priority():
+                    return tab.evaluate("([s,p])=>new Function(s)('field',p,'priority')", [ui._VIEW, ctx])
+
+                self.assertEqual(priority(), dict(value="ASAP-Priority"))
+                tab.locator(".control-value").evaluate("e=>e.hidden=true")
+                self.assertNotIn("value", priority() or {})
             finally:
                 browser.close()

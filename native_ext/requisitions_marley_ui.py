@@ -64,6 +64,15 @@ function codeInForm(){
  const code=[...seen][0];
  return path==="/app/service-request/"+code?code:null
 }
+if(phase==="fieldstate"){
+ const fields=all(".form-layout [data-fieldname='"+key+"']").filter(e=>!e.closest(".grid-row"));
+ const live=fields.filter(box);
+ const boxes=live.flatMap(w=>all("input:not([type=hidden]),.control-value,.like-disabled-input,.static-area,select,a[href]",w)).filter(box);
+ return [!fields.length?"absent":!live.length?"hidden":!boxes.length?"node":"cell",
+   !boxes.some(painted)?"unseen":boxes.filter(painted).some(e=>e.value||text(e))?"present":"empty",
+   live.some(w=>all(".control-label",w).some(box))?"label":"plain",
+   fields.some(w=>w.closest(".form-section")?.querySelector(".section-head.collapsed"))?"closed":"open"].join("_")
+}
 if(phase==="issue"){
  const s=modals.map(text).join(" ");
  return [modals.length?/permission|authori|denied/i.test(s)?"denied":"dialog":"plain",
@@ -133,6 +142,24 @@ for(const w of widgets){
  const sec=w.closest(".form-section"),header=sec?.querySelector(".section-head.collapsed");
  if(header&&box(header)){const a=click(header)||move(header);if(a)return {action:a}}
  if(!box(w))continue;
+ if(phase==="field"&&(key==="priority"||key==="status")){
+    const pattern=key==="priority"?/^(Routine|Urgent|ASAP)(?:-Priority)?$/:/^(active|on-hold)(?:-Request Status)?$|^(Active|On Hold)$/;
+    const seen=new Set();
+    for(const surface of all(".control-value,.like-disabled-input,.static-area,.link-field,.control-input",w).filter(box)){
+        if(!pattern.test(text(surface)))continue;
+        const walker=document.createTreeWalker(surface,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+           const node=walker.currentNode,s=node.data.trim();
+           if(!pattern.test(s)||node.parentElement.closest(".dropdown-menu,ul,.awesomplete li,.help-box,.control-label"))continue;
+           const range=new Range();
+           range.setStart(node,node.data.indexOf(s));
+           range.setEnd(node,node.data.indexOf(s)+s.length);
+           if(rendered(node.parentElement,range.getBoundingClientRect()))seen.add(s);
+        }
+    }
+    if(seen.size>1)return null;
+    if(seen.size===1)return {value:[...seen][0]};
+ }
  if(phase==="follow"){
    const a=all("a[href]",w).find(e=>click(e)&&e.origin===location.origin&&/^\/app\/lab-test-template\//.test(e.pathname)&&
                 token(e,panel)&&e.target!=="_blank");
@@ -200,6 +227,13 @@ class Desk(ward.Desk):
         try:
             return self.stable("request_" + phase, _VIEW, phase, path, key)
         except shared._Diagnostic:
+            if phase in ("field", "follow"):
+                state = self.browser.evaluate(_VIEW, "fieldstate", path, key)
+                if re.fullmatch(
+                    "(?:absent|hidden|node|cell)_(?:unseen|present|empty)_(?:label|plain)_(?:closed|open)",
+                    state or "",
+                ):
+                    raise shared._Diagnostic("requisition_" + phase + "_" + key + "_" + state) from None
             hint = self.browser.evaluate(_VIEW, "issue", path, key)
             if not re.fullmatch(
                 r"(?:plain|denied|dialog)_(?:code|test|order|other)_(?:form|zero|short|extra|else|four)_(?:default|filter)_(?:route|seen|clip|absent)_(?:overlay|clear)",
