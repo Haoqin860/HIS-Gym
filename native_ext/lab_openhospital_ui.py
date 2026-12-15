@@ -71,7 +71,8 @@ def _put(record, name, value):
     key = _key(name)
     if key in {"patient", "patientname"}:
         # No inference from names or table ordering. Only an explicit native code.
-        match = re.search(r"(?i)\b(?:code|patient id)\s*[:#]\s*([0-9]+)\b", value)
+        match = re.search(r"(?i)(?:^|[(|;])\s*(?:code|patient (?:id|code))\s*[:#]\s*"
+                          r"([0-9]+)(?=\s*(?:$|[;)|]))", value)
         if not match:
             return
         key, value = "patientcode", match[1]
@@ -119,19 +120,24 @@ _INLINE = re.compile(
 
 
 def _separate_labels(data, cells):
-    # Some Swing forms place a caption and a separate value on the same
-    # line without JLabel.setLabelFor. Require a unique, immediate neighbour
-    # on that line in both directions. Never match a bare "Code" or "ID".
-    labels = [c for c in cells if c.kind == "label" and _key(c.text) in _EXPLICIT
-              and not re.search(r"[0-9]", c.text)]
+    # Check an immediate neighbour in both directions. Material selectors
+    # can have a stacked label instead of a caption on the left.
+    labels = [c for c in cells if c.kind == "label" and c.text and not re.search(r"[0-9]", c.text)]
     values = [c for c in cells if c.kind in {"field", "text", "selection", "label"}
               and c.text and _key(c.text) not in _EXPLICIT]
 
     def adjacent(label, value):
-        return (0 <= value.x - label.x - label.width <= 24 and
-                abs(value.y + value.height / 2 - label.y - label.height / 2) <= 4)
+        beside = (0 <= value.x - label.x - label.width <= 24 and
+                  abs(value.y + value.height / 2 - label.y - label.height / 2) <= 4)
+        above = (value.kind == "selection"
+                 and 0 <= value.y - label.y - label.height <= 16
+                 and (abs(value.x - label.x) <= 6 or
+                      abs(value.x + value.width / 2 - label.x - label.width / 2) <= 6))
+        return beside or above
 
     for label in labels:
+        if _key(label.text) not in _EXPLICIT:
+            continue
         candidates = [v for v in values if adjacent(label, v)]
         if len(candidates) != 1:
             continue
@@ -148,6 +154,47 @@ def _separate_labels(data, cells):
         _put(data, label.text, value.text)
 
 
+def _caption(data, text):
+    # The observer emits line breaks only for fully rendered simple markup.
+    # Preserve delimiters between fields, including on a single-line label.
+    for line in re.split(r"[\n|;]|\s*,\s*(?=[A-Za-z])|(?<=[0-9])\s+(?=(?:patient|lab|report)"
+                         r"\s+(?:id|code|number|no\.?)\s*[:#])", text, flags=re.I):
+        line = line.strip()
+        matches = _INLINE.findall(line)
+        if matches:
+            for title, value in matches:
+                _put(data, title, value)
+        elif ":" in line:
+            title, value = line.split(":", 1)
+            if _key(title) not in {"id", "code"}:
+                _put(data, title, value.strip())
+
+
+def _selection_summary(current, before, selected):
+    # Filters and static labels are not row observations. Require a changed
+    # read-only summary with its own explicit report number. If that number
+    # is absent from the row, require both identifiers in the same summary.
+    kinds = {"label", "caption"}
+    old = {c.text for c in before if c.window == "LabBrowser" and c.kind in kinds}
+    fields = current.copy()
+    for c in selected:
+        if c.window != "LabBrowser" or c.kind not in kinds or c.text in old:
+            continue
+        summary = {}
+        _caption(summary, c.text)
+        if "report" not in summary or ("report" not in current and "patient" not in summary):
+            continue
+        _merge_summary(fields, summary)
+    return fields
+
+
+def _merge_summary(fields, summary):
+    for key in ("report", "patient", "date", "test", "specimen", "result", "unit"):
+        if key in summary:
+            check(fields.get(key, summary[key]) == summary[key], "conflicting_visible_" + key)
+            fields[key] = summary[key]
+
+
 def merge_detail(fields, cells, window="LabEdit"):
     data = fields.copy()
     cells = [c for c in cells if c.window == window]
@@ -156,15 +203,8 @@ def merge_detail(fields, cells, window="LabEdit"):
         if cell.kind in {"field", "text", "selection", "cell"}:
             title, value = cell.title, cell.text
         elif cell.kind in {"label", "caption"}:
-            # Combined captions must identify each number separately.
-            matches = _INLINE.findall(cell.text)
-            if matches:
-                for title, value in matches:
-                    _put(data, title, value)
-                continue
-            if ":" not in cell.text:
-                continue
-            title, value = cell.text.split(":", 1)
+            _caption(data, cell.text)
+            continue
         else:
             continue
         # A nested table can carry exam or patient IDs. Only an explicitly
@@ -190,6 +230,8 @@ def _surface(cells, window):
         ("combo", any(c.window == window and c.kind == "selection" for c in shown)),
         ("scroll", any(c.kind == "horizontal" for c in shown)),
         ("clip", any(c.kind == "clipped" for c in shown)),
+        ("tip", any(c.kind == "tip" for c in shown)),
+        ("htm", any(c.kind == "html" for c in shown)),
     )
     return "_".join(name for name, seen in flags if seen) or "none"
 
@@ -353,6 +395,44 @@ class Visible:
         check(selected == {focus.row}, "selection_changed")
         return cells
 
+    def _hover(self, perform, current, original, pos, selected):
+        """One recorded pointer move per candidate, at most two per row."""
+        focus = original[pos][1]
+        priority = ("patient", "patientname", "patientcode", "report", "labid", "exam", "test")
+        targets = [c for c in selected if c.window == "LabBrowser" and c.kind == "selected"
+                   and (c.table, c.row) == (focus.table, focus.row) and _key(c.title) in priority]
+        targets.sort(key=lambda c: priority.index(_key(c.title)))
+        for target in targets[:2]:
+            if all(k in current for k in ("report", "patient")) or any(c.kind == "tip" for c in selected):
+                break
+            perform(dict(target.click(self._origin()), type="move"))
+
+            def shown():
+                frame = self._selected(original, pos)
+                if not frame:
+                    return None
+                check(target in frame, "hover_shifted")
+                tips = [c for c in frame if c.kind == "tip"]
+                if not tips:
+                    return None
+                check(len(tips) == 1, "ambiguous_tip")
+                tip = tips[0]
+                check((tip.window, tip.row, tip.x, tip.y, tip.width, tip.height) ==
+                      (target.window, target.row, target.x, target.y, target.width, target.height),
+                      "tip_wrong_cell")
+                return frame, tip.text
+
+            found = self._wait(shown, "lab_hover", seconds=1.3, required=False)
+            if found:
+                selected, text = found
+                summary = {}
+                _caption(summary, text)
+                _merge_summary(current, summary)
+                break
+            selected = self._selected(original, pos)
+            check(selected and all(c in selected for c in targets[:2]), "hover_selection_lost")
+        return selected
+
     def _detail(self, perform, current, selected):
         controls = self._view()
         buttons = [b for b in controls if b.window == "LabBrowser" and b.kind == "button"
@@ -417,13 +497,16 @@ class Visible:
                 continue
             if not target and row.get("date") and row["date"] != self.query["day"]:
                 continue
-            fresh = self._list()
+            before = self._frame()
+            fresh = rows(before)
             check(fresh and [x for x, _ in fresh] == [x for x, _ in original], "list_changed")
             perform(fresh[pos][1].click(self._origin()))
             check(self._browser(), "unexpected_selection_modal")
             selected = self._wait(lambda: self._selected(original, pos), "lab_selection",
                                   seconds=3, required=False)
             check(selected, "selection_missing")
+            row = _selection_summary(row, before, selected)
+            selected = self._hover(perform, row, original, pos, selected)
             if _missing(self.task, row):
                 row = self._detail(perform, row, selected)
             visible.append(row)

@@ -15,6 +15,8 @@ _EVENTS = frozenset("""
     clipped inputText nested scrollable sourceLabel sourcePatient sourceOther sourceGrouped sourceEmpty
     sourceNarrow sourceInput sourceEditor sourceDisabled sourceOpen puidLabel puidBlank
     puidNarrow puidShown patientPainted ambiguousLink
+    footerVisible headerVisible cancelSeen closeSeen crossSeen dismissCancel dismissClose
+    dismissCross dismissEscape dismissScroll linkClosed reportRestored rowRechecked
 """.split())
 
 
@@ -204,6 +206,67 @@ class Desk:
             perform({"type": "press", "key": "F2"})
         _wait(lambda: (self.probe("modal") or {}).get("depth") == depth, "lab_patient_dialog", 6)
 
+    def _return_report(self, perform, modal, report):
+        """Dismiss only the visible linked windows and recheck the report binding."""
+        for level in range(modal["depth"], 0, -1):
+            if modal["depth"] != level:
+                raise EpisodeError("lab_patient_dialog_changed")
+            # A tall form can put the footer outside the viewport. Reacquire
+            # the button after each real wheel event, never guess its position.
+            for _ in range(3):
+                if modal.get("dismiss") or not modal.get("footerScroll"):
+                    break
+                step = modal["footerScroll"]
+                self._note("dismissScroll")
+                perform({"type":"move", "x":step["x"], "y":step["y"]})
+                perform({"type":"scroll", "dx":0, "dy":step["dy"]})
+                time.sleep(.35)
+                modal = self._view("modal")
+                if not modal or modal["depth"] != level:
+                    raise EpisodeError("lab_patient_dialog_changed")
+            dismiss = modal.get("dismiss")
+            if dismiss:
+                if dismiss["kind"] not in {"Cancel", "Close", "Cross"}:
+                    raise EpisodeError("lab_unsafe_dismiss")
+                self._note("dismiss" + dismiss["kind"])
+                perform(dismiss["click"])
+            else:
+                self._note("dismissEscape")
+                perform({"type":"press", "key":"Escape"})
+
+            def returned():
+                parent = self.probe("modal")
+                if parent and parent["depth"] > level:
+                    raise EpisodeError("lab_unexpected_dialog")
+                if level > 1:
+                    return parent if parent and parent["depth"] == level - 1 else None
+                return not parent and self.probe("opened")
+
+            modal = _wait(returned, "lab_close_link", 8)
+            self._note("linkClosed")
+            if level > 1:
+                time.sleep(.35)
+                modal = _wait(lambda: self._view("modal"), "lab_link_parent", 3)
+
+        # Closing a dialog can leave a transition or a different record.
+        # If the ID is clipped, prove the single selection in the native
+        # list and reopen that selection before reading further details.
+        time.sleep(.3)
+        current = self.probe("form")
+        if not current or not current["reports"]:
+            self._switch(perform)
+            rows = _wait(lambda: self.probe("rows"), "lab_return_list")
+            if (len(rows) != 6 or len({r["report"] for r in rows}) != 6
+                    or [r["report"] for r in rows if r["selected"]] != [report]):
+                raise EpisodeError("lab_return_selection")
+            self._note("rowRechecked")
+            self._switch(perform)
+            _wait(lambda: self.probe("opened"), "lab_return_form")
+            current = self.probe("form")
+        if not current or current["reports"] and current["reports"] != [report]:
+            raise EpisodeError("lab_wrong_return_form")
+        self._note("reportRestored")
+
     def _linked_key(self, perform, row, view):
         # Follow only the report's own Patient, then its Party, never a
         # name search. The two patients have the same demographics.
@@ -219,12 +282,9 @@ class Desk:
                 keys = {}
                 _observe(keys, modal["display"], self.locale)
                 if "patient" in keys:
-                    row["patient"] = keys["patient"]
                     self._note("codeRead")
-                    for level in range(depth, 0, -1):
-                        perform({"type": "press", "key": "Escape"})
-                        _wait(lambda: (self.probe("modal") or {"depth": 0})["depth"] == level - 1,
-                              "lab_close_link")
+                    self._return_report(perform, modal, row["report"])
+                    row["patient"] = keys["patient"]
                     return
                 if turn < 2:
                     continue
@@ -353,7 +413,10 @@ if (mode==='all') {
     return link? click(link):null;
 }
 const filter=all('.filter-box input[placeholder=Search]',root).some(click);
-if (mode==='opened') return !filter && all('input:not([type=hidden]),select,textarea,label',root).some(click);
+if (mode==='opened') return !filter &&
+    !all('.modal.in,.modal.show,[role=dialog].modal,.modal-backdrop').some(
+        e=>e.getClientRects().length && painted(e)) &&
+    all('input:not([type=hidden]),select,textarea,label',root).some(click);
 const flags = new Set();
 const show = key => flags.add(key);
 const patientLabel = /^(?:patient(?:\s+(?:name|record))?|party|person|name)\s*:?\s*$/i;
@@ -613,6 +676,54 @@ function navigation(container, depth) {
     }
     return {plan,widen};
 }
+function dismissal(modal) {
+    // The client can disable keyboard dismissal. Use only the active
+    // dialog's chrome. In particular, never click a form's Save/OK,
+    // workflow cancellation or an action in a nested table.
+    const candidates={};
+    for (const el of all('button,a,[role=button]',modal)) {
+        if (el.closest('.modal')!==modal || el.closest('.modal-body,.dropdown-menu,.treeview') ||
+            el.disabled || el.matches('.disabled,[aria-disabled=true],[type=submit],[type=reset]')) continue;
+        const footer=el.closest('.modal-footer'), header=el.closest('.modal-header');
+        if (!footer && !header) continue;
+        const action=click(el);
+        if (!action) continue;
+        show(footer?'footerVisible':'headerVisible');
+        const text=(el.innerText||'').replace(/\s+/g,' ').trim();
+        const labels=[text,el.title,el.getAttribute('aria-label'),el.getAttribute('data-original-title')]
+            .filter(v=>typeof v==='string' && v.trim()).map(v=>v.trim());
+        if (labels.some(v=>/\b(save|submit|apply|ok|confirm|delete|discard|revert|validate)\b/i.test(v))) continue;
+        if (text && !/^(?:cancel|close|×|✕|✖|x)(?:\s*\(esc(?:ape)?\))?$/i.test(text)) continue;
+        if (footer && labels.some(v=>/^cancel(?:\s*\(esc(?:ape)?\))?$/i.test(v))) {
+            show('cancelSeen');
+            candidates.Cancel=action;
+        } else if (labels.some(v=>/^close(?:\s*\(esc(?:ape)?\))?$/i.test(v))) {
+            show('closeSeen');
+            candidates.Close=action;
+        } else if (header && el.matches('.close,.btn-close') && /^[×✕✖x]$/i.test(text)) {
+            show('crossSeen');
+            candidates.Cross=action;
+        }
+    }
+    for (const kind of ['Cancel','Close','Cross']) {
+        if (candidates[kind]) return {dismiss:{kind,click:candidates[kind]}};
+    }
+    const footer=all('.modal-footer',modal).find(e=>e.closest('.modal')===modal &&
+        painted(e) && e.getBoundingClientRect().top>=innerHeight-15);
+    if (footer && modal.scrollHeight>modal.scrollTop+modal.clientHeight+2) {
+        const box=modal.querySelector('.modal-content')?.getBoundingClientRect();
+        if (box) {
+            const y=Math.floor(innerHeight*.55);
+            for (const f of [.02,.98,.5]) {
+                const x=Math.floor(box.left+box.width*f);
+                const hit=document.elementFromPoint(x,y);
+                if (hit && modal.contains(hit) && !hit.closest('.treeview,textarea,select'))
+                    return {footerScroll:{x,y,dy:360}};
+            }
+        }
+    }
+    return {};
+}
 function inspect(container, depth) {
     const display=values(container);
     if (display.some(([,v])=>/\bCase\b/i.test(v) && /\bTwin\b/i.test(v))) show('patientPainted');
@@ -641,6 +752,7 @@ function inspect(container, depth) {
     }
     if (all('.treeview td[data-title]',container).some(click)) show('nested');
     return {depth,display,reports:reports(display),...related(container,depth),
+        ...(depth ? dismissal(container) : {}),
         tabs:pages(container,depth),...navigation(container,depth),flags:[...flags]};
 }
 if (mode==='modal') {
