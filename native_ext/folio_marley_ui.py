@@ -28,7 +28,9 @@ const active=(s,r=document)=>all(s,r).filter(e=>!!click(e));
 const pay=root==="/app/payment-entry";
 const key=pay?/\bE[A-F0-9]{6}\b/:/\bF[A-F0-9]{6}\b/;
 const states=pay?/\b(?:Draft|Cancelled|Submitted)\b/i:/\b(?:Draft|Cancelled|Paid|Unpaid|Partly Paid|Overdue|Return)\b/i;
-if(all("#freeze,.modal-backdrop").some(box))return null;
+const editing=["child","close"].includes(phase);
+if(all("#freeze,.modal-backdrop").some(el=>box(el)&&
+   !(editing&&el.matches("#freeze.dark.grid-form")&&!(el.innerText||"").trim())))return null;
 const compact=e=>(e.innerText||"").replace(/\s+/g," ").trim();
 function act(e){return click(e)||move(e)}
 if(phase==="list"){
@@ -80,6 +82,14 @@ function grid(field) {
  return rows;
 }
 const items=grid("items"), refs=grid("references");
+if(editing){
+ const expanded=items.filter(r=>r.classList.contains("grid-row-open"));
+ if(expanded.length!==1||expanded[0]!==items[n-1])return null;
+ if(phase==="close"){
+    const control=all("button.grid-collapse-row",expanded[0]).find(box);
+    return control?act(control):null
+ }
+}
 if(phase==="open"){
  const row=items[n-1];
  if(!row)return null;
@@ -376,6 +386,13 @@ class Desk(ward.Desk):
                 income=key(data["income_account"], "R"),
             )
         check(data["reference_dt"] == "Patient Encounter" and row["total"] == 1, "folio_lineage")
+        for _ in range(12):
+            command = self.probe(ROOT, "close", route, n)
+            yield {"action": command}
+            if command["type"] == "click":
+                break
+        else:
+            raise ward.shared._Diagnostic("folio_close_item")
         return dict(
             product=product,
             qty=qty,

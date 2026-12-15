@@ -209,8 +209,17 @@ class Independent(unittest.TestCase):
                     </div></div></div>
                     </div>""")
                 self.assertEqual(observe("open")["product"], "S123456")
+                self.assertIsNone(observe("child", ["uom"]))
+                tab.locator(".grid-row").evaluate("e=>e.classList.add('grid-row-open')")
+                tab.evaluate("""() => {const e=document.createElement('div');
+                e.id='freeze';e.className='modal-backdrop fade in dark grid-form';e.style.height='15px';document.body.append(e);}""")
                 self.assertEqual(observe("child", ["income_account", "uom"])["fields"], {"uom": "U123456"})
                 self.assertIn("missing", observe("child", ["income_account"]))
+                tab.locator("#freeze").evaluate("e=>e.innerText='Loading'")
+                self.assertIsNone(observe("child", ["uom"]))
+                tab.locator("#freeze").evaluate("e=>{e.innerText='';e.classList.remove('grid-form')}")
+                self.assertIsNone(observe("child", ["uom"]))
+                tab.locator("#freeze").evaluate("e=>e.remove()")
                 tab.locator(".grid-row").evaluate("e=>e.style.opacity=0")
                 self.assertIsNone(observe("open"))
             finally:
