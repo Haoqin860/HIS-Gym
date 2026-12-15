@@ -221,6 +221,8 @@ class Desk(ward.Desk):
                 state,
             ):
                 state = "unknown"
+            for n, label in enumerate(("zero", "one", "two", "three", "four")):
+                state = state.replace("_" + str(n) + "_", "_" + label + "_")
             raise shared._Diagnostic("_".join(["pending", kind, phase, name or "base", state])) from None
 
     def open(self):
