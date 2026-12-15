@@ -428,9 +428,26 @@ class Native(unittest.TestCase):
                 page.goto("http://localhost/app/stock-entry/S12345")
                 self.assertTrue(probe("evidence"))
                 self.assertEqual(probe("field", "header", "stock_entry_type")["value"], "Material Transfer")
+                self.assertIsNone(probe("field", "line", "batch_no"))
+                page.evaluate("""()=>{
+                 const row=document.querySelector(".form-in-grid");
+                 row.outerHTML='<div data-fieldname="items"><div class="grid-row grid-row-open">'+row.outerHTML+'</div></div>';
+                 document.querySelector(".form-in-grid").insertAdjacentHTML("afterbegin",
+                   '<div class="grid-form-heading"><span class="grid-form-row-index">1</span><button class="grid-collapse-row">Collapse</button></div>');
+                 document.body.insertAdjacentHTML("beforeend",'<div class="modal-backdrop grid-form" id=freeze style="height:1px"></div>');
+                }""")
+                self.assertTrue(probe("expand")["opened"])
+                self.assertIsNone(probe("submit"))
+                self.assertIsNone(probe("field", "header", "stock_entry_type"))
+                self.assertEqual(probe("collapse")["type"], "click")
                 self.assertEqual(probe("field", "line", "batch_no")["value"], "B54321")
+                page.locator("#freeze").evaluate("e=>e.innerText='Loading'")
+                self.assertIsNone(probe("field", "line", "batch_no"))
+                page.locator("#freeze").evaluate("e=>e.innerText=''")
                 page.locator(".form-in-grid input").evaluate("e=>e.style.visibility='hidden'")
                 self.assertIsNone(probe("field", "line", "batch_no"))
+                page.locator(".grid-row").evaluate("e=>e.remove()")
+                page.locator("#freeze").evaluate("e=>e.remove()")
                 self.assertEqual(probe("ready"), {"ready": True})
                 self.assertEqual(probe("submit")["type"], "click")
                 self.assertIsNone(probe("posted"))

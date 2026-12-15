@@ -16,7 +16,8 @@ const all=(el,selector)=>[...el.querySelectorAll(selector)];
 const txt=e=>e.innerText.trim().replace(/\s+/g," ");
 const live=e=>box(e)&&!e.disabled&&click(e);
 const dialogs=all(document,".modal,[role=dialog]").filter(box);
-const overlay=all(document,"#freeze,.modal-backdrop").some(box);
+const layers=all(document,"#freeze,.modal-backdrop").filter(box);
+const overlay=layers.length>0;
 const token=(root,regex)=>{
     const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
     while(walk.nextNode()){
@@ -104,11 +105,26 @@ if(mode==="confirm"){
     if(!/\bsubmit\b/i.test(txt(pane))||/error|invalid|denied|override|cannot|failed|warning/i.test(txt(pane)))return null;
     return find(pane,".modal-footer button",/^(yes|submit|confirm)$/i);
 }
-if(dialogs.length||overlay)return null;
+if(dialogs.length)return null;
+const expanded=all(document,".grid-row-open").filter(box);
+const focused=expanded.length===1 && expanded[0].closest("[data-fieldname=items]") &&
+    form.contains(expanded[0])?expanded[0].querySelector(".form-in-grid"):null;
+// Frappe places a blank backdrop behind an open row. Only inspect
+// that single foreground form until its own Collapse control is used.
+if(overlay||expanded.length){
+    if(!draft||layers.length!==1||!layers[0].matches("#freeze.modal-backdrop.grid-form")||
+       txt(layers[0])||!box(focused))return null;
+    const index=all(focused,".grid-form-heading .grid-form-row-index").filter(box);
+    if(index.length!==1 || txt(index[0])!=="1" || !click(index[0]))return null;
+    if(mode==="collapse"){
+       const targets=all(focused,".grid-form-heading button.grid-collapse-row").filter(live);
+       return targets.length===1?click(targets[0]):null;
+    }
+    if(mode!=="expand"&&!(mode==="field"&&which==="line"))return null;
+}
 if(mode==="posted")return submitted?{posted:true}:null;
 if(!draft)return null;
 if(mode==="submit")return find(bar,"button",/^submit$/i);
-const focused=all(form,".form-in-grid,.grid-row-open").find(box);
 if(mode==="expand"){
     if(focused)return {opened:true};
     const grids=all(form,"[data-fieldname=items] .grid-row").filter(r=>box(r)&&!r.closest(".grid-heading-row"));
@@ -259,6 +275,8 @@ class Desk(ward.Desk):
                 )
             else:
                 check(value == expected, "posting_line_" + key)
+        yield {"action": self.probe("collapse")}
+        check(self.probe("ready") == {"ready": True}, "posting_draft_review")
         yield {"reviewed": True}
         yield {"action": self.probe("submit")}
         yield {"action": self.probe("confirm")}
