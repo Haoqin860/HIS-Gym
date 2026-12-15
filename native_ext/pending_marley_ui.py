@@ -109,7 +109,14 @@ function read(name){
 }
 if(phase==="issue"){
  const s=modal.map(text).join(" ");
- return [/service request/i.test(s)?"order":"",/lab test/i.test(s)?"lab":"",
+ const plain=s.trim().replace(/\s+/g," ");
+ const msg=modal[0]&&all(".modal-body,.msgprint",modal[0]).filter(box).some(e=>/^No further records\.?$/i.test(text(e)));
+ return [msg?"boundary":/further|records|navigate|next|previous|last|first/i.test(s)?"navigate":"",
+  modal.length?(modal.length===1?"single":"multiple"):"",
+  /message|notice/i.test(plain)?"notice":"",
+  /modified|timestamp|changed/i.test(plain)?"updated":"",
+  /invalid|wrong|cannot|mandatory/i.test(plain)?"invalid":"",
+  /service request/i.test(s)?"order":"",/lab test/i.test(s)?"lab":"",
   /patient encounter/i.test(s)?"visit":"",/patient/i.test(s)?"patient":"",
   /practitioner/i.test(s)?"staff":"",/code value|code system/i.test(s)?"code":"",
   /healthcare settings/i.test(s)?"settings":"",/template/i.test(s)?"template":"",
@@ -287,6 +294,13 @@ class Desk(ward.Desk):
                 state = state.replace("_" + str(n) + "_", "_" + label + "_")
             issue = self.browser.evaluate(_VIEW, "issue", *args)
             keys = {
+                "boundary",
+                "navigate",
+                "notice",
+                "single",
+                "multiple",
+                "invalid",
+                "updated",
                 "order",
                 "lab",
                 "visit",
@@ -372,9 +386,12 @@ class Desk(ward.Desk):
         for _ in range(25):
             s = self.browser.evaluate(_VIEW, "reached", "order", path, None)
             if s and s.get("boundary"):
-                yield dict(action=s["boundary"])
-                return None
-            if s and s.get("notice"):
+                if s == previous:
+                    yield dict(action=s["boundary"])
+                    yield from self.request("open", "order", path)
+                    return None
+                previous = s
+            elif s and s.get("notice"):
                 yield dict(action=s["notice"])
                 previous = None
             elif s and s == previous:
