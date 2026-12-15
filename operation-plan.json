@@ -1,15 +1,7 @@
 {
   "family": "stocks",
   "selectors": [
-    "stocks:openhospital-p02-source",
-    "stocks:openhospital-p02-period",
     "stocks:openhospital-p03-source",
-    "stocks:openhospital-p03-period",
-    "stocks:openhospital-p04-source",
-    "stocks:openhospital-p04-period",
-    "stocks:openhospital-p05-source",
-    "stocks:openhospital-p05-period",
-    "stocks:openhospital-p06-source",
-    "stocks:openhospital-p06-period"
+    "stocks:openhospital-p04-period"
   ]
 }
