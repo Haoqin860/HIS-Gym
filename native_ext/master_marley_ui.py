@@ -123,7 +123,27 @@ if(phase==="back"){
 if(phase==="heading"){
  const blocks=all(".page-head,.form-sidebar,.breadcrumb,#navbar-breadcrumbs,.form-dashboard-section").filter(box);
  const labels=[...new Set(blocks.flatMap(tokens))];
- return labels.length?{labels}:null;
+ const sub=all(".page-head h6").filter(e=>click(e)&&getComputedStyle(e).cursor==="copy");
+ return labels.length||sub.length?{labels,copy:sub.length===1?click(sub[0]):null}:null;
+}
+if(phase==="searchbox"||phase==="pasted"){
+ const inputs=all("#navbar-search, .navbar input.search-bar, .navbar .search-bar input").filter(e=>
+  e.matches('input:not([type=password])')&&!e.disabled&&!e.readOnly&&visible(e)&&click(e));
+ if(inputs.length!==1)return null;
+ const el=inputs[0];
+ if(phase==="searchbox")return el.value?null:{action:click(el)};
+ if(document.activeElement!==el||el.selectionStart!==el.selectionEnd)return null;
+ return el.value&&el.value.startsWith(prefix)?{value:el.value}:null;
+}
+// Frappe omits the autoname field from saved forms. Its displayed
+// document title can supply just that field, never an unrelated one.
+if(phase==="field"&&!grid&&!widgets.some(box)){
+ const names={"generic_name":"/app/medication/","supplier_group_name":"/app/supplier-group/",
+              "service_unit_type":"/app/healthcare-service-unit-type/"};
+ if(names[arg]&&path.startsWith(names[arg])){
+   const labels=[...new Set(all(".page-head .title-text, .page-head .title-area h3").filter(box).flatMap(tokens))];
+   if(labels.length===1&&labels[0].startsWith(prefix))return {value:labels[0]};
+ }
 }
 if(phase==="expand"){
  const details=all("[data-fieldname=linked_items] .grid-body .grid-row",form).filter(box);
@@ -261,7 +281,21 @@ class Desk(ward.Desk):
     def entry(self, row, label):
         names = row["titles"]
         if not any(x.startswith(label + " - ") for x in names):
-            names = names + self.probe("heading", row["path"])["labels"]
+            heading = self.probe("heading", row["path"])
+            names = names + heading["labels"]
+            if not any(x.startswith(label + " - ") for x in names):
+                # A narrow Desk may clip the ID. Click the native Copy subtitle
+                # and verify its visible text in an initially empty navbar box.
+                # No clipboard, DOM attribute or URL is read for its contents.
+                check(heading.get("copy"), "marley_directory_no_copy_subtitle")
+                yield {"action": heading["copy"]}
+                yield self.probe("searchbox", row["path"])
+                yield {"action": {"type": "press", "key": "Control+v"}}
+                visible = self.probe("pasted", row["path"])["value"]
+                yield {"action": {"type": "press", "key": "Control+a"}}
+                yield {"action": {"type": "press", "key": "Backspace"}}
+                yield {"action": {"type": "press", "key": "Escape"}}
+                names = [visible]
         return native_key(names, label)
 
     def products(self, path):
@@ -325,7 +359,7 @@ class Desk(ward.Desk):
         else:
             label = yield from field("healthcare_service_unit_name")
             check(label == self.target, "marley_directory_unit_name")
-            code = self.entry(row, label)
+            code = yield from self.entry(row, label)
             if kind == "bed":
                 company = yield from field("company")
                 status = yield from field("occupancy_status")

@@ -246,6 +246,27 @@ class MasterVerification(unittest.TestCase):
                 self.assertEqual(probe("field", path, "generic_name"), dict(value=key))
                 self.assertEqual(probe("field", path, "disabled"), dict(value=0))
                 self.assertIsNone(probe("field", path, "hidden"))
+                page.locator("[data-fieldname=generic_name]").evaluate("e=>e.style.display='none'")
+                self.assertIsNone(probe("field", path, "generic_name"))
+                page.evaluate(
+                    """k=>document.body.insertAdjacentHTML("beforeend",
+                      '<div class=page-head><h3 class=title-text>'+k+'</h3>'+
+                      '<h6 style="cursor:copy">ID</h6></div><input id=navbar-search style="width:370px">')""",
+                    key,
+                )
+                self.assertEqual(probe("field", path, "generic_name"), dict(value=key))
+                self.assertIsNone(probe("field", path, "supplier_group_name"))
+                self.assertEqual(probe("heading", path)["copy"]["type"], "click")
+                self.assertEqual(probe("searchbox", path)["action"]["type"], "click")
+                self.assertIsNone(probe("pasted", path))
+                page.locator("#navbar-search").fill(key + " - T")
+                self.assertEqual(probe("pasted", path)["value"], key + " - T")
+                self.assertIsNone(probe("searchbox", path))
+                page.locator("#navbar-search").evaluate("e=>e.style.width='40px'")
+                self.assertIsNone(probe("pasted", path))
+                page.locator(".title-text").evaluate("e=>e.style.visibility='hidden'")
+                self.assertIsNone(probe("field", path, "generic_name"))
+                page.locator("[data-fieldname=generic_name]").evaluate("e=>e.style.display='block'")
                 page.locator("[readonly]").evaluate("e=>e.style.width='25px'")
                 self.assertNotIn("value", probe("field", path, "generic_name") or {})
                 page.evaluate(
