@@ -79,19 +79,19 @@ def _site_zone(sql):
     return zone
 
 
-def _install(site, secret, demo, zone):
+def _install(site, secret, demo, zone, *, actor=ward.ACTOR, role=ward.ROLE, title="Statistics Reader"):
     # Reuse every role, site and grant check. Only the newly created reader
     # gets an explicit display zone; the site clock remains untouched.
-    check(ward._install(site, secret, demo) == zone, "paired_clock_setup")
+    check(ward._install(site, secret, demo, actor=actor, role=role, title=title) == zone, "paired_clock_setup")
     import frappe
     frappe.init(site=site, sites_path="/work/bench/sites")
     frappe.connect()
     try:
         frappe.set_user("Administrator")
         if zone != USER_ZONE:
-            frappe.db.set_value("User", ward.ACTOR, "time_zone", USER_ZONE)
-            frappe.clear_cache(user=ward.ACTOR)
-        check(frappe.db.get_value("User", ward.ACTOR, "time_zone") == USER_ZONE
+            frappe.db.set_value("User", actor, "time_zone", USER_ZONE)
+            frappe.clear_cache(user=actor)
+        check(frappe.db.get_value("User", actor, "time_zone") == USER_ZONE
               and frappe.db.get_single_value("System Settings", "time_zone") == zone,
               "paired_display_zone")
         frappe.db.commit()
@@ -310,16 +310,22 @@ class Desk(ward.Desk):
         yield {"records": ward._visible_answer(self.query, observed)}
 
 
-def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output):
+ACTOR, ROLE = ward.ACTOR, ward.ROLE
+
+
+def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output, *, station=None,
+           list_path="/app/inpatient-record/"):
+    check(list_path in ("/app/inpatient-record/", "/app/patient-appointment/", "/app/lab-test-template/"), "paired_list_path")
+    station = station or sys.modules[__name__]
     baseline = marley._sha(json.dumps(initial, sort_keys=True).encode())
     check(len(initial) == 806 and sql("SELECT @@datadir") == "/work/data/"
           and baseline == case.baseline_sha256, "ward_restore_binding")
     task, profile = request["task"], request["profile"]
-    query = events.query(task, profile)
+    query = station.events.query(task, profile)
     check(case == marley._CONTACT_CASES[f"p{profile:02}-contact"], "ward_site")
     db = lambda stmt: sql(stmt, base.DB)
     zone = ward._guard("paired_zone", _site_zone, db)
-    demo = ward._guard("paired_design", _fixture, profile, zone)
+    demo = ward._guard("paired_design", station._fixture, profile, zone)
     stage = Path("/work/native-phase")
     stage.write_text("site setup")
     appenv = shared._configure(base, env, password)
@@ -330,11 +336,11 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     marley._wait(lambda: shared._listen(redis, 6379), "Marley Redis startup", timeout=15)
     stage.write_text("station role bootstrap")
     secret = secrets.token_urlsafe(28)
-    ward._guard("paired_setup", _install, base.SITE, secret, demo, zone)
+    ward._guard("paired_setup", station._install, base.SITE, secret, demo, zone)
     stage.write_text("baseline SQL readback")
-    oracle = ward._guard("paired_sql_setup", Oracle, db, demo, task, profile, zone)
+    oracle = ward._guard("paired_sql_setup", station.Oracle, db, demo, task, profile, zone)
     binding = marley._sha(json.dumps([zone, oracle.original], separators=(",", ":")).encode())
-    marley._send(output, {"value": {"baseline": baseline, "role": ward.ROLE, "cohort": binding,
+    marley._send(output, {"value": {"baseline": baseline, "role": station.ROLE, "cohort": binding,
                                     "events_sha256": oracle.initial_witness}})
     browser = desk = sid = None
 
@@ -352,12 +358,12 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             stage.write_text("firefox session startup")
             browser = marley._Firefox(base, {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"})
             stage.write_text("scoped GUI login")
-            browser.login(ward.ACTOR, secret)
+            browser.login(station.ACTOR, secret)
             sid = shared._sid(browser)
             check(sid and sid != "Guest", "ward_login")
-            desk = Desk(browser, query)
+            desk = station.Desk(browser, query)
             desk.open(len(oracle.keys))
-            check(set(desk.routes) == {"/app/inpatient-record/" + k for k in oracle.keys},
+            check(set(desk.routes) == {list_path + k for k in oracle.keys},
                   "ward_queue_coverage")
             flags = oracle.verify(sid, shared._sid(browser))
             check(flags["role"] and flags["read_only"] and flags["preserved"], "ward_post_login")

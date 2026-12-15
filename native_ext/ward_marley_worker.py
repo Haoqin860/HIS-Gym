@@ -138,7 +138,8 @@ def _seed(frappe, demo):
             put(MOVEMENT, parent=stay["name"], parenttype=STAY, parentfield=CHILD, idx=index, **item)
 
 
-def _install(site, password, demo):
+def _install(site, password, demo, *, actor=ACTOR, role=ROLE, title="Statistics Reader"):
+    role_set = (ROLE_SET - {ROLE}) | {role}
     import frappe
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.permissions import add_permission, update_permission_property
@@ -153,31 +154,31 @@ def _install(site, password, demo):
             check(sum(a.app_name == app for a in apps) == 1, "ward_desk_apps")
             enable_setup_wizard_complete(app)
         check(frappe.is_setup_complete(), "ward_desk_setup")
-        check(not frappe.db.exists("Role", ROLE) and not frappe.db.exists("User", ACTOR),
+        check(not frappe.db.exists("Role", role) and not frappe.db.exists("User", actor),
               "ward_role_collision")
-        frappe.get_doc(doctype="Role", role_name=ROLE, desk_access=1).insert()
+        frappe.get_doc(doctype="Role", role_name=role, desk_access=1).insert()
         for model, level in GRANTS:
-            add_permission(model, ROLE, permlevel=level, ptype="read")
-            update_permission_property(model, ROLE, level, "share", 0)
+            add_permission(model, role, permlevel=level, ptype="read")
+            update_permission_property(model, role, level, "share", 0)
             frappe.clear_cache(doctype=model)
         zone = frappe.db.get_single_value("System Settings", "time_zone")
         check(zone, "ward_site_timezone")
-        frappe.get_doc(doctype="User", email=ACTOR, first_name="Statistics Reader", language="en",
+        frappe.get_doc(doctype="User", email=actor, first_name=title, language="en",
                        user_type="System User", time_zone=zone, enabled=1, send_welcome_email=0,
-                       roles=[{"role": ROLE}]).insert()
-        update_password(ACTOR, password, logout_all_sessions=False)
+                       roles=[{"role": role}]).insert()
+        update_password(actor, password, logout_all_sessions=False)
         _guard("ward_seed", _seed, frappe, demo)
         frappe.db.commit()
-        roles = set(frappe.get_roles(ACTOR))
-        check(ROLE in roles and roles <= ROLE_SET, "ward_actor")
+        roles = set(frappe.get_roles(actor))
+        check(role in roles and roles <= role_set, "ward_actor")
         for model, levels in ((STAY, {0, 2}), (BED, {0})):
             access = frappe.get_meta(model).get_permlevel_access
-            check(set(access("read", user=ACTOR)) == levels and not access("write", user=ACTOR)
-                  and frappe.has_permission(model, "read", user=ACTOR), "ward_permission_levels")
+            check(set(access("read", user=actor)) == levels and not access("write", user=actor)
+                  and frappe.has_permission(model, "read", user=actor), "ward_permission_levels")
         for model in (STAY, BED, "Patient"):
-            check(not any(frappe.has_permission(model, op, user=ACTOR) for op in MUTATIONS),
+            check(not any(frappe.has_permission(model, op, user=actor) for op in MUTATIONS),
                   "ward_role_write")
-        check(frappe.db.get_value("User", ACTOR, "time_zone") == zone, "ward_user_timezone")
+        check(frappe.db.get_value("User", actor, "time_zone") == zone, "ward_user_timezone")
         return zone
     finally:
         frappe.destroy()
@@ -253,6 +254,7 @@ def _groups(raw, rows):
 
 
 class Oracle:
+    actor, role, allowed_roles = ACTOR, ROLE, ROLE_SET
     quote = staticmethod(shared.Oracle.quote)
     rows = shared.Oracle.rows
 
@@ -336,14 +338,14 @@ class Oracle:
         return {**query, "total": len(rows), "by_ward": groups}
 
     def principal(self):
-        user = self.rows("tabUser", ["enabled", "user_type"], "name=" + self.quote(ACTOR))
-        roles = self.rows("tabHas Role", ["role"], "parenttype='User' AND parent=" + self.quote(ACTOR))
+        user = self.rows("tabUser", ["enabled", "user_type"], "name=" + self.quote(self.actor))
+        roles = self.rows("tabHas Role", ["role"], "parenttype='User' AND parent=" + self.quote(self.actor))
         assigned = {r[0] for r in roles}
-        return user == [[1, "System User"]] and ROLE in assigned and assigned <= ROLE_SET
+        return user == [[1, "System User"]] and self.role in assigned and assigned <= self.allowed_roles
 
     def grants(self):
         grants = self.rows("tabCustom DocPerm", ["parent", "permlevel", "read", *MUTATIONS],
-                           "role=" + self.quote(ROLE))
+                           "role=" + self.quote(self.role))
         return sorted(grants) == sorted([model, level, 1, *([0] * len(MUTATIONS))] for model, level in GRANTS)
 
     def seen(self):
@@ -355,7 +357,7 @@ class Oracle:
         current = self.seen()
         return (current.keys() == self.receipts.keys() and all(
             value == self.receipts[key] or (key in self.keys and json.loads(self.receipts[key] or "[]") == []
-                                            and json.loads(value or "[]") == [ACTOR])
+                                            and json.loads(value or "[]") == [self.actor])
             for key, value in current.items()))
 
     def snapshot(self):
@@ -372,7 +374,7 @@ class Oracle:
         return sums
 
     def verify(self, sid, current):
-        session = self.sql("SELECT COUNT(*) FROM `tabSessions` WHERE user=" + self.quote(ACTOR)
+        session = self.sql("SELECT COUNT(*) FROM `tabSessions` WHERE user=" + self.quote(self.actor)
                            + " AND sid=" + self.quote(sid))
         check(session in {"0", "1"}, "ward_session_unknown")
         role = current == sid and session == "1" and self.principal()

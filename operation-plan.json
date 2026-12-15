@@ -1,25 +1,7 @@
 {
-  "family": "inpatients",
+  "family": "bedchecks",
   "selectors": [
-    "inpatients:gnuhealth-p02-roster",
-    "inpatients:gnuhealth-p02-admissions",
-    "inpatients:gnuhealth-p03-roster",
-    "inpatients:gnuhealth-p03-admissions",
-    "inpatients:gnuhealth-p04-roster",
-    "inpatients:gnuhealth-p04-admissions",
-    "inpatients:gnuhealth-p05-roster",
-    "inpatients:gnuhealth-p05-admissions",
-    "inpatients:gnuhealth-p06-roster",
-    "inpatients:gnuhealth-p06-admissions",
-    "inpatients:marley-p02-roster",
-    "inpatients:marley-p02-admissions",
-    "inpatients:marley-p03-roster",
-    "inpatients:marley-p03-admissions",
-    "inpatients:marley-p04-roster",
-    "inpatients:marley-p04-admissions",
-    "inpatients:marley-p05-roster",
-    "inpatients:marley-p05-admissions",
-    "inpatients:marley-p06-roster",
-    "inpatients:marley-p06-admissions"
+    "bedchecks:gnuhealth-p01-beds",
+    "bedchecks:marley-p01-beds"
   ]
 }
