@@ -20,7 +20,9 @@ from .measurement_openhospital_ui import Visible
 
 VERSION, ROLE, START, BASIS, TASKS = events.VERSION, events.ROLE, events.START, events.BASIS, events.TASKS
 WORKER = "Measurement Recorder"
-PERMISSIONS = ("admissions.read", "examination.read", "examination.create")
+# The v1.15.1 reset migration (step 98) supersedes the earlier singular
+# catalog names. Keep their exact read / insertion scope and fail closed.
+PERMISSIONS = ("admissions.read", "examinations.read", "examinations.create")
 GRANTS = (*identity.GRANTS, ("INSERT", f"{oh.SCHEMA}.{data.TABLE}"))
 
 
@@ -166,7 +168,7 @@ class Reader(Visible, ward.Reader):
                 name, n = expected[table]
                 index = columns.index(name)
                 rows = [r for r in rows if r[index] != key]
-                check(len(current[table]) == len(rows) + n, "station_count")
+                check(len(current[table]) == len(rows) + n, "station_count_" + table.removeprefix("oh_"))
             check(source[table] == rows, "station_collateral")
 
     def _role(self, logged_in):

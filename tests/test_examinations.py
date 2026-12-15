@@ -92,7 +92,11 @@ class Operator(unittest.TestCase):
         cls.error = ui.EpisodeError
 
     def test_observer(self):
-        self.assertEqual(binding.reader("openhospital", e.TASK).ROLE, e.ROLE)
+        driver = binding.reader("openhospital", e.TASK)
+        self.assertEqual(driver.ROLE, e.ROLE)
+        self.assertEqual(driver.PERMISSIONS, ("admissions.read", "examinations.read", "examinations.create"))
+        self.assertEqual(driver.GRANTS[:-1], driver.identity.GRANTS)
+        self.assertEqual(driver.GRANTS[-1], ("INSERT", driver.oh.SCHEMA + ".oh_patientexamination"))
         self.assertEqual(len(binding.adapter_pin("openhospital")), 64)
         with tempfile.TemporaryDirectory() as d:
             with zipfile.ZipFile(self.probe.install(Path(d))) as z:
