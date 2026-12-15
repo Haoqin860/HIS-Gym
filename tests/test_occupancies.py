@@ -301,6 +301,12 @@ class Native(unittest.TestCase):
                 self.assertEqual(commit("W123456-B123ABC")["type"], "click")
                 page.locator("input").first.focus()
                 self.assertIsNone(commit("W123456-B123ABC"))
+                point = page.evaluate(
+                    "src=>new Function(src)(location.pathname,'validate','W123456-B123ABC',false)",
+                    self.ui._TOOLS,
+                )
+                page.mouse.click(point["x"], point["y"])
+                self.assertEqual(commit("W123456-B123ABC")["type"], "click")
                 page.locator("input").last.focus()
                 page.locator("input").first.evaluate("x=>x.setAttribute('aria-invalid','true')")
                 self.assertIsNone(commit("W123456-B123ABC"))

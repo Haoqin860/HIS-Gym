@@ -107,13 +107,22 @@ if(phase==="diagnostic"){
  const option=match?(match.closest("[role=listbox]")?"listbox":match.closest("ul")?"list":"single"):
     outer.some(e=>text(e).includes(desired))?"part":outer.some(e=>token(e,unitCode))?"codes":"nokey";
  const label=match&&text(match.querySelector("strong")||match)===desired?"label":"other";
- return ["occupancy",problem,status,params,focus,hit,ok,option,label].join("_")
+ const clock=input(card,"check_in")?.value.trim()?"clock":"noclock";
+ const bad=field&&(field.getAttribute("aria-invalid")==="true"||field.closest(".has-error,.has-errors,.invalid,.control-error"))?"red":"black";
+ const preset=input(card,"expected_discharge")?.value.trim()?"estimate":"blank";
+ const save=all(card,".modal-footer button").some(e=>click(e)&&!e.disabled&&/^(Admit|Transfer)$/i.test(text(e)))?"save":"nosave";
+ return ["occupancy",problem,status,params,focus,hit,ok,option,label,clock,bad,preset,save].join("_")
 }
 if(!card)return null;
 const title=card.querySelector(".modal-title");
 if(!title || !box(title) || !(transfer?/^Transfer Patient$/i:/^Admit Patient$/i).test(text(title)))return null;
 if(phase==="source")return {origin:display(card,"leave_from")};
 if(phase==="focused")return input(card,"service_unit")===document.activeElement;
+if(phase==="validate"){
+ if(input(card,"service_unit")?.value.trim()!==desired)return null;
+ // End editing by clicking only the visible title of the current dialog.
+ return click(title)
+}
 if(phase==="focus"){
  const box=input(card,"service_unit");
  return box&&!box.readOnly&&!box.disabled?click(box):null;
@@ -375,8 +384,8 @@ class Desk(ward.Desk):
         # This is normal Link entry. After blur the application validates
         # the link, and the exact code must remain visible before commit.
         if self.browser.evaluate(_TOOLS, route, "focused", q["bed"], transfer):
-            yield {"action": {"type": "press", "key": "Tab"}}
-        time.sleep(0.9)
+            yield {"action": see("validate")}
+        time.sleep(1.1)
         # The matched vacancy is selected, but no business action has
         # been submitted yet. The foil stops at this precise boundary.
         try:
