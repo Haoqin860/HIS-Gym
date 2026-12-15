@@ -249,8 +249,21 @@ for (const c of controls) {
         const value = (el.tagName === "INPUT" ? el.value : el.innerText).trim();
         if (!value) continue;
         if (click(el) && r.left >= 0 && r.right <= innerWidth &&
-            r.top >= 0 && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth + 2)
+            r.top >= 0 && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth + 2) {
+            if (key === "dob") {
+                // Only format tokens visibly presented by this field. No
+                // framework state, hidden inputs, route or SQL values.
+                const hints = [];
+                for (const h of c.querySelectorAll(
+                    ".help-box, .help-text, .control-label, .description, input:placeholder-shown")) {
+                    if (!click(h)) continue;
+                    const text = h.tagName === "INPUT" ? h.placeholder : h.innerText;
+                    hints.push(...text.matchAll(/\b(?:yyyy|dd|mm)([./-])(?:dd|mm)\1(?:dd|mm|yyyy)\b/gi));
+                }
+                return {value, formats: hints.map(m => m[0].toLowerCase())};
+            }
             return {value};
+        }
         const y = Math.round(r.top + r.height / 2);
         if (y < 180 || y > innerHeight - 30)
             return {action: {type: "scroll", dx: 0, dy: Math.max(-460, Math.min(460, y - Math.floor(innerHeight/2)))}};
@@ -288,12 +301,17 @@ _DATE = re.compile(
     rf"|[0-9]{{4}}{_SEP}{_MONTH}{_SEP}{_DAY})(?!\w)", re.I)
 
 
-def _displayed_date(value, date_format):
+def _displayed_date(value, date_format, formats=()):
     # A read-only control can also contain a formatted age. Require exactly
     # one explicit complete date, never infer its year from relative text.
     order = "".join(re.findall(r"y+|m+|d+", str(date_format).lower()))
     order = re.sub(r"(.)\1+", r"\1", order)
     check(order in {"dmy", "mdy", "ymd"}, "Marley dob unsupported site format")
+    shown = {re.sub(r"[^ymd]", "", fmt.lower()) for fmt in formats}
+    check(len(shown) <= 1, "Marley dob conflicting visible formats")
+    if shown:
+        order = {"ddmmyyyy": "dmy", "mmddyyyy": "mdy", "yyyymmdd": "ymd"}.get(shown.pop())
+        check(order is not None, "Marley dob unsupported visible format")
     matches = _DATE.findall(value)
     if not matches:
         kind = "text" if re.search("[A-Za-z]", value) else "numeric" if re.search("[0-9]", value) else "other"
@@ -312,9 +330,23 @@ def _displayed_date(value, date_format):
             raise _Diagnostic("Marley dob unknown month name")
         order = "mdy" if named == 0 else "ymd" if len(parts[0]) == 4 and parts[0].isdigit() else "dmy"
     elif len(parts[0]) == 4:
+        check(not formats or order == "ymd", "Marley dob visible format disagrees")
         order = "ymd"
     else:
-        check(order in {"dmy", "mdy"}, "Marley dob year position disagrees")
+        # A read-only renderer can show a year-last date even on an ISO
+        # site. Calendar constraints can disambiguate without a locale guess.
+        check(not formats or order != "ymd", "Marley dob visible format disagrees")
+        if order == "ymd":
+            left, right, year = map(int, parts)
+            valid = set()
+            for day, month in ((left, right), (right, left)):
+                try:
+                    valid.add(date(year, month, day))
+                except ValueError:
+                    continue
+            check(valid, "Marley dob invalid year last date")
+            check(len(valid) == 1, "Marley dob ambiguous year last missing format")
+            return valid.pop().isoformat()
     fields = dict(zip(order, (int(re.sub("[a-z]+$", "", p.lower())) for p in parts), strict=True))
     try:
         return date(fields["y"], fields["m"], fields["d"]).isoformat()
@@ -322,7 +354,7 @@ def _displayed_date(value, date_format):
         raise _Diagnostic(f"Marley dob invalid calendar {order}") from None
 
 
-def _parse(field, value, date_format):
+def _parse(field, value, date_format, formats=()):
     value = unicodedata.normalize("NFKC", value).translate(
         str.maketrans("‐‑–−", "----", "\u200b\u200e\u200f\ufeff")).strip()
     if field == "code":
@@ -334,7 +366,7 @@ def _parse(field, value, date_format):
               "Marley mobile incomplete digits" if digits.isascii() and digits.isdecimal()
               else "Marley mobile decorated or masked")
         return digits
-    return _displayed_date(value, date_format)
+    return _displayed_date(value, date_format, formats)
 
 
 class Desk:
@@ -385,7 +417,7 @@ class Desk:
             found = stable(field)
             if "action" in found:
                 return found
-            self.record[key] = _parse(field, found["value"], self.date_format)
+            self.record[key] = _parse(field, found["value"], self.date_format, found.get("formats", ()))
         check(self.route == "/app/patient/" + self.record["code"], "Marley displayed ID mismatch")
         return {"record": self.record}
 

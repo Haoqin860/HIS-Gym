@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -136,8 +139,82 @@ class GNUStationTest(unittest.TestCase):
         out = {}
         g._collect(out, values, "%d/%m/%Y")
         self.assertEqual(out, {k: row[k] for k in ("code", "birthDate", "telephone")})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(g.EpisodeError, "gnu_conflicting_visible_code"):
             g._collect(out, [reader().rows[1]["code"]], "%d/%m/%Y")
+
+    def test_localized_dob(self):
+        day = g.date.fromisoformat(reader().rows[0]["birthDate"])
+        for fmt in ("%d %b %Y", "%B %d, %Y", "%Y/%m/%d", "%m-%d-%Y"):
+            out = {}
+            g._collect(out, [day.strftime(fmt)], "%m/%d/%Y")
+            self.assertEqual(out, {"birthDate": day.isoformat()})
+
+    @unittest.skipUnless(shutil.which("node"), "Node needed for synthetic widget checks")
+    def test_composite_and_read_only_widgets(self):
+        script = r"""
+            const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+            const document = {querySelectorAll(){return []}};
+            const innerWidth=800, innerHeight=600;
+            const root = {contains:()=>true, closest:()=>null,
+                getBoundingClientRect:()=>({left:0,width:800,top:0,bottom:600})};
+            const getComputedStyle = e => ({visibility:'visible', opacity:e.hidden?'0':'1',
+                pointerEvents:e.readonly?'none':'auto'});
+            const field=(text, i, options={})=>({
+                value:text, innerText:text, parentElement:root, clientWidth:200, scrollWidth:200,
+                contains(x){return x===this}, matches(){return !!this.readonly},
+                getBoundingClientRect:()=>({left:0,right:200,width:200,height:20,top:i*30,bottom:i*30+20}),
+                ...options
+            });
+            const fields=[
+                field(data.row.name + ' [' + data.row.code + ']',0),
+                field(data.row.birthDate,1,{readonly:true}),
+                field(data.row.telephone,2),
+                field(data.decoy.code,3,{hidden:true}),
+                field(data.decoy.birthDate,4,{scrollWidth:400}),
+                field(data.decoy.telephone,5),
+            ];
+            document.elementFromPoint=(x,y)=> {
+                if(x>=200 || y>=180) return root;
+                const el=fields[Math.floor(y/30)];
+                return el.readonly || el===fields[5] ? root : el;
+            };
+            document.querySelector=()=>root;
+            root.querySelectorAll=()=>fields;
+            const display = function() {
+        """ + g._VISIBLE + """
+            };
+            const ui = display('form', data.row.name);
+            process.stdout.write(JSON.stringify(ui.values));
+        """
+        row, decoy = reader().rows[:2]
+        result = subprocess.run(["node", "-e", script], text=True, capture_output=True, check=True,
+                                input=json.dumps(dict(row=row, decoy=decoy)))
+        self.assertEqual(set(json.loads(result.stdout)), {row[k] for k in ("code","birthDate","telephone")})
+
+    @patch.object(g.time, "sleep")
+    def test_form_gate_lists_missing_only(self, _):
+        r = reader()
+        r.date_format = "%m/%d/%Y"
+        tab = {"kind":"person", "slot":0, "click":{"type":"click","x":10,"y":5}}
+        r._visible = Mock(return_value={"values":[r.rows[0]["telephone"]], "birthDate":[tab],
+                          "code":[], "telephone":[], "flags":["tabs","nested","private"], "move":None})
+        actions = []
+        with self.assertRaises(g.EpisodeError) as error:
+            r._form(actions.append, {}, {"first","switch"})
+        self.assertEqual(actions, [tab["click"]])
+        self.assertEqual(str(error.exception), "gnu_missing_code_birthDate_first_switch_person_tabs_rows")
+        self.assertTrue(re.fullmatch(r"gnu_[a-zA-Z_ ()-]{1,110}", str(error.exception)))
+
+    @patch.object(g.time, "sleep")
+    def test_optional_column_gui_only(self, _):
+        r = reader()
+        r.date_format = "%m/%d/%Y"
+        r._await = Mock(return_value=[{"values":[]}]*2)
+        click = {"type":"click","x":10,"y":8}
+        r._visible = Mock(side_effect=[click, {"code":click}, None])
+        actions = []
+        self.assertTrue(r._columns(actions.append))
+        self.assertEqual(actions,[click,click,{"type":"press","key":"Escape"}])
 
     @patch.object(g.time, "sleep")
     def test_reference_uses_only_visible_facts(self, _):
@@ -149,7 +226,7 @@ class GNUStationTest(unittest.TestCase):
         rows = [dict(click=click, values=[x["code"]]) for x in visible]
         r._await = lambda what: {"rows": rows, "queue": True, "opened": True, "switch": click}[what]
         forms = iter([{"values": [x["birthDate"], x["telephone"]]} for x in visible])
-        r._visible = lambda what: next(forms) if what == "form" else click
+        r._visible = lambda what: next(forms) if what == "form" else None if what == "chooser" else click
         actions = []
         self.assertEqual(r.reference(actions.append), visible)
         self.assertEqual(len(actions), 5)

@@ -26,11 +26,16 @@ def reader(profile=1, pattern=1):
 
 def sql_fixture(r, db):
     """SQLite stands in only for the seed DML, never for native service evidence."""
-    cols = list(r.rows[0])
+    authors = ("PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY")
+    cols = list(dict.fromkeys([*r.rows[0], *authors]))
     r.fields = {"oh_patient": cols, "oh_session_audit": ["SEA_US_ID_A"],
                 "oh_user": ["US_ID_A", "US_LAST_LOGIN", "US_ACTIVE"]}
     r.fields.update({f"t{i}": ["id"] for i in range(61)})
-    db.execute("CREATE TABLE oh_patient (" + ",".join(c + " TEXT" for c in cols) + ", PRIMARY KEY(PAT_ID))")
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("CREATE TABLE oh_user(US_ID_A TEXT PRIMARY KEY)")
+    db.execute("CREATE TABLE oh_patient (" + ",".join(c + " TEXT" for c in cols)
+               + ", PRIMARY KEY(PAT_ID), FOREIGN KEY(PAT_CREATED_BY) REFERENCES oh_user(US_ID_A),"
+                 " FOREIGN KEY(PAT_LAST_MODIFIED_BY) REFERENCES oh_user(US_ID_A))")
     db.execute("INSERT INTO oh_patient(PAT_ID,PAT_ACTIVE,PAT_DELETED) VALUES ('1','1','N')")
 
     def snapshot():
@@ -251,10 +256,13 @@ class OpenHospitalReader(unittest.TestCase):
         r.session = Mock()
         response, request = Mock(), Mock()
         r.session.__truediv__ = Mock(side_effect=[request, response])
-        r._view = Mock(return_value=[component("window", "", window=identity.EDITOR)])
+        r._view = Mock(return_value=[component("window", "", window=identity.EDITOR),
+                                     component("button", "Cancel", window=identity.EDITOR)])
+        r.xinput = Mock()
         response.is_file.return_value = True
         response.read_text.return_value = packet
         result = r._visible_profile()
+        r.xinput.window_origin.assert_called_once_with("Edit Patient")
         self.assertTrue(result == {"code": row["PAT_ID"], "birthDate": row["PAT_BDATE"],
                                    "telephone": row["PAT_TELE"]})
         request.touch.assert_called_once_with(mode=0o600)
@@ -313,3 +321,65 @@ class OpenHospitalReader(unittest.TestCase):
             with self.assertRaises(adapter.OpenHospitalProcessRemaining):
                 r.close()
         self.assertFalse(r._ready)
+
+    def test_audit_foreign_keys_active_without_fabricated_authors(self):
+        r = reader(1, 4)
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        sql_fixture(r, db)
+        for field in ("PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY"):
+            self.assertTrue(all(field not in row for row in r.rows))
+            self.assertEqual(db.execute(f"SELECT COUNT({field}) FROM oh_patient").fetchone(), (0,))
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute(f"UPDATE oh_patient SET {field}='unprovisioned'")
+
+    def test_sql_error_phase_and_reason_never_report_statement(self):
+        r = reader()
+        r.env = {}
+        r.db_socket = Mock()
+        r.session = Mock()
+        with patch.object(adapter.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            for query, message, gate in [
+                ("START TRANSACTION; UPDATE oh_patient SET", b"ERROR 1452 (23000)", "seed_foreign_key"),
+                ("INSERT INTO oh_usergroup", b"ERROR 1062 (23000)", "actor_duplicate"),
+                ("SHOW GRANTS", b"ERROR 1142 (42000)", "grant_check_permission"),
+                ("START TRANSACTION WITH CONSISTENT SNAPSHOT", b"ERROR 1054 (42S22)", "snapshot_unknown_column"),
+                ("SET TIME_ZONE", b"unknown error", "cold_restore_client_failure"),
+            ]:
+                run.return_value.stderr = b"redacted\n" + message + b" redacted"
+                with self.assertRaises(adapter.EpisodeError) as caught:
+                    r._sql(query)
+                self.assertEqual(str(caught.exception), "oh_sql_" + gate)
+                self.assertTrue(re.fullmatch("oh_[a-z_]{1,110}", str(caught.exception)))
+
+    def test_editor_verification_rejects_overlay_and_missing_peer(self):
+        r = reader()
+        r._wait = lambda probe, *args, **kw: probe()
+        editor = [component("window", "", window=identity.EDITOR)]
+        cancel = [component("button", "Cancel", window=identity.EDITOR)]
+        r._view = Mock(return_value=editor)
+        r.xinput = Mock()
+        r.xinput.window_origin.side_effect = adapter.EpisodeError("redacted")
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_editor_cancel_unavailable$"):
+            r._visible_profile()
+        r._view.return_value = editor + cancel + [component("window", "", window="JDialog")]
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_editor_other_dialog$"):
+            r._visible_profile()
+        r._view.return_value = editor + cancel
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_editor_origin$"):
+            r._visible_profile()
+
+    def test_native_exception_is_only_a_diagnostic_category(self):
+        r = reader()
+        r._editor_gate = "oh_editor_browser_only"
+        r.session = Mock()
+        logfile = Mock()
+        r.session.__truediv__ = Mock(return_value=logfile)
+        handle = Mock()
+        logfile.open.return_value = Mock(__enter__=Mock(return_value=handle), __exit__=Mock(return_value=False))
+        with patch.object(adapter.os, "fstat", return_value=Mock(st_size=200)):
+            handle.read.return_value = b"NullPointerException redacted\n at org.isf.patient.gui.PatientInsertExtended.init"
+            self.assertEqual(r._editor_failure(), "oh_editor_browser_only_trace_null")
+            handle.read.return_value = b"NullPointerException redacted\n at unrelated.init"
+            self.assertEqual(r._editor_failure(), "oh_editor_browser_only")

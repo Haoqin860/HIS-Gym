@@ -355,81 +355,141 @@ class Reader(gh.Adapter):
         require(self.screen is not None, "gnu_no_session")
         super().act(checked_action(action, *self.screen))
 
-    def _form(self, perform, details):
-        # Only visible controls supply values. Sao's contact table can be below
-        # the fold or on a separate notebook page in the inherited Party form.
+    def _columns(self, perform):
+        # Some Sao trees put Code and DOB behind a column chooser. Only
+        # toggle explicitly unchecked, named columns, never the row selector.
+        used = set()
+        for _ in range(2):
+            rows = self._await("rows")
+            seen = []
+            for row in rows:
+                current = {}
+                _collect(current, row["values"], self.date_format)
+                seen.append(current)
+            missing = [k for k in ("code", "birthDate") if k not in used and
+                       any(k not in row for row in seen)]
+            if not missing:
+                break
+            chooser = self._visible("chooser")
+            if not chooser:
+                break
+            perform(chooser)
+            time.sleep(.25)
+            options = self._visible("options")
+            key = next((k for k in missing if options.get(k)), None)
+            if key:
+                perform(options[key])
+                used.add(key)
+                time.sleep(.25)
+            perform({"type": "press", "key": "Escape"})
+            if not key:
+                break
+        return bool(used)
+
+    def _form(self, perform, details, path):
         tried = set()
-        for turn in range(18):
+        # Inspect the top of each new page first, then scroll over the outer
+        # form, not the nested phone/address tree. All movement is recorded.
+        scrolls = 0
+        for turn in range(22):
             time.sleep(.3)
             ui = self._visible("form")
+            path.update(ui.get("flags", []))
             _collect(details, ui["values"], self.date_format)
             if len(details) == 3:
                 return
             if turn < 2:
                 continue
-            if turn % 3 == 2:
-                for key in ("birthDate", "telephone", "code"):
-                    if key in details:
-                        continue
-                    tab = next((t for t in ui[key] if t["label"] not in tried), None)
-                    if tab:
-                        tried.add(tab["label"])
-                        perform(tab["click"])
-                        break
-                else:
-                    if not ui["move"]:
-                        break
-                    perform(ui["move"])
-            else:
-                if not ui["move"]:
-                    break
-                perform(ui["move"])
-                perform({"type": "scroll", "dx": 0, "dy": 325 if turn < 10 else -325})
-        raise EpisodeError("gnu_form_" + "_".join(
-            k for k in ("code", "birthDate", "telephone") if k not in details))
+            tab = next((t for key in ("birthDate", "code", "telephone") if key not in details
+                        for t in ui[key] if t["slot"] not in tried), None)
+            if tab:
+                tried.add(tab["slot"])
+                path.add(tab["kind"])
+                perform(tab["click"])
+                continue
+            if not ui["move"] or scrolls >= 10:
+                break
+            perform(ui["move"])
+            perform({"type": "scroll", "dx": 0, "dy": 310 if scrolls < 5 else -310})
+            scrolls += 1
+        raise EpisodeError(_missing(details, path))
 
     def reference(self, perform):
         records = []
+        columns = self._columns(perform)
         for index in range(2):
             queue = self._await("rows")
             row = queue[index]
             details = {}
             _collect(details, row["values"], self.date_format)
-            # Select the visible row before switching views. This also works
-            # when the two recorded clicks are too far apart for dblclick.
+            path = {"second" if index else "first"}
+            if columns:
+                path.add("columns")
+            if "code" in details:
+                path.add("treeCode")
+            if "birthDate" in details:
+                path.add("treeDob")
             perform(row["click"])
             if len(details) != 3:
                 if self._visible("queue"):
                     switch = self._visible("switch")
                     if switch:
+                        path.add("switch")
                         perform(switch)
                     else:
+                        path.add("double")
                         perform(row["click"])
                 self._await("opened")
-                self._form(perform, details)
+                self._form(perform, details, path)
                 if not index:
                     perform(self._await("switch"))
                     self._await("queue")
             records.append(details)
+        if records[0]["code"] == records[1]["code"]:
+            raise EpisodeError("gnu_second_repeated_code")
         return validate_pair(records)
 
 
+def _missing(details, path):
+    # Strict allowlist. Never log labels, values, page text or selectors.
+    missing = "_".join(k for k in ("code", "birthDate", "telephone") if k not in details)
+    flags = {"first": "first", "second": "second", "treeCode": "tc", "treeDob": "td",
+             "columns": "cols", "switch": "switch", "double": "dbl", "person": "person",
+             "identity": "id", "contact": "tel", "other": "other", "codeLabel": "cl",
+             "dobLabel": "dl", "dateText": "date", "clipped": "clip", "tabs": "tabs",
+             "nested": "rows"}
+    return "gnu_missing_" + missing + "_" + "_".join(v for k, v in flags.items() if k in path)
+
+
 def _collect(result, values, date_format):
-    """Decode only rendered strings. Ambiguous readings never fill a field."""
+    """Decode rendered strings. Only use the station's locale for ambiguous dates."""
     for value in values:
+        value = " ".join(value.split())
         if re.fullmatch("[0-9]{8}", value):
             key, normalized = "code", value
         elif re.fullmatch(r"[0-9()+ .-]+", value) and len(re.sub(r"\D", "", value)) == 11:
             key, normalized = "telephone", re.sub(r"\D", "", value)
-        elif re.fullmatch(r"[0-9]{1,4}[-./][0-9]{1,2}[-./][0-9]{1,4}", value):
+        else:
+            fmt = date_format
+            date_match = re.fullmatch(r"([0-9]{1,4})([-./])([0-9]{1,2})\2([0-9]{1,4})", value)
+            if date_match:
+                if len(date_match[1]) == 4:
+                    fmt = date_match[2].join(("%Y", "%m", "%d"))
+                elif len(date_match[4]) == 4:
+                    fmt = re.sub("[-./]", date_match[2], fmt)
+            elif re.fullmatch(r"[0-9]{1,2} [A-Za-z]+ [0-9]{4}", value):
+                fmt = "%d %b %Y" if len(value.split()[1]) == 3 else "%d %B %Y"
+            elif re.fullmatch(r"[A-Za-z]+ [0-9]{1,2},? [0-9]{4}", value):
+                fmt = "%b %d %Y" if len(value.split()[0]) == 3 else "%B %d %Y"
+                value = value.replace(",", "")
+            else:
+                continue
             try:
-                fmt = "%Y-%m-%d" if re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else date_format
                 key, normalized = "birthDate", datetime.strptime(value, fmt).date().isoformat()
             except ValueError:
                 continue
-        else:
-            continue
-        require(result.setdefault(key, normalized) == normalized, "gnu_ambiguous_display")
+        if result.setdefault(key, normalized) != normalized:
+            raise EpisodeError("gnu_conflicting_visible_" + key)
 
 
 # No hidden nodes, hrefs, handlers, model objects or application state.
@@ -459,15 +519,74 @@ if (mode === 'switch') {
             /^switch(\s+view)?\b/i.test((t || '').trim())));
     return button ? click(button) : null;
 }
-function visibleValues(root) {
-    const fields = items('input:not([type=hidden]):not([type=password]),textarea,td[data-title],.widget',root);
-    const values = [];
-    for (const el of fields) {
-        if (!click(el) || el.scrollWidth > el.clientWidth + 2 && el.clientWidth) continue;
-        const text = (el.matches('input,textarea') ? el.value : el.innerText).trim();
-        if (/^\+?[0-9() ./\-]{8,22}$/.test(text)) values.push(text);
+const keyLabel = /^(?:(?:party |patient )?code|puid|party id|unique (?:id|identifier))\b/i;
+const dateLabel = /\b(?:date of birth|birth ?date|dob|born)\b/i;
+if (mode === 'chooser') {
+    const toggle = items('#tabs table thead .dropdown-toggle, #tabs table thead [data-toggle=dropdown]')
+        .find(e => click(e) && !e.disabled);
+    return toggle ? click(toggle) : null;
+}
+if (mode === 'options') {
+    const found = {};
+    for (const el of items('#tabs thead .dropdown-menu label, #tabs thead .dropdown-menu a')) {
+        const cb = el.querySelector('input[type=checkbox]');
+        if (!cb || cb.checked || cb.disabled || !click(el)) continue;
+        const text = el.innerText.trim();
+        if (keyLabel.test(text)) found.code = click(el);
+        if (dateLabel.test(text)) found.birthDate = click(el);
     }
-    return [...new Set(values)];
+    return found;
+}
+const flags = new Set();
+// Read-only inputs can be painted but not pointer targets. Require a hit
+// inside the node, or its containing box for pointer-transparent controls.
+// Reject clipped content and ancestors that hide the field.
+function shown(el) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.top < 0 || r.bottom > innerHeight ||
+        r.left < 0 || r.right > innerWidth) return false;
+    for (let p=el; p; p=p.parentElement) {
+        const css = getComputedStyle(p);
+        if (css.visibility !== 'visible' || +css.opacity === 0 || css.display === 'none') return false;
+    }
+    for (const frac of [.1,.5,.9]) {
+        const hit = document.elementFromPoint(r.left+frac*r.width, r.top+r.height/2);
+        if (!hit || !(el.contains(hit) ||
+             (hit.contains(el) && getComputedStyle(el).pointerEvents === 'none'))) return false;
+    }
+    if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) {
+        flags.add('clipped');
+        return false;
+    }
+    return true;
+}
+function visibleValues(root) {
+    const fields = items('input:not([type=hidden]):not([type=password]), textarea, td[data-title], ' +
+        '.widget, .form-control-static, output, span, a, label, .panel-title, .form-control',root);
+    const values = new Set();
+    for (const el of fields) {
+        if (!shown(el)) continue;
+        const text = (el.matches('input,textarea') ? el.value : el.innerText || '').trim()
+            .replace(/\s+/g,' ');
+        if (!text || text.length > 128) continue;
+        if (keyLabel.test(text)) flags.add('codeLabel');
+        if (dateLabel.test(text)) flags.add('dobLabel');
+        const date = /\b(?:\d{1,4}[-./]\d{1,2}[-./]\d{1,4}|\d{1,2} [A-Za-z]+ \d{4}|[A-Za-z]+ \d{1,2},? \d{4})\b/g;
+        if (date.test(text)) flags.add('dateText');
+        // Single values, or visibly labelled/parenthesized values within
+        // Sao's composite record display. Never use links or hidden metadata.
+        if (/^\+?[0-9() ./\-]{8,22}$/.test(text)) values.add(text);
+        const named = name.toLowerCase().split(' ').every(t => text.toLowerCase().includes(t));
+        if (dateLabel.test(text) || named || /^[A-Za-z0-9 ,]+$/.test(text)) {
+            for (const value of text.match(date) || []) {
+                if (dateLabel.test(text) || named || value === text) values.add(value);
+            }
+        }
+        if (named || keyLabel.test(text) || /^[[({]\d{8}[\])}]$/.test(text)) {
+            for (const value of text.match(/\b\d{8}\b/g) || []) values.add(value);
+        }
+    }
+    return [...values];
 }
 if (mode === 'opened')
     return !items('#tabs .filter-box input[placeholder=Search]').some(click) &&
@@ -486,15 +605,31 @@ if (mode === 'queue' || mode === 'rows') {
     }
     return null;
 }
-const tabs = items('#tabs a[data-toggle=tab], #tabs [role=tab], #tabs .nav-tabs a')
-    .filter(e => click(e) && !e.closest('li.active'))
-    .map(e => ({label:e.innerText.trim(), click:click(e)}));
-const select = pattern => tabs.filter(t => pattern.test(t.label));
+const tabs = items('#tabs a[data-toggle=tab], #tabs [role=tab], #tabs .nav-tabs a, ' +
+    '#tabs .panel-heading [data-toggle=collapse][aria-expanded=false]')
+    .map((e,slot) => ({el:e, click:click(e), slot}))
+    .filter(t => t.click && !t.el.closest('li.active') && !t.el.closest('.tab-domain'));
+if (tabs.length) flags.add('tabs');
+if (items('#tabs tbody td[data-title]').some(click)) flags.add('nested');
+function select(pattern, kind) {
+    return tabs.filter(t=>pattern.test(t.el.innerText)).map(t=>({click:t.click, slot:t.slot, kind}));
+}
 const root = document.querySelector('#tabs');
 const r = root.getBoundingClientRect();
-const x = Math.floor(r.left + r.width*.62);
-const y = Math.floor(r.top + (Math.min(innerHeight,r.bottom)-r.top)*.48);
-return {values:visibleValues(root), birthDate:select(/general|person|demograph|birth|main/i),
-        code:select(/general|identif|main/i), telephone:select(/contact|address|general|communicat/i),
-        move:root.contains(document.elementFromPoint(x,y)) ? {type:'move', x,y} : null};
+let move = null;
+for (const fraction of [.13, .85, .5]) {
+    const x = Math.floor(r.left + r.width*fraction);
+    const y = Math.floor(r.top + (Math.min(innerHeight,r.bottom)-r.top)*.43);
+    const hit = document.elementFromPoint(x,y);
+    if (hit && root.contains(hit) && !hit.closest('.treeview')) {
+        move = {type:'move', x, y};
+        break;
+    }
+}
+const values = visibleValues(root);
+const general = select(/general|main|other|extra|additional|details|information/i,'other');
+return {values, flags:[...flags], move,
+        birthDate:[...select(/person|demograph|birth|individual|basic|health/i,'person'), ...general],
+        code:[...select(/identif|identity|code|number|registration|party/i,'identity'), ...general],
+        telephone:[...select(/contact|address|communicat|phone/i,'contact'), ...general]};
 """

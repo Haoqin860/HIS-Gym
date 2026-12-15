@@ -30,7 +30,7 @@ _PINS = {
 # The native patient entity expects primitive characters even for nullable flags.
 _FLAGS = ("PAT_MOTH", "PAT_FATH", "PAT_ESTA", "PAT_PTOGE")
 _KEYSPACE = "S017-gui-v3-openhospital-1"
-_RECIPE = "S017-gui-v3-openhospital-2"
+_RECIPE = "S017-gui-v3-openhospital-3"
 _STAMP = "2026-01-01 00:00:00"
 
 
@@ -83,10 +83,9 @@ def _seed(profile, pattern):
             "PAT_FNAME": first, "PAT_SNAME": second, "PAT_NAME": name,
             "PAT_BDATE": dob, "PAT_TELE": tel, "PAT_SEX": "F",
             "PAT_ADDR": "Synthetic", "PAT_CITY": "Test", "PAT_AGE": str(2026 - int(dob[:4])),
-            # Use empty optional form values and deterministic creation metadata.
-            # A minimal API insert otherwise leaves nulls and untranslated combo defaults.
-            "PAT_PROFESSION": "", "PAT_MAR_STAT": "", "PAT_NOTE": "", "PAT_NEXT_KIN": "",
-            "PAT_CREATED_BY": "fixture", "PAT_LAST_MODIFIED_BY": "fixture",
+            # Match the extended form's empty optional values. Both audit author
+            # columns are nullable foreign keys to oh_user. Leave them unassigned.
+            "PAT_PROFESSION": "", "PAT_MAR_STAT": "", "PAT_NOTE": "",
             "PAT_CREATED_DATE": _STAMP, "PAT_LAST_MODIFIED_DATE": _STAMP,
             **dict.fromkeys(_FLAGS, "N"),
             "PAT_ACTIVE": "1" if case["active"] else "0",
@@ -99,6 +98,42 @@ def _seed(profile, pattern):
 
 def _hex(text):
     return text.encode().hex().upper()
+
+
+def _sql_phase(data):
+    """Classify pinned calls in memory. No query fragments leave the adapter."""
+    head = data[:128].lstrip().upper()
+    for prefix, phase in (
+        (b"SELECT @@DATADIR", "connect"),
+        (b"CREATE DATABASE", "database"),
+        (b"CREATE USER 'PILOT_OBSERVER'", "observer"),
+        (b"SELECT TABLE_NAME", "schema"),
+        (b"START TRANSACTION; UPDATE OH_PATIENT", "seed"),
+        (b"CREATE USER 'PILOT_GUI'", "gui_grants"),
+        (b"INSERT INTO OH_USERGROUP", "actor"),
+        (b"SHOW GRANTS", "grant_check"),
+        (b"START TRANSACTION WITH CONSISTENT SNAPSHOT", "snapshot"),
+        (b"SELECT ", "readback"),
+    ):
+        if head.startswith(prefix):
+            return phase
+    return "cold_restore"
+
+
+def _sql_reason(stderr):
+    # MariaDB stderr may echo the statement, values and credentials.
+    match = re.search(rb"(?m)^ERROR ([0-9]{4,5}) \(", stderr)
+    if not match:
+        return "client_failure"
+    return {
+        b"1044": "access", b"1045": "auth", b"1048": "null_value",
+        b"1054": "unknown_column", b"1062": "duplicate", b"1064": "syntax",
+        b"1136": "column_count", b"1142": "permission", b"1146": "missing_table",
+        b"1264": "out_of_range", b"1265": "truncated", b"1292": "invalid_datetime",
+        b"1364": "missing_default", b"1366": "invalid_value", b"1406": "too_long",
+        b"1451": "parent_referenced", b"1452": "foreign_key",
+        b"2002": "socket", b"2013": "disconnected", b"4025": "check_constraint",
+    }.get(match[1], "statement")
 
 
 def _read_form(payload):
@@ -160,6 +195,28 @@ class Reader(identity.Adapter):
         self._binding = None
         self._ready = False
 
+    def _command(self, args, *, data=None, cwd=None, seconds=30):
+        # The upstream command wrapper discards the MariaDB reason on failure.
+        # Preserve its socket, credentials, input, timeout and invocation exactly.
+        if Path(args[0]) != self.database / "bin/mariadb":
+            try:
+                return super()._command(args, data=data, cwd=cwd, seconds=seconds)
+            except EpisodeError:
+                stage = "db_install" if Path(args[0]).name == "mariadb-install-db" else "capture"
+                raise EpisodeError("oh_" + stage + "_command") from None
+        try:
+            result = subprocess.run(
+                args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env=self.env, cwd=cwd or self.session, timeout=seconds, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise EpisodeError("oh_sql_" + _sql_phase(data) + "_timeout") from None
+        except OSError:
+            raise EpisodeError("oh_sql_" + _sql_phase(data) + "_exec") from None
+        if result.returncode:
+            raise EpisodeError("oh_sql_" + _sql_phase(data) + "_" + _sql_reason(result.stderr))
+        return result.stdout
+
     def _card(self):
         # Satisfy the pinned reset and profile-reader hooks without consulting a task card.
         first = self.rows[0]
@@ -208,13 +265,19 @@ class Reader(identity.Adapter):
         return actual
 
     def reset(self):
-        _check_pins()
-        with _private_io("oh_restore_io"):
-            super().reset()
-        require(self._database_role_is_read_only(), "oh_setup_grants")
-        self._before_login = self._snapshot()
-        require(all(self.initial[t] == self._before_login[t] for t in self.fields.keys() - oh.STATION_TABLES),
-                "oh_station_collateral")
+        try:
+            _check_pins()
+            with _private_io("oh_restore_io"):
+                super().reset()
+            require(self._database_role_is_read_only(), "oh_setup_grants")
+            self._before_login = self._snapshot()
+            require(all(self.initial[t] == self._before_login[t] for t in self.fields.keys() - oh.STATION_TABLES),
+                    "oh_station_collateral")
+        except ValueError as exc:
+            safe = {"oh_helper_pin", "oh_cold_pin", "oh_patient_schema", "oh_seed_collision",
+                    "oh_setup_collateral", "oh_setup_readback", "oh_active_keys", "oh_setup_grants",
+                    "oh_station_collateral"}
+            raise EpisodeError(str(exc) if str(exc) in safe else "oh_restore_format") from None
         self._binding = fingerprint({
             "recipe": _RECIPE, "version": VERSION, "product": "openhospital",
             "release": oh.RUNTIME_SHA, "site": self.hospital, "profile": self.profile,
@@ -282,24 +345,60 @@ class Reader(identity.Adapter):
             raise EpisodeError("oh_editor_login")
         if windows.count(identity.EDITOR) > 1:
             raise EpisodeError("oh_editor_ambiguous")
-        if identity.EDITOR in windows:
-            return True
         if "PatientInsert" in windows:
             raise EpisodeError("oh_editor_basic")
-        if any(name not in {"MainMenu", identity.VIEW} for name in windows):
+        if any(name not in {"MainMenu", identity.VIEW, identity.EDITOR} for name in windows):
             self._editor_gate = "oh_editor_other_dialog"
+        elif identity.EDITOR in windows:
+            # Require a matching native X11 peer as well as the Swing class.
+            # During initial layout the peer or the visible Cancel may lag.
+            cancel = [c for c in controls if c.window == identity.EDITOR and c.kind == "button"
+                      and c.label == "Cancel"]
+            if len(cancel) != 1:
+                self._editor_gate = "oh_editor_cancel_unavailable"
+                return False
+            try:
+                self.xinput.window_origin("Edit Patient")
+            except EpisodeError:
+                self._editor_gate = "oh_editor_origin"
+                return False
+            return True
         elif identity.VIEW in windows:
             self._editor_gate = "oh_editor_browser_only"
         else:
             self._editor_gate = "oh_editor_no_window"
         return False
 
+    def _editor_failure(self):
+        # Failure diagnostics only. Never use the JVM logs to drive GUI actions
+        # or supply evidence for a profile. Return fixed categories, never text.
+        if self.session is not None:
+            for relative in ("swing.log", "log/openhospital.log"):
+                try:
+                    with (self.session / relative).open("rb") as log:
+                        log.seek(max(0, os.fstat(log.fileno()).st_size - 65536))
+                        tail = log.read(65536)
+                except OSError:
+                    continue
+                for marker, reason in (
+                    (b"NullPointerException", "null"),
+                    (b"MissingResourceException", "resource"),
+                    (b"IllegalArgumentException", "argument"),
+                    (b"DateTimeException", "datetime"),
+                    (b"AccessDeniedException", "denied"),
+                    (b"SQLException", "sql"),
+                ):
+                    if any(b"PatientInsertExtended." in block[:4096] or b"AdmittedPatientBrowser." in block[:4096]
+                           for block in tail.split(marker)[1:]):
+                        return self._editor_gate + "_trace_" + reason
+        return self._editor_gate
+
     def _visible_profile(self):
         # The original P01 reader also waited for unrelated demographic fields.
         # Keep the same pinned read-only agent and require the exact three S017 fields.
         self._editor_gate = "oh_editor_no_window"
         if not self._wait(self._editor, "oh_editor", seconds=8, required=False):
-            raise EpisodeError(self._editor_gate)
+            raise EpisodeError(self._editor_failure())
         request = self.session / "swing.profile.request"
         response = self.session / "swing.profile"
         gate = "oh_profile_no_response"
@@ -320,6 +419,8 @@ class Reader(identity.Adapter):
             finally:
                 response.unlink(missing_ok=True)
             fields, gate = _read_form(payload)
+            if not payload:
+                gate = "oh_profile_empty_response"
             return fields
 
         profile = self._wait(read, "oh_profile", seconds=8, required=False)

@@ -290,3 +290,42 @@ class MarleyReader(unittest.TestCase):
         r.scratch.name = "mock"
         with patch.object(Path, "lstat"), self.assertRaises(adapter.MarleyScratchError):
             r.close()
+
+    def test_year_last_rendering_on_iso_site(self):
+        from datetime import date
+        # The existing deployment cell has a unique interpretation on both
+        # charts. Neither the parser nor its caller sees expected date parts.
+        for row in cases(reader(profile=1, pattern=4))[:2]:
+            dob = date.fromisoformat(row[2])
+            for fmt in ("%d-%m-%Y", "%m/%d/%Y"):
+                rendered = dob.strftime(fmt)
+                self.assertTrue(worker._parse("dob", rendered, "yyyy-mm-dd") == row[2])
+        for invalid in ("28-28-2000", "29-02-2001"):
+            with self.assertRaisesRegex(RuntimeError, "invalid year last"):
+                worker._parse("dob", invalid, "yyyy-mm-dd")
+
+    def test_year_last_ambiguity_needs_explicit_evidence(self):
+        fmt = "yyyy-mm-dd"
+        ambiguous = "02-04-2000"
+        with self.assertRaisesRegex(RuntimeError, "ambiguous year last"):
+            worker._parse("dob", ambiguous, fmt)
+        self.assertEqual(worker._parse("dob", "03-03-2000", fmt), "2000-03-03")
+        self.assertEqual(worker._parse("dob", ambiguous, fmt, ["DD-MM-YYYY"]), "2000-04-02")
+        self.assertEqual(worker._parse("dob", ambiguous, fmt, ["MM-DD-YYYY"]), "2000-02-04")
+        for hints in (["DD-MM-YYYY", "MM-DD-YYYY"], ["YYYY-MM-DD"], ["unsupported"]):
+            with self.assertRaisesRegex(RuntimeError, "visible format"):
+                worker._parse("dob", ambiguous, fmt, hints)
+
+    def test_year_last_renderings_across_all_profiles(self):
+        from datetime import date
+        for profile in range(1, 7):
+            for pattern in range(1, 6):
+                for row in cases(reader(profile, pattern))[:2]:
+                    dob = date.fromisoformat(row[2])
+                    rendered = dob.strftime("%d-%m-%Y")
+                    if dob.day <= 12 and dob.day != dob.month:
+                        with self.assertRaisesRegex(RuntimeError, "ambiguous"):
+                            worker._parse("dob", rendered, "yyyy-mm-dd")
+                    else:
+                        self.assertTrue(worker._parse("dob", rendered, "yyyy-mm-dd") == row[2])
+                    self.assertTrue(worker._parse("dob", rendered, "yyyy-mm-dd", ["dd-mm-yyyy"]) == row[2])
