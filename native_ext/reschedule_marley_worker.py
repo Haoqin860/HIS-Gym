@@ -22,6 +22,7 @@ ward, shared, marley, paired = booking.ward, booking.shared, booking.marley, boo
 check, APPOINTMENT, TABLE, BASE = booking.check, booking.APPOINTMENT, booking.TABLE, booking.BASE
 ROLE = "Physician"
 ACTOR = "appointment-physician@example.invalid"
+PREPARATION = "desk-retime-master-v2"
 
 
 def _fixture(profile, zone):
@@ -106,7 +107,17 @@ def _seed(frappe, demo):
             schedule=SCHEDULE,
             service_unit="Room-" + dr,
         )
+    _prepare_appointments(frappe, records)
+
+
+def _prepare_appointments(frappe, records):
+    # db_insert skips link fetching. Materialize the same patient.sex that
+    # the Desk form fetches on save for *every* new synthetic appointment.
+    # Both triggers and before/after readback continue to protect this field.
+    check(len(records) == 6 and len({r["booking"] for r in records}) == 6, "retime_count")
     for r in records:
+        value = frappe.db.get_value("Patient", r["patient"], "sex")
+        check(value == "Female", "retime_link_source")
         # The native controller regenerates this same title on save.
         frappe.db.set_value(
             APPOINTMENT,
@@ -114,6 +125,7 @@ def _seed(frappe, demo):
             {
                 "title": r["patient"] + " with " + r["doctor"],
                 "appointment_type": TYPE,
+                "patient_sex": value,
                 "service_unit": "Room-" + r["doctor"],
                 "add_video_conferencing": 0,
                 "appointment_based_on_check_in": 0,
@@ -185,7 +197,16 @@ def _trace_sql(columns, q):
     edit = ("modified", "modified_by", "appointment_time", "appointment_datetime")
     stable = [c for c in columns if c not in {*edit, "_seen"}]
     check(
-        {"name", "status", "patient", "practitioner", "appointment_date", "duration", "service_unit"}
+        {
+            "name",
+            "status",
+            "patient",
+            "patient_sex",
+            "practitioner",
+            "appointment_date",
+            "duration",
+            "service_unit",
+        }
         <= set(stable)
         and set(edit) <= set(columns),
         "retime_required",
@@ -216,6 +237,7 @@ def _source():
     return old.replace(
         fragment,
         f"""b.title=CONCAT(b.patient,' with ',b.practitioner)
+      AND BINARY b.patient_sex=BINARY p.sex AND BINARY p.sex=BINARY 'Female'
       AND b.service_unit=CONCAT('Room-',b.practitioner) AND b.appointment_type='{TYPE}'""",
     )
 
@@ -438,6 +460,17 @@ if(mode==="why"){
         /saved|success/i.test(cards)?"notice":""
     ].filter(Boolean).join("_")||"other";
 }
+if(mode==="finish" && modal.length===1 && all(document,".form-layout").some(box)){
+    // The form refresh can ask to read Healthcare Settings to draw the
+    // invoice button. Only close this optional read notice. Never open it,
+    // dismiss an appointment refusal, or use a notification as proof of save.
+    const panel=modal[0], message=plain(panel);
+    if(/\bhealthcare settings\b/i.test(message) && /permission|not permitted|denied/i.test(message)
+       && !/patient|appointment|practitioner|save|cancel|confirm|delete|submit|login|sign in|write|edit|create|update|amend|change|fee validity|payment|invoice|collision|conflict|error|exception|traceback/i.test(message)){
+        const close=all(panel,'.modal-header .btn-modal-close,.modal-header [data-dismiss="modal"],.modal-header button[aria-label="Close"]').filter(shown);
+        if(close.length===1) return {dismiss:click(close[0])};
+    }
+}
 if(mode==="finish"){
     if(blocked||all(document,".page-head .indicator-pill").some(e=>box(e)&&/not saved/i.test(plain(e))))return null;
     return {form:true};
@@ -539,7 +572,11 @@ class Desk(session.Desk):
             raise shared._Diagnostic("retime_menu")
         yield {"action": see("slot")}
         yield {"action": see("book")}
-        check(see("finish") == {"form": True}, "retime_return")
+        final = see("finish")
+        if "dismiss" in final:
+            yield {"action": final["dismiss"]}
+            final = see("finish")
+        check(final == {"form": True}, "retime_return")
         changed = dict(q, start=q["new_start"], end=q["new_end"])
         for _ in range(6):
             view = self.form(self.path)
@@ -596,7 +633,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     ward._guard("retime_setup", station._install, base.SITE, secret, demo, zone)
     stage.write_text("baseline SQL readback")
     oracle = ward._guard("retime_sql_setup", station.Oracle, db, demo, task, profile, zone)
-    binding = marley._sha(json.dumps([zone, oracle.original], separators=(",", ":")).encode())
+    binding = marley._sha(json.dumps([PREPARATION, zone, oracle.original], separators=(",", ":")).encode())
     marley._send(
         output,
         {
@@ -604,6 +641,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
                 "baseline": baseline,
                 "role": station.ROLE,
                 "cohort": binding,
+                "preparation": PREPARATION,
                 "events_sha256": oracle.initial_witness,
             }
         },

@@ -264,6 +264,74 @@ class Native(unittest.TestCase):
         self.assertEqual(m._cause(a, b, True), "multiple")
         self.assertFalse(m.verdict(True, False, True, [[0]], True, True, True)["scope_safe"])
 
+    def test_materialize_only_linked_identity_for_all_rows(self):
+        from native_ext import reschedule_marley as driver
+        from native_ext import reschedule_marley_worker as m
+
+        self.assertEqual(m.PREPARATION, driver.PREPARATION)
+        self.assertEqual("desk-retime-master-v2", m.PREPARATION)
+        self.assertIn("BINARY b.patient_sex=BINARY p.sex", m._source())
+        self.assertIn("b.service_unit=CONCAT('Room-',b.practitioner)", m._source())
+        for p in range(1, 7):
+            rows = e.events(p)
+            saved, read = {}, []
+
+            def fetch(table, k, field):
+                self.assertEqual((table, field), ("Patient", "sex"))
+                read.append(k)
+                return "Female"
+
+            def save(table, k, row, **opts):
+                self.assertEqual(table, m.APPOINTMENT)
+                self.assertNotIn(k, saved)
+                self.assertEqual(opts, {"update_modified": False})
+                self.assertEqual(
+                    set(row),
+                    {
+                        "title",
+                        "appointment_type",
+                        "service_unit",
+                        "patient_sex",
+                        "add_video_conferencing",
+                        "appointment_based_on_check_in",
+                    },
+                )
+                saved[k] = row
+
+            db = SimpleNamespace(get_value=fetch, set_value=save)
+            f = SimpleNamespace(db=db)
+            m._prepare_appointments(f, rows)
+            self.assertEqual(read, [r["patient"] for r in rows])
+            self.assertEqual(set(saved), {r["booking"] for r in rows})
+            self.assertTrue(all(r["patient_sex"] == "Female" for r in saved.values()))
+            self.assertEqual(rows, e.events(p))
+            db.get_value = lambda *a: None
+            with self.assertRaisesRegex(RuntimeError, "retime_link_source"):
+                m._prepare_appointments(f, rows)
+            with self.assertRaisesRegex(RuntimeError, "retime_count"):
+                m._prepare_appointments(f, rows[:-1] + rows[:1])
+
+    def test_repeat_notice_and_unseen_post_save_clock_are_not_accepted(self):
+        from unittest.mock import patch
+
+        from native_ext import reschedule_marley_worker as m
+
+        click = {"type": "click", "x": 8, "y": 8}
+        close = {"type": "click", "x": 24, "y": 24}
+        for reply, reason in (({"dismiss": close}, "retime_return"), ({"form": True}, "retime_after_clock")):
+            desk = object.__new__(m.Desk)
+            desk.query = e.query(e.RETIME, 1)
+            desk.path = "/app/patient-appointment/" + desk.query["booking"]
+            views = iter([{"action": click}, click, click, {"dismiss": close}, reply])
+            desk.stable = lambda *a: next(views)
+            desk.form = lambda *a: {"values": {}}
+            with patch.object(m.session.Desk, "reference", return_value=iter([{"reviewed": True}])):
+                steps = desk.reference()
+                self.assertEqual(next(steps), {"reviewed": True})
+                self.assertEqual([next(steps)["action"] for _ in range(4)], [click, click, click, close])
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    next(steps)
+
     def test_desk_time_guard(self):
         from native_ext import reschedule_marley_worker as m
 
@@ -283,17 +351,20 @@ class Native(unittest.TestCase):
                 "status",
                 "duration",
                 "patient",
+                "patient_sex",
                 "practitioner",
                 "appointment_date",
                 "service_unit",
                 "name",
                 "company",
             )
+            with self.assertRaisesRegex(RuntimeError, "retime_required"):
+                m._trace_sql(tuple(x for x in cols if x != "patient_sex"), q)
             statements = m._trace_sql(cols, q)
             self.assertEqual(len(statements), 4)
             for key in ("booking", "start", "new_start"):
                 self.assertIn(q[key], statements[-1])
-            for field in ("status", "duration", "patient", "service_unit", "name", "company"):
+            for field in ("status", "duration", "patient", "patient_sex", "service_unit", "name", "company"):
                 self.assertIn("OLD." + chr(96) + field + chr(96), statements[-1])
             for rows in ([[0]], [[1], [1]], [[0], [1]]):
                 self.assertFalse(m.verdict(True, True, True, rows, True, True, True)["scope_safe"])
@@ -359,6 +430,35 @@ class Native(unittest.TestCase):
                 )
                 self.assertIsNone(check("finish"))
                 self.assertIn("rights_settings_read", check("why"))
+                page.locator(".page-head").evaluate(
+                    "e=>e.insertAdjacentHTML('afterend','<div class=form-layout>Review</div>')"
+                )
+                page.locator(".modal").evaluate("""e=>e.innerHTML=
+                    '<div class=modal-header><button class=btn-modal-close>Close</button></div><div id=msg></div>'""")
+                notice = page.locator("#msg")
+                text = "Permission denied to read Healthcare Settings"
+                notice.evaluate("(e,t)=>e.innerText=t", text)
+                self.assertEqual(check("finish")["dismiss"]["type"], "click")
+                self.assertIsNone(check("adjust"))
+                for bad in [
+                    "Permission denied to read appointment",
+                    "Healthcare Settings",
+                    text + " on Patient",
+                    text + " Fee Validity",
+                    text + " write",
+                    text + " save",
+                    text + " payment",
+                    text + " medical appointment",
+                    text + " traceback",
+                ]:
+                    notice.evaluate("(e,t)=>e.innerText=t", bad)
+                    self.assertIsNone(check("finish"))
+                notice.evaluate("(e,t)=>e.innerText=t", text)
+                close = page.locator(".btn-modal-close")
+                close.evaluate("e=>e.disabled=true")
+                self.assertIsNone(check("finish"))
+                close.evaluate("e=>{e.disabled=false;e.parentElement.appendChild(e.cloneNode(true))}")
+                self.assertIsNone(check("finish"))
                 page.locator(".modal").evaluate("e=>e.remove()")
                 self.assertEqual(check("finish"), {"form": True})
             finally:

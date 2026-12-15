@@ -13,6 +13,7 @@ from .common import fingerprint, require
 
 VERSION, BASIS, ROLE, TASKS = events.VERSION, events.BASIS, events.ROLE, events.TASKS
 REVIEWER = "Physician"
+PREPARATION = "desk-retime-master-v2"
 START = events.START
 
 
@@ -66,6 +67,7 @@ class Reader(ward.Reader):
             )
             require(
                 receipt["role"] == REVIEWER
+                and receipt["preparation"] == PREPARATION
                 and receipt["baseline"] == self.case.baseline_sha256
                 and re.fullmatch("[0-9a-f]{64}", receipt["cohort"])
                 and receipt["events_sha256"] == events.witness(self.profile, events.events(self.profile)),
@@ -117,7 +119,8 @@ class Reader(ward.Reader):
                 not in (
                     "scope cardinality identity other_status patient doctor time clock title other_write comments "
                     "assign likes tags invoice event appointment patient_table doctor_table calendar fee visit customer department user "
-                    "access share mail sms membership billing request procedure seen"
+                    "access share mail sms membership billing request procedure seen multiple sex age fullname kind "
+                    "arrival duration dept clinician room company bill amount payment queue"
                 ).split()
             ):
                 label = "other"
