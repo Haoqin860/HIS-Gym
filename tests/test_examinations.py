@@ -156,6 +156,29 @@ class Operator(unittest.TestCase):
             with self.assertRaises(self.error):
                 self.ui.validate(panel, q, clock + timedelta(hours=1))
 
+    def test_require_stable_readback(self):
+        ui = self.ui
+        day = ui.Widget("field", 60, 30, True, False, "01/02/2026")
+        instant = datetime(2025, 3, 14)
+        expected = replace(day, value="14/03/2025")
+        reader = ui.Visible()
+        actions = []
+        reader._tap = lambda perform, window, c: perform(c.kind)
+        frames = iter([[day], [], [expected], [day], [expected], [expected]])
+        reader._editor = lambda: (None, next(frames))
+        reader._replace_entry(actions.append, "day", instant)
+        self.assertEqual(actions[-2:], [dict(type="press", key=k) for k in ("Home", "Tab")])
+        self.assertIsNone(next(frames, None))
+        reader._editor = lambda: (None, [day])
+        with self.assertRaisesRegex(self.error, "measurement_readback_day_old"):
+            reader._replace_entry(actions.append, "day", instant)
+        note = ui.Widget("area", 40, 100, True, False, "")
+        shown = replace(note, value="OBS")
+        frames = iter([[day, note], [day, shown], [day, shown]])
+        reader._editor = lambda: (None, next(frames))
+        reader._replace_entry(actions.append, "note", "OBS")
+        self.assertEqual(actions[-1], "field")
+
     def simulation(self, p):
         d = self.data
         material = d.cohort(p, "A", "test")

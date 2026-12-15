@@ -190,8 +190,42 @@ class Visible:
         self._tap(perform, window, control)
         perform({"type": "press", "key": "Ctrl+a"})
         perform({"type": "type", "text": text})
-        perform({"type": "press", "key": "Tab"})
-        check(displayed(self._editor()[1], name, value), "readback_" + name)
+        if name == "note":
+            # Tab would insert a character into this multiline editor.
+            self._tap(perform, window, field(frame, "day"))
+        else:
+            # Return the caret to the left margin before focus leaves the editor.
+            perform({"type": "press", "key": "Home"})
+            perform({"type": "press", "key": "Tab"})
+        stable = 0
+        gate = "missing"
+        for _ in range(8):
+            now = self._editor()[1]
+            peers = [
+                v
+                for v in now
+                if v.kind == control.kind and abs(v.y - control.y) < 6 and abs(v.x - control.x) < 8
+            ]
+            if len(peers) != 1:
+                gate = "missing" if not peers else "several"
+            elif not peers[0].enabled:
+                gate = "disabled"
+            elif not peers[0].value:
+                gate = "empty"
+            elif name == "day" and not date_style(peers[0].value):
+                gate = "format"
+            elif name == "time" and not re.fullmatch("[0-9]{1,2}:[0-9]{2}", peers[0].value):
+                gate = "format"
+            elif displayed(now, name, value):
+                stable += 1
+                if stable == 2:
+                    return
+                gate = "unstable"
+                continue
+            else:
+                gate = "old" if peers[0].value == control.value else "other"
+            stable = 0
+        raise EpisodeError("measurement_readback_" + name + "_" + gate)
 
     def reference(self, perform, negative):
         screen = self._window({BROWSER})
