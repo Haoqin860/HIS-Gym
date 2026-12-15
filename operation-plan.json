@@ -1,6 +1,10 @@
 {
   "family": "queues",
   "selectors": [
-    "queues:gnuhealth-p01-locate"
+    "queues:gnuhealth-p02-locate",
+    "queues:gnuhealth-p03-locate",
+    "queues:gnuhealth-p04-locate",
+    "queues:gnuhealth-p05-locate",
+    "queues:gnuhealth-p06-locate"
   ]
 }
