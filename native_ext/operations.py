@@ -204,6 +204,8 @@ def trial(family, name, project, folder, index, pin, initial):
                 r"(?:agenda_|gnu_|oh_|marley_|lab_|Marley )[A-Za-z_ ()-]{1,140}", report.get("diagnostic", "")
             ):
                 row["gate"] = report["diagnostic"]
+            elif re.fullmatch(r"OpenHospital (ffmpeg|xwininfo|mariadb|xdotool|mariadb-install-db) failed to execute", report.get("diagnostic","")):
+                row["gate"] = "oh_command_" + report["diagnostic"].split()[1]
     except Exception as exc:
         row.update(error_info(exc), ok=False)
     return row, receipt
