@@ -1,7 +1,15 @@
 {
   "family": "folios",
   "selectors": [
-    "folios:marley-p01-refund",
-    "folios:marley-p01-period"
+    "folios:marley-p02-refund",
+    "folios:marley-p02-period",
+    "folios:marley-p03-refund",
+    "folios:marley-p03-period",
+    "folios:marley-p04-refund",
+    "folios:marley-p04-period",
+    "folios:marley-p05-refund",
+    "folios:marley-p05-period",
+    "folios:marley-p06-refund",
+    "folios:marley-p06-period"
   ]
 }
