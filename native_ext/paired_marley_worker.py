@@ -315,7 +315,7 @@ ACTOR, ROLE = ward.ACTOR, ward.ROLE
 
 def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output, *, station=None,
            list_path="/app/inpatient-record/"):
-    check(list_path in ("/app/inpatient-record/", "/app/patient-appointment/"), "paired_list_path")
+    check(list_path in ("/app/inpatient-record/", "/app/patient-appointment/", "/app/lab-test-template/"), "paired_list_path")
     station = station or sys.modules[__name__]
     baseline = marley._sha(json.dumps(initial, sort_keys=True).encode())
     check(len(initial) == 806 and sql("SELECT @@datadir") == "/work/data/"

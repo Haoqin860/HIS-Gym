@@ -1,7 +1,7 @@
 {
-  "family": "bookings",
+  "family": "cancellations",
   "selectors": [
-    "bookings:gnuhealth-p01-conflict",
-    "bookings:marley-p01-conflict"
+    "cancellations:gnuhealth-p01-cancel",
+    "cancellations:marley-p01-cancel"
   ]
 }
