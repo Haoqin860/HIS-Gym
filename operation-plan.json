@@ -1,7 +1,10 @@
 {
   "family": "queues",
   "selectors": [
-    "queues:gnuhealth-p01-locate",
-    "queues:marley-p01-locate"
+    "queues:marley-p02-locate",
+    "queues:marley-p03-locate",
+    "queues:marley-p04-locate",
+    "queues:marley-p05-locate",
+    "queues:marley-p06-locate"
   ]
 }
