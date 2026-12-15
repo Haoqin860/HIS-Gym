@@ -1,6 +1,10 @@
 {
   "family": "requisitions",
   "selectors": [
-    "requisitions:marley-p01-order"
+    "requisitions:marley-p02-order",
+    "requisitions:marley-p03-order",
+    "requisitions:marley-p04-order",
+    "requisitions:marley-p05-order",
+    "requisitions:marley-p06-order"
   ]
 }
