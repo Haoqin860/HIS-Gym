@@ -1,7 +1,6 @@
 {
   "family": "cancellations",
   "selectors": [
-    "cancellations:gnuhealth-p01-cancel",
-    "cancellations:marley-p01-cancel"
+    "cancellations:gnuhealth-p01-cancel"
   ]
 }

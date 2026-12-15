@@ -293,3 +293,34 @@ class Native(unittest.TestCase):
                 self.assertEqual(read_date(), {"failure": "field"})
             finally:
                 b.close()
+
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_closed_state_typeahead_uses_the_rendered_label(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            try:
+                page = b.new_page()
+                page.set_content("""<div id="tabs"><select name="state" style="width:300px">
+                <option>Free</option><option selected>Confirmed</option><option>Checked in</option>
+                <option>Done</option><option>Cancelled by patient</option>
+                <option>Cancelled by Health Center</option><option>No show</option></select>
+                <input /></div>""")
+
+                def visible():
+                    return page.evaluate("s=>new Function(s)('state')", self.g.ui._ACTION)
+
+                page.locator("select").focus()
+                for k in ("Escape", "Tab", "Shift+Tab"):
+                    page.keyboard.press(k)
+                self.assertEqual(visible(), dict(state="confirmed", focused=True))
+                page.keyboard.press("c")
+                page.keyboard.press("a")
+                self.assertEqual(visible()["state"], "patient")
+                page.locator("select").select_option(label="Cancelled by Health Center")
+                self.assertEqual(visible()["state"], "center")
+                page.locator("select").evaluate("e=>e.style.display='none'")
+                self.assertEqual(visible()["state"], "unreadable")
+            finally:
+                b.close()
