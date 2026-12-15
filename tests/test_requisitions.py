@@ -141,6 +141,15 @@ class Inputs(unittest.TestCase):
                 first = tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx])
                 self.assertEqual(first["order"], ctx.split("/")[-1])
                 self.assertFalse(first["submitted"])
+                tab.locator(".form-layout").evaluate("e=>{e.style.height='2200px';window.scrollTo(0,470)}")
+
+                def rebound():
+                    return tab.evaluate("([s,p])=>new Function(s)('rebound',p)", [ui._VIEW, ctx])
+
+                self.assertEqual(rebound()["restore"], {"type": "scroll", "dx": 0, "dy": -510})
+                self.assertIsNone(tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx]))
+                tab.evaluate("()=>window.scrollTo(0,0)")
+                self.assertEqual(rebound(), first)
 
                 def bound():
                     return tab.evaluate("([s,p])=>new Function(s)('initial',p)", [ui._VIEW, ctx])

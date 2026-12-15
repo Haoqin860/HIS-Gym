@@ -91,10 +91,11 @@ if(modals.length===1){
  }
 }
 if(modals.length||all("#freeze,.modal-backdrop,.grid-row-open").some(box))return null;
-if(phase==="after"||phase==="initial"){
+if(phase==="after"||phase==="initial"||phase==="rebound"){
  if(!/^\/app\/service-request\/B[a-f0-9]{14}$/.test(path)||!all(".form-layout").some(box))return null;
  if((phase==="after")===(path===expected))return null;
  const order=codeInForm();
+ if(!order&&phase!=="initial"&&window.scrollY>0)return {restore:{type:"scroll",dx:0,dy:-510}};
  if(!order)return null;
  return {order,route:path,submitted:topBlocks.some(b=>token(b,/\bSubmitted\b/i))}
 }
@@ -223,6 +224,9 @@ class Desk(ward.Desk):
     def probe(self, phase, path=None, key=None):
         for _ in range(4):
             step = self.view(phase, path, key)
+            if "restore" in step:
+                yield dict(action=step["restore"])
+                continue
             if "notice" not in step:
                 return step
             yield dict(action=step["notice"])
@@ -242,7 +246,8 @@ class Desk(ward.Desk):
         step = yield from self.probe("after", path)
         if "boundary" in step:
             yield dict(action=step["boundary"])
-            yield from self.probe("initial", path)
+            same = yield from self.probe("rebound", path)
+            check(same["order"] == path.rsplit("/", 1)[-1] and same["route"] == path, "requisition_boundary")
             return None
         return step
 
@@ -257,7 +262,10 @@ class Desk(ward.Desk):
             path = head["route"]
             check(path == ROOT + "/" + head["order"], "requisition_identity")
             seen.add(head["order"])
-            if head["order"] == order and selected is None:
+            # Keep the heading in view while enumerating sibling documents.
+            # Collect business fields once, on returning to the target, so a
+            # scrolled form cannot obscure navigation at a list boundary.
+            if len(seen) == 4 and head["order"] == order:
                 submitted = head["submitted"]
                 if not submitted:
                     for _ in range(6):
@@ -270,7 +278,6 @@ class Desk(ward.Desk):
                 selected = {}
                 for k in ("patient", "order_group", "priority", "quantity", "status", "template_dn"):
                     selected[k] = yield from self.field(path, k)
-            if len(seen) == 4 and head["order"] == order and selected:
                 break
             check(len(seen) <= 4, "requisition_extras")
             following = yield from self.advance(path, direction)
