@@ -56,6 +56,7 @@ def decode(payload):
                     "dobcaption",
                     "datecandidate",
                     "filter",
+                    "focused",
                 }
                 and min(item.width, item.height) > 0
                 and min(item.table, item.row, item.x, item.y) >= 0,
@@ -125,6 +126,25 @@ def _master_fields(cells):
     if len(matches) != 1:
         return [], "master_dob_ambiguous" if matches else "master_dob_no_value"
     return [*fields, replace(matches[0], kind="text", title="Birth Date")], None
+
+
+def _extended_profile(payload):
+    """Read only the two required values from the pinned visible-profile agent."""
+    fields, seen = {}, set()
+    try:
+        for line in payload.splitlines():
+            key, encoded = line.split("\t", 1)
+            check(key in identity.PROFILE_FIELDS and key not in seen, "extended_profile_schema")
+            seen.add(key)
+            if key in {"code", "birthDate"}:
+                fields[key] = base64.b64decode(encoded, validate=True).decode("ascii").strip()
+    except (TypeError, ValueError):
+        raise EpisodeError("opd_extended_profile_packet") from None
+    if not fields.get("code") or not fields.get("birthDate"):
+        return None
+    check(re.fullmatch("[0-9]+", fields["code"]), "extended_profile_code")
+    check(re.fullmatch(r"\d{2}/\d{2}/\d{4}", fields["birthDate"]), "extended_profile_dob")
+    return {"master": fields["code"], "dob": local_day(fields["birthDate"])}
 
 
 def _dialog_gate(controls, browser):
@@ -283,7 +303,7 @@ def rows(cells, window):
 def eligible(task, query, visible):
     records = []
     for row in visible:
-        if not row.get("active", True):
+        if row.get("active") is False:
             continue
         check(row.get("date"), "missing_date")
         if row["date"] != query["day"]:
@@ -294,6 +314,7 @@ def eligible(task, query, visible):
         check(row.get("patient"), "missing_patient")
         if task == COUNTS:
             check(row.get("department"), "missing_department")
+            check(row.get("active") is True, "visit_status_unseen")
         records.append(row)
     check(records, "target_unseen" if task == LINK else "day_unseen")
     check(len(records) == len({r["visit"] for r in records}), "duplicate_visit")
@@ -334,6 +355,24 @@ def visible_answer(task, query, visible, masters=()):
 
 
 class Visible:
+    def _extended_frame(self):
+        check(self.task == LINK, "extended_profile_scope")
+        request = self.session / "swing.profile.request"
+        reply = self.session / "swing.profile"
+        try:
+            reply.unlink(missing_ok=True)
+            request.touch(mode=0o600)
+            until = time.monotonic() + 2
+            while not reply.is_file():
+                if time.monotonic() >= until:
+                    return None
+                time.sleep(0.04)
+            return _extended_profile(reply.read_text(encoding="ascii"))
+        except (OSError, UnicodeError):
+            raise EpisodeError("opd_extended_profile_io") from None
+        finally:
+            reply.unlink(missing_ok=True)
+
     def _frame(self):
         request, reply = self.session / "opd.request", self.session / "opd.response"
         reply.unlink(missing_ok=True)
@@ -383,7 +422,7 @@ class Visible:
             raise EpisodeError("opd_window_origin") from None
         # Cells are window relative. The original geometry probe also uses
         # relative coordinates specifically for the PatientInsert dialog.
-        relative = isinstance(control, Cell) or control.window == "PatientInsert"
+        relative = isinstance(control, Cell) or control.window in {"PatientInsert", identity.EDITOR}
         dx, dy = (0, 0) if relative else (w.x, w.y)
         x, y = control.x + control.width // 2 - dx, control.y + control.height // 2 - dy
         check(0 <= x < w.width and 0 <= y < w.height, "control_bounds")
@@ -437,7 +476,7 @@ class Visible:
             perform({"type": "press", "key": "Tab"})
         self._press(perform, window, ("search", "find", "filter", "refresh", "apply"), "search")
 
-    def _visit_dialog(self, browser):
+    def _visit_dialog(self, browser, perform=None, row=None):
         # Some builds give the OPD detail dialog a different class name.
         # Accept a variant only if the active peer is in the native OPD GUI
         # package and an actual Cancel/Close action is visible in that peer.
@@ -462,6 +501,43 @@ class Visible:
             return None
 
         result = self._wait(opened, "opd_visit_dialog", seconds=12, required=False)
+        if (
+            not result
+            and self.task == COUNTS
+            and perform is not None
+            and row
+            and row.get("visit")
+            and self._window({browser}, {_MAIN}) == browser
+        ):
+            # A lost mouse release can leave the enabled detail button focused.
+            # Retry only the visibly focused View/Edit button once. No Enter,
+            # no generic confirmation, no fallback to a different permission.
+            frame = self._frame()
+            focus = [
+                c
+                for c in frame
+                if c.window == browser and c.kind == "focused" and c.title.lower() in {"view", "edit"}
+            ]
+            if len(focus) == 1:
+                available = [r for r, _ in rows(frame, browser) if r.get("visit") == row["visit"]]
+                check(available == [row], "visit_retry_row_changed")
+                controls = self._view()
+                buttons = [
+                    c
+                    for c in controls
+                    if c.window == browser and c.kind == "button" and c.label.lower() in {"view", "edit"}
+                ]
+                check(
+                    len(buttons) == 1
+                    and buttons[0].label == focus[0].title
+                    and self._position(buttons[0], controls) == self._position(focus[0], controls)
+                    and self._window({browser}, {_MAIN}) == browser,
+                    "visit_retry_focus",
+                )
+                perform({"type": "press", "key": "Space"})
+                result = self._wait(opened, "opd_visit_retry", seconds=8, required=False)
+                if not result:
+                    raise EpisodeError("opd_retry_" + _dialog_gate(self._view(), browser))
         if not result:
             raise EpisodeError("opd_" + _dialog_gate(self._view(), browser))
         return result
@@ -471,26 +547,27 @@ class Visible:
         section = "master" if master else "visit"
         self._press(perform, browser, ("view", "edit"), section + "_detail_button")
         dialog = (
-            self._await(lambda: self._window({"PatientInsert"}, {browser, _MAIN}), "master_detail_dialog")
+            self._await(lambda: self._window({identity.EDITOR}, {browser, _MAIN}), "master_extended_dialog")
             if master
-            else self._visit_dialog(browser)
+            else self._visit_dialog(browser, perform, row)
         )
 
         # The native peer may show before its controls finish laying out.
-        gate = "visit_detail_empty"
-
         def populated():
-            nonlocal gate
             fields = [c for c in self._frame() if c.window == dialog]
-            if master and row.get("master"):
-                fields, gate = _master_fields(fields)
             return [c for c in fields if c.text]
 
         result = row.copy()
         try:
+            if master:
+                check(dialog == identity.EDITOR and self.task == LINK, "extended_profile_scope")
+                profile = self._await(self._extended_frame, "master_extended_fields")
+                check(profile["master"] == row.get("master"), "conflict_master")
+                check(row.get("dob", profile["dob"]) == profile["dob"], "conflict_dob")
+                return {**row, **profile}
             frame = self._wait(populated, "opd_detail_fields", seconds=8, required=False)
             if not frame:
-                raise EpisodeError("opd_" + gate)
+                raise EpisodeError("opd_visit_detail_empty")
             for c in frame:
                 if c.kind in {"field", "text", "selection"}:
                     _put(result, c.title, c.text, master)
@@ -546,7 +623,7 @@ class Visible:
             current = self._await(ranged, "empty_list")
         visible = []
         for index, (row, _) in enumerate(current):
-            if not row.get("active", True) or row.get("date", self.query["day"]) != self.query["day"]:
+            if row.get("active") is False or row.get("date", self.query["day"]) != self.query["day"]:
                 continue
             if self.task == LINK and row.get("visit", self.query["target"]) != self.query["target"]:
                 continue
@@ -563,6 +640,8 @@ class Visible:
             needed = {"visit", "date", "patient"}
             if self.task == COUNTS:
                 needed.add("department")
+                if "active" not in row and _active_only(frame, browser):
+                    row = {**row, "active": True}
             # Only a visible status or the native list's own filtering can
             # exclude a visit. Never use sequence, code, time, or SQL for this.
             inspect_status = (
@@ -599,9 +678,7 @@ class Visible:
 
             self._click(perform, self._await(locate, "chart_changed"))
             check(self._window({identity.VIEW}, {_MAIN}), "chart_modal")
-            if not record.get("dob"):
-                record = self._detail(perform, identity.VIEW, record)
-            charts.append(record)
+            charts.append(self._detail(perform, identity.VIEW, record))
         return charts
 
     def _visit_path(self):

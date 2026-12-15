@@ -28,6 +28,7 @@ _MARKERS = {
     "tab": {"history", "active", "disabled", "other"},
     "layout": {"horizontal", "vertical", "clip"},
     "disabled": {"history"},
+    "panel": {"text", "rich", "list", "combo", "history"},
 }
 _HISTORY_BUTTONS = {
     "history",
@@ -119,7 +120,13 @@ _HEADERS = {
 
 
 def _field(label, detail):
+    if label.startswith("history:"):
+        if not detail:
+            return None
+        label = label.removeprefix("history:")
     key = re.sub("[^a-z]", "", label.lower().replace("n°", "no"))
+    if detail and key == "admissionward":
+        return "ward"
     if key in ("id", "code"):
         return "stay" if detail else "patient"
     if detail and key in ("no", "number"):
@@ -130,7 +137,13 @@ def _field(label, detail):
 def table(cells, window, *, detail=False):
     grouped = {}
     for cell in cells:
-        if cell.window != window or not cell.table or cell.title == "selected":
+        if (
+            cell.window != window
+            or not cell.table
+            or cell.title == "selected"
+            or not detail
+            and cell.title.startswith("history:")
+        ):
             continue
         rows = grouped.setdefault(cell.table, {})
         record, _ = rows.setdefault(cell.row, ({}, cell))
@@ -294,10 +307,45 @@ def _surface(frame, controls):
         ("chart", buttons & {"chart", "patientchart", "patientcard", "medicalrecord"}),
         ("other", buttons - {"close", "cancel", "exit", "search", "reset", "refresh", "help"}),
     ]
-    return "_".join(flag for flag, yes in flags if yes) or "none"
+    # Distinguish a populated Ward cell from the mere presence of a header.
+    selected = {(c.table, c.row) for c in cells if c.title == "selected" and c.value == "highlight"}
+    wards = [c for c in cells if (c.table, c.row) in selected and _field(c.title, False) == "ward"]
+    if len(wards) == 1:
+        flags.append(("filled" if wards[0].value else "empty", True))
+    panels = {c.value for c in cells if c.table == 0 and c.title == "panel"}
+    flags.extend((k, k in panels) for k in ("text", "rich", "list", "combo", "history"))
+    flags.extend(
+        [
+            ("events", any(c.title.startswith("history:") for c in cells)),
+            ("filter", buttons & {"all", "allpatients", "showall", "admitted", "onlyadmitted", "inpatients"}),
+            ("card", buttons & {"card", "patient", "patientdata", "medicalhistory", "clinicalhistory"}),
+            ("print", buttons & {"print", "printcard", "report", "reports", "printpatientcard"}),
+        ]
+    )
+    result = "_".join(flag for flag, yes in flags if yes) or "none"
+    return result[:108].rstrip("_")
 
 
-def _embedded(frame, patient, anchor, task):
+def _selected_ward(frame, patient, anchor):
+    """Only a fully displayed, nonempty ward on the highlighted patient row."""
+    if anchor is None:
+        return None
+    master = [c for c in frame if c.window == BROWSER and c.table == anchor.table]
+    selected = {c.row for c in master if c.title == "selected" and c.value == "highlight"}
+    if selected != {anchor.row}:
+        return None
+    row = [c for c in master if c.row == anchor.row]
+    if {c.value for c in row if _field(c.title, False) == "patient"} != {patient}:
+        return None
+    wards = [c for c in row if _field(c.title, False) == "ward"]
+    if len(wards) != 1 or not re.fullmatch("[A-Za-z0-9_-]+", wards[0].value):
+        return None
+    if wards[0].value.lower() in {"none", "unknown", "null", "na", "n-a", "discharged", "-"}:
+        return None
+    return wards[0]
+
+
+def _embedded(frame, patient, anchor, task, *, asof=None):
     """Accept only a separate admission grid visibly linked to this selection."""
     if anchor is None:
         return None
@@ -312,6 +360,7 @@ def _embedded(frame, patient, anchor, task):
     }
     if current != {patient} or selected and selected != {anchor.row}:
         return None
+    current_ward = _selected_ward(frame, patient, anchor) if task == ROSTER else None
     grids = {}
     for c in cells:
         if c.table != anchor.table and c.title != "selected":
@@ -320,13 +369,33 @@ def _embedded(frame, patient, anchor, task):
     for grid in grids.values():
         keys = {_field(c.title, True) for c in grid}
         required = {"admit"} if task == ADMISSIONS else {"discharge", "active"}
-        if not {"stay", "ward"} <= keys or not required & keys:
+        if "stay" not in keys or not required & keys or ("ward" not in keys and not current_ward):
             continue
+        # Only use an explicitly labelled admission ward for incidence.
+        # It is not evidence of current occupancy after a ward change.
+        if task == ROSTER:
+            grid = [
+                c
+                for c in grid
+                if re.sub("[^a-z]", "", c.title.lower().removeprefix("history:")) != "admissionward"
+            ]
         rows = [r for r, _ in table(grid, BROWSER, detail=True)]
         if not all(
             r.get("patient") == patient or ("patient" not in r and selected == {anchor.row}) for r in rows
         ):
             continue
+        explicit_stay = any(_field(c.title.removeprefix("history:"), False) == "stay" for c in grid)
+        if current_ward and asof and explicit_stay:
+            # A chart-level ward only belongs to the unique explicitly active
+            # stay. Closed stays and admission counts require their own ward.
+            active = [r for r in rows if r.get("active") and _in_hospital(r, asof[:10])]
+            check(len(active) <= 1, "multiple_current")
+            if active:
+                check(
+                    not active[0].get("ward") or active[0]["ward"] == current_ward.value,
+                    "current_ward_conflict",
+                )
+                active[0]["ward"] = current_ward.value
         if all(r.get("stay") and r.get("ward") and r.keys() & required for r in rows):
             candidates.append([dict(r, patient=patient) for r in rows])
     check(len(candidates) <= 1, "ambiguous_grid")
@@ -441,7 +510,7 @@ class Visible:
                 return None
             window, controls = screen
             frame = self._frame()
-            inline = _embedded(frame, patient, anchor, self.task)
+            inline = _embedded(frame, patient, anchor, self.task, asof=self.query.get("asof"))
             if inline:
                 current = ("inline", inline)
             else:
@@ -456,6 +525,19 @@ class Visible:
                     if c.window == BROWSER and c.table == 0 and c.title == "tab" and c.value == "history"
                 ]
                 choices = buttons + tabs
+                # Try focusing the visible Ward cell once if no explicit
+                # history action is available. Never invoke Admit,
+                # Discharge, Edit, Transfer, generic buttons or another login.
+                if (
+                    not opened
+                    and not choices
+                    and not any(
+                        c.title == "disabled" or (c.title == "tab" and c.value == "disabled") for c in frame
+                    )
+                ):
+                    ward = _selected_ward(frame, patient, anchor)
+                    if ward and (ward.x, ward.y) != (anchor.x, anchor.y):
+                        choices = [ward]
                 if opened or len(choices) != 1:
                     reason = "pending" if opened else "ambiguous" if choices else "missing"
                     gate, previous = "history_" + reason + "_" + _surface(frame, controls), None

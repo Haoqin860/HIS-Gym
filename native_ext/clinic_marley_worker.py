@@ -832,10 +832,11 @@ if (!/^\/app\/vital-signs(\/view\/list)?\/?$/i.test(location.pathname)) return n
 const labels = {
     temperature:/^temperature(?: \([^)]*\))?$/i,
     respiratory_rate:/^respiratory rate(?: \([^)]*\))?$/i,
-    systolic_bp:/^(?:(?:bp|blood pressure) )?systolic(?: (?:bp|blood pressure))?(?: \([^)]*\))?$/i,
-    diastolic_bp:/^(?:(?:bp|blood pressure) )?diastolic(?: (?:bp|blood pressure))?(?: \([^)]*\))?$/i
+    systolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?systolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i,
+    diastolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?diastolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i
 };
-const matches = text => labels[key].test(text.replace(/\s+/g," ").trim());
+const matches = text => labels[key].test(text.replace(/_/g," ").replace(/\s+/g," ")
+    .replace(/\((systolic|diastolic)\)/i,"$1").trim());
 function unique(selector, ok=()=>true) {
     const nodes = [...document.querySelectorAll(selector)].filter(e => click(e) && ok(e));
     return nodes.length === 1 ? nodes[0] : null;
@@ -846,7 +847,7 @@ if (stage === "open") {
 }
 if (stage === "result") {
     // Require both the applied condition and the actual visible document ID.
-    const chips = [...document.querySelectorAll(".filter-tag, .filter-pill, .filter-area .btn-group, .filter-button")];
+    const chips = [...document.querySelectorAll(".filter-tag, .filter-pill, .filter-area .btn-group, .filter-button, .filter-tag button, .filter-area .filter-label")];
     const applied = chips.some(el => {
         if (!visible(el)) return false;
         const m = el.innerText.trim().replace(/\s+/g," ").match(/^(.+?)\s+is\s+not set\s*$/i);
@@ -859,27 +860,54 @@ if (stage === "result") {
         a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value)) return null;
     return {value,applied:true};
 }
-const field = unique(".fieldname-select input, .filter-field input, .filter-edit-area .awesomplete input, .filter-fieldname input");
-if (stage === "field") {
-    if (field) return {focus:click(field)};
-    const add = unique("button, a", b => /^\+?\s*add (a )?filter$/i.test(b.innerText.trim()));
-    return add ? {add:click(add)} : null;
+// Desk versions differ in their filter editor wrappers. Locate the open
+// popover by its visible controls, never a search box on the underlying list.
+const add = unique("button, a", b => /^\+?\s*add (a )?filter$/i.test(b.innerText.trim()));
+const apply = unique("button", b => /^apply( filters?)?$/i.test(b.innerText.trim()));
+const anchor = add || apply;
+const editSelector = ".filter-edit-area, .filter-box, .filter-group, .filter-list, .filter-popover, .filter-selector .dropdown-menu, .popover, .dropdown-menu.show";
+const eligible = el => !!click(el) && !el.disabled && !el.readOnly &&
+    !el.closest(".list-row, .list-filters, .standard-filter-section, .navbar");
+const inputs = "input:not([type]), input[type=text], input[type=search], select";
+let editor;
+for (let root=anchor?.parentElement; root && root!==document.body; root=root.parentElement) {
+    if (root.matches(".page-container, .page-body, .list-view-container, .layout-main-section")) break;
+    if ((root.matches(editSelector) || (apply && add && root.contains(apply) && root.contains(add))) &&
+            [...root.querySelectorAll(inputs)].some(eligible)) { editor=root; break; }
+}
+const explicit = unique(".fieldname-select input, .filter-field input, .filter-fieldname input, .filter-edit-area .fieldname input, .filter-field select, .filter-edit-area select.fieldname", eligible);
+if (!editor && explicit) editor = explicit.closest(editSelector);
+const controls = editor ? [...editor.querySelectorAll(inputs)].filter(eligible) : [];
+// One fresh condition. The first control precedes its operator and value.
+const field = explicit || controls[0];
+if (stage === "field" || stage === "added") {
+    if (field) return {focus:click(field),select:field.tagName==="SELECT"};
+    if (stage === "field" && add) return {add:click(add)};
+    return null;
 }
 if (stage === "focused") return !!field && field === document.activeElement;
 if (stage === "suggestion") {
-    const option = unique(".awesomplete li, [role=option]", el => matches(el.innerText));
+    const option = unique(".awesomplete li, [role=option], .autocomplete-list li",
+        el => matches(el.innerText) || matches(el.innerText.split("\n")[0]) &&
+        /^vital signs$/i.test(el.innerText.split("\n").slice(1).join(" ").trim()));
     return click(option);
 }
-const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition");
-const value = unique(".filter-value select, .filter-edit-area .value select");
+const selects = controls.filter(e=>e!==field && e.tagName==="SELECT");
+const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition") || selects[0];
+const value = unique(".filter-value select, .filter-edit-area .value select") || selects.find(e=>e!==op);
 const shown = el => el && visible(el) && el.selectedOptions.length === 1
     ? el.selectedOptions[0].text.trim().toLowerCase() : "";
-if (!field || !matches(field.value)) return null;
+const label = field?.tagName === "SELECT" ? shown(field) : field?.value;
+if (stage === "selected_field") {
+    if (!field || field !== document.activeElement || !label) return null;
+    return {matched: matches(label)};
+}
+if (!label || !matches(label)) return null;
 if (stage === "operator") return click(op);
 if (shown(op) !== "is") return null;
 if (stage === "unset") return shown(value) === "not set" ? {selected:true} : click(value);
 if (stage === "apply" && shown(value) === "not set")
-    return click(unique("button", b => /^apply( filters?)?$/i.test(b.innerText.trim())));
+    return click(apply);
 return null;
 """
 )
@@ -1039,13 +1067,27 @@ class Desk:
         field = probe("field")
         if "add" in field:
             yield {"action": field["add"]}
-            field = probe("field")
+            # The Add button remains visible during and after the redraw.
+            # In this phase wait for an actual field, never accept Add twice.
+            field = probe("added")
         check("focus" in field, "clinic_filter_no_field")
         yield {"action": field["focus"]}
-        check(probe("focused") is True, "clinic_filter_focus")
-        yield press("Control+a")
-        yield {"action": {"type": "type", "text": label}}
-        yield {"action": probe("suggestion")}
+        if field.get("select") is True:
+            # Inspect only the label currently displayed in the closed select.
+            yield press("Escape")
+            check(probe("focused") is True, "clinic_filter_focus")
+            yield press("Home")
+            for _ in range(40):
+                if probe("selected_field").get("matched") is True:
+                    break
+                yield press("ArrowDown")
+            else:
+                raise shared._Diagnostic("clinic_filter_measure_unavailable")
+        else:
+            check(probe("focused") is True, "clinic_filter_focus")
+            yield press("Control+a")
+            yield {"action": {"type": "type", "text": label}}
+            yield {"action": probe("suggestion")}
         yield {"action": probe("operator")}
         yield press("i")
         yield press("s")
