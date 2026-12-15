@@ -392,14 +392,26 @@ if(mode==="finish"){
     if(blocked||all(document,".page-head .indicator-pill").some(e=>box(e)&&/not saved/i.test(plain(e))))return null;
     return {form:true};
 }
-if(modal.length!==1)return null;
+if(modal.length!==1)return mode==="probe"?"dialog":null;
 const pane=modal[0];
-if(!all(pane,".modal-title").some(e=>box(e)&&/^available slots$/i.test(plain(e))))return null;
+const title=all(pane,".modal-title").some(e=>box(e)&&/^available slots$/i.test(plain(e)));
 const displayed=(field,value)=>all(pane,"[data-fieldname="+field+"] input").some(e=>
     box(e)&&click(e)&&e.value===value&&e.scrollLeft===0&&e.scrollWidth<=e.clientWidth+1);
-if(!displayed("practitioner",who)||!displayed("appointment_date",day))return null;
-const slots=all(pane,"button").filter(e=>shown(e)&&plain(e)===clock&&token(e,/\b\d\d:\d\d\b/)===clock);
-if(slots.length!==1)return null;
+const clinician=displayed("practitioner",who),date=displayed("appointment_date",day);
+const hours=all(pane,"button").filter(e=>box(e)&&/^\d\d:\d\d\b/.test(plain(e)));
+const timed=hours.filter(e=>shown(e)&&token(e,/\b\d\d:\d\d\b/)===clock);
+const slots=timed.filter(e=>{
+    if(plain(e)===clock)return true;
+    const badges=all(e,".badge").filter(b=>box(b)&&click(b));
+    return badges.length===1 && plain(badges[0])==="1" && plain(e)===clock+" 1";
+});
+if(mode==="probe")return [
+    title?"heading":"",clinician?"physician":"",date?"day":"",hours.length?"times":"",
+    timed.length?"target":"",slots.length===1?"slot":"",
+    slots.some(e=>e.matches(".btn-outline-primary"))?"selected":"",
+    exact(pane,".modal-footer button",/^book$/i)?"canbook":""
+].filter(Boolean).join("_")||"none";
+if(!title||!clinician||!date||slots.length!==1)return null;
 if(mode==="slot")return click(slots[0]);
 if(mode==="book"&&slots[0].matches(".btn-outline-primary")&&
     all(pane,"button.btn-outline-primary").filter(shown).length===1){
@@ -422,15 +434,18 @@ class Desk(session.Desk):
         q = self.query
 
         def see(phase):
-            return self.stable(
-                "retime_" + phase,
-                _RETIME,
-                phase,
-                self.path,
-                q["new_start"][:10],
-                q["new_start"][11:16],
-                q["doctor"],
-            )
+            args = (self.path, q["new_start"][:10], q["new_start"][11:16], q["doctor"])
+            try:
+                return self.stable("retime_" + phase, _RETIME, phase, *args)
+            except shared._Diagnostic:
+                if phase not in ("slot", "book"):
+                    raise
+                summary = self.browser.evaluate(_RETIME, "probe", *args)
+                if isinstance(summary, str) and re.fullmatch(
+                    "(?:heading|physician|day|times|target|slot|selected|canbook|dialog|none|_)+", summary
+                ):
+                    raise shared._Diagnostic("retime_" + phase + "_" + summary) from None
+                raise
 
         for _ in range(6):
             op = see("adjust")
