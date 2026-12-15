@@ -88,7 +88,7 @@ def parse(cells, *, filtered_day=None):
         check(re.fullmatch("S[A-F0-9]{3}", row["document"]), "document")
         check(row["type"] in ("In", "Out"), "type")
         check(re.fullmatch("[1-9][0-9]{0,4}", row["qty"]), "qty")
-        check(re.fullmatch("Unit K[A-F0-9]{5}", row["item"]), "item")
+        check(re.fullmatch("Unit K[A-F0-9]{4}", row["item"]), "item")
         shown = day(row["date"])
         if not shown:
             if not filtered_day:

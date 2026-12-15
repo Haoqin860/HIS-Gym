@@ -147,8 +147,20 @@ def install(reader, source):
                     row[col] = AUDITOR
                 if col.endswith(("_CREATED_DATE", "_LAST_MODIFIED_DATE")):
                     row[col] = row.get("MMV_DATE", lo + " 07:00:00")
+        statement = _template(records, table, fields[table])
+        # Inspect synthetic fields only. A strict server can reject a value
+        # that another server silently truncates. Either must stop calibration.
+        limits = rows(
+            reader,
+            f"""SELECT COLUMN_NAME,CHARACTER_MAXIMUM_LENGTH
+              FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME='{table}' AND CHARACTER_MAXIMUM_LENGTH IS NOT NULL""",
+        )
+        for column, limit in limits:
+            if column in records[0]:
+                check(all(len(r[column]) <= int(limit) for r in records), "length_" + column.lower())
         try:
-            reader._sql(_template(records, table, fields[table]))
+            reader._sql(statement)
             if table == MOVEMENT:
                 reader._sql(
                     f"UPDATE {MOVEMENT} SET MMV_WRD_ID_A='{WAREHOUSE}' WHERE MMV_MMVT_ID_A='XOUT' AND "
