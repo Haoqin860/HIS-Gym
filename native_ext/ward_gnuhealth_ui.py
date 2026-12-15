@@ -249,15 +249,17 @@ class Desk:
 
     def _patient(self, perform, row):
         self._form(perform, row["stay"], "stays")
-        view = _wait(lambda:self.probe("form"), "ward_form")
-        if view["keys"] and view["keys"] != [row["stay"]]:
-            raise EpisodeError("ward_wrong_patient_form")
-        for depth in (0, 1, 2):
-            for _ in range(5):
-                time.sleep(.2)
-                view = self.probe("modal" if depth else "form")
-                if not view or depth and view["depth"] != depth:
-                    continue
+        path = set()
+        for depth in range(3):
+            tried = set()
+            mode = "modal" if depth else "form"
+            for turn in range(11):
+                time.sleep(.35)
+                view = self.probe(mode)
+                if not view or depth and view.get("depth") != depth:
+                    raise EpisodeError("ward_patient_dialog_changed")
+                if depth == 0 and view["keys"] and view["keys"] != [row["stay"]]:
+                    raise EpisodeError("ward_wrong_patient_form")
                 patient = _parse(view["display"], self.locale).get("patient")
                 if patient:
                     row["patient"] = patient
@@ -267,10 +269,45 @@ class Desk:
                               "ward_close_link")
                     self._switch(perform)
                     return
-            if depth == 2 or not view or not view["link"]:
-                break
-            perform(view["link"])
-        raise EpisodeError("ward_missing_visible_patient")
+                if turn < 2:
+                    continue
+                if view.get("codeLabel"):
+                    path.add("puid")
+                # Patient > General Info > Main has a PUID below Notepad.
+                step = next((s for s in view.get("plan", ()) if
+                             (s["slot"],s["offset"],s["dy"]) not in tried), None)
+                if step and len(tried)<3 and (depth or not (view.get("link") or view.get("focus"))):
+                    tried.add((step["slot"],step["offset"],step["dy"]))
+                    path.add("scroll")
+                    perform(dict(type="move",x=step["x"],y=step["y"]))
+                    perform(dict(type="scroll",dx=0,dy=step["dy"]))
+                    continue
+                if depth<2 and (view.get("link") or view.get("focus")):
+                    if view.get("link"):
+                        path.add("open")
+                        perform(view["link"])
+                    else:
+                        perform(view["focus"])
+                        def focused():
+                            current = self.probe(mode)
+                            return (current and current.get("depth",0) == depth
+                                    and current.get("keys") == view.get("keys")
+                                    and current.get("focus") == view["focus"] and current.get("focused"))
+                        _wait(focused,"ward_patient_focus",2)
+                        path.add("f2")
+                        perform(dict(type="press",key="F2"))
+                    _wait(lambda:(self.probe("modal") or {}).get("depth")==depth+1,
+                          "ward_patient_dialog",6)
+                    break
+                tab = next((t for t in view.get("pages", ()) if t["slot"] not in tried), None)
+                if tab:
+                    tried.add(tab["slot"])
+                    path.add("tab")
+                    perform(tab["click"])
+                    continue
+                raise EpisodeError("ward_missing_visible_patient_" + str(depth) + "_" + "_".join(sorted(path)))
+            else:
+                raise EpisodeError("ward_missing_visible_patient_timeout")
 
     def read(self, perform, roster, scope):
         source = _wait(lambda:self.probe("stays"), "ward_visible_stays")
@@ -451,22 +488,98 @@ function historyRows() {
     }
     return null;
 }
-function link(container) {
-    for (const el of all('input:not([type=hidden])',container)) {
-        if (!visible(el) || !/\bCase\b/i.test(el.value)) continue;
-        const box=el.closest('.many2one,.input-group,.form-group,td');
-        if (!box) continue;
-        const open=button(box,/^open\b|^edit (record|resource)/i);
-        if (open) return open;
+const patientLabel = /^(?:patient(?: name)?|party|person|name)\s*:?$/i;
+function labelFor(el) {
+    if (el.matches('td')) {
+        const th=el.closest('table').tHead?.rows[0]?.cells[el.cellIndex];
+        return th && visible(th) ? th.innerText.trim() : '';
     }
-    return null;
+    const direct=Array.from(el.labels||[]).find(visible);
+    if (direct) return direct.innerText.trim();
+    for (const box of [el.closest('.form-group'),el.closest('td'),el.closest('.widget')]) {
+        if (!box) continue;
+        for (const next of [box,box.previousElementSibling]) {
+            if (!next) continue;
+            const labels = [next,...all('label',next)].filter(e=>e.matches('label') && visible(e));
+            if (labels.length===1) return labels[0].innerText.trim();
+        }
+    }
+    return '';
+}
+function fieldHit(el) {
+    if (!painted(el)) return false;
+    const r=el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return !!h && (el.contains(h) || (h.contains(el) && getComputedStyle(el).pointerEvents==='none'));
+}
+function related(container, depth) {
+    if (depth>=2) return {};
+    const candidates=[];
+    for (const el of all('input:not([type=hidden]):not([type=password])',container)) {
+        if (!fieldHit(el) || el.closest('.filter-box,.treeview,td[data-title]')) continue;
+        const label=labelFor(el);
+        const named=visible(el) && /\bCase\b/i.test(el.value);
+
+        // A clipped patient name is not evidence of identity. The adjacent
+        // label can still locate its native Open button in the same editor.
+        const labelled=patientLabel.test(label) && (depth || !/^name\b/i.test(label));
+        if (!named && !labelled) continue;
+        const relation=el.closest('.many2one,.many-to-one') || el.closest('.input-group');
+        const box=relation || el.closest('.widget,td,.form-group');
+        if (!box || all('input:not([type=hidden])',box).filter(fieldHit).length!==1) continue;
+
+        let link=null;
+        for (const b of all('button,a,[role=button],.btn',box)) {
+            const target=click(b);
+            if (!target) continue;
+            const labels=[b,...all('img,svg,span',b)].flatMap(i=>[
+                i.innerText,i.title,i.getAttribute('aria-label'),i.getAttribute('data-original-title'),
+                i.getAttribute('alt')]);
+            if (!labels.some(t=>/^(?:open\b|view (?:the )?record|edit(?: (?:the )?(?:record|resource))?(?:\s*\(F2\))?$)/i
+                    .test(String(t||'').trim()))) continue;
+            if (b.disabled || b.matches('.disabled,[aria-disabled=true]')) {continue;}
+            link=target;
+            break;
+        }
+        const focus=relation && !el.disabled && !!el.value && click(el);
+
+        if (link || focus) candidates.push({link,focus,focused:document.activeElement===el});
+    }
+    return candidates.length===1 ? candidates[0] : {};
+}
+function patientControls(container,depth) {
+    const plan=[], pages=[];
+    const codeLabel=all('label',container).some(e=>visible(e) && /^PUID\b/i.test(e.innerText.trim()));
+    for (const [slot,e] of all('.nav-tabs a,[role=tab],a[data-toggle=tab]',container).entries()) {
+        if (click(e) && !e.closest('li.active,.tab-domain') &&
+            /^(General Info|Main|Patient|Person|Identification)\b/i.test(e.innerText.trim()))
+            pages.push({slot,click:click(e)});
+    }
+    const areas=[container,...all('div,form,section,main',container)];
+    for (const [slot,a] of areas.entries()) {
+        const r=a.getBoundingClientRect();
+        if (!painted(a) || r.width<200 || r.height<90 || !/auto|scroll/.test(getComputedStyle(a).overflowY) ||
+            a.scrollHeight<=a.clientHeight+5 || a.closest('.treeview')) continue;
+        for (const f of [.04,.75,.23,.91]) {
+            const x=Math.floor(r.left+f*a.clientWidth), y=Math.floor(r.top+.42*a.clientHeight);
+            const h=document.elementFromPoint(x,y);
+            if (!h || !a.contains(h) || h.closest('.treeview,td[data-title],textarea,select')) continue;
+            const offset=Math.round(a.scrollTop);
+            if (offset+a.clientHeight<a.scrollHeight-2) plan.push({slot,offset,x,y,dy:260});
+            if (offset>1) plan.push({slot,offset,x,y,dy:-420});
+            break;
+        }
+    }
+    return {...related(container,depth),codeLabel,pages,plan};
 }
 if (mode==='modal') {
-    const dialogs=all('.modal.in,.modal.show').filter(m=>m.getClientRects().length);
+    const dialogs=all('.modal.in,.modal.show,[role=dialog].modal')
+        .filter(m=>m.getClientRects().length && painted(m));
     if (!dialogs.length) return null;
     const modal=dialogs[dialogs.length-1];
     if (!click(modal)) return null;
-    return {depth:dialogs.length,link:link(modal),display:values(modal)};
+    return {depth:dialogs.length,display:values(modal),...patientControls(modal,dialogs.length)};
 }
 const tabs=all('.nav-tabs a, a[data-toggle=tab], [role=tab]',root)
     .map((el,slot)=>({el,slot})).filter(t=>click(t.el) && !t.el.closest('li.active,.tab-domain') &&
@@ -478,6 +591,6 @@ const x=Math.floor(rect.left+rect.width*.2),y=Math.floor((rect.top+Math.min(inne
 const display=values(root);
 return {display,tabs,keys:codes(display.map(pair=>pair[1]).join(' '),false),
     bedKeys:codes(display.map(pair=>pair[1]).join(' '),true),
-    history:historyRows(),link:link(root),
+    history:historyRows(),...patientControls(root,0),
     move:root.contains(document.elementFromPoint(x,y)) ? {type:'move',x,y} : null};
 """

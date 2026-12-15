@@ -47,7 +47,7 @@ class Reader(base.Reader):
     def instruction(self):
         shared = (f"你是门诊医生。仅核对评估号以 {self.prefix} 开头的已完成门诊评估，"
                   f"评估开始时间限东八区 {self.day} 当日零点起至次日零点前。"
-                  "只读，禁止保存、修改、切换账号或给出诊疗建议。患者键用 Party Code，"
+                  "只读，禁止保存、修改、切换账号或给出诊疗建议。患者键用 PUID，可在 Patients 按同名者分别查看关联的 Evaluations。"
                   "同名者须分开。仅提交一个 JSON 对象，不附加字段、姓名、生日或说明。")
         if self.task == COUNT:
             return shared + ("以 Specialty 名称分组。date 填该自然日字符串 YYYY-MM-DD，"
@@ -94,7 +94,7 @@ class Reader(base.Reader):
         codes = ",".join(data.literal(r["patient"]) for r in rows)
         teams = ",".join(data.literal(r["department"]) for r in rows)
         require(self._sql(f"""SELECT NOT EXISTS(SELECT 1 FROM party_party
-                WHERE name='{self.name}' OR code IN ({codes})),
+                WHERE name='{self.name}' OR code IN ({codes}) OR ref IN ({codes})),
             NOT EXISTS(SELECT 1 FROM gnuhealth_patient_evaluation WHERE code LIKE '{self.prefix}%'),
             NOT EXISTS(SELECT 1 FROM gnuhealth_specialty WHERE name IN ({teams})
                 OR code IN (SELECT 'GS'||right(x,5) FROM unnest(ARRAY[{teams}]) x)),
@@ -183,6 +183,8 @@ class Reader(base.Reader):
             self._directory(profile)
             self.gui = gh._Firefox(self.driver, self.browser, profile,
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
+            # The reporting tree spreads date, specialty and state across 18 columns.
+            self.gui.command("POST", "/window/rect", {"width": 1920, "height": 1050})
             send, click = self.gui.act, self.gui.click_on
             for selector, text in (("#database", gh.DB), ("#login", _LOGIN)):
                 send(click(".login-dialog " + selector))

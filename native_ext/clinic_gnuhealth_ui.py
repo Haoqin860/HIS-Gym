@@ -49,14 +49,14 @@ def _time(text):
 _VITAL_LABELS = {
     "temperature": r"(?:body )?temp(?:erature)?\.?",
     "respiratory_rate": r"(?:respiratory rate|respirations|rr)",
-    "systolic_bp": r"(?:systolic(?: blood pressure| bp)?|sbp)",
-    "diastolic_bp": r"(?:diastolic(?: blood pressure| bp)?|dbp)",
+    "systolic_bp": r"(?:systolic(?: blood pressure| pressure| bp)?|sbp)",
+    "diastolic_bp": r"(?:diastolic(?: blood pressure| pressure| bp)?|dbp)",
 }
 _UNIT_LABELS = {"°C": {"°c", "celsius", "celcius", "℃"},
                 "breaths/min": {"breaths/min", "breaths per minute"}, "mmHg": {"mmhg"}}
 
 
-def observe(row, display, locale, mode):
+def observe(row, display, locale, mode, *, tree=False):
     """Only explicitly displayed measurement widgets can establish a missing item."""
     def take(key, value):
         if value is not None and row.setdefault(key, value) != value:
@@ -79,6 +79,10 @@ def observe(row, display, locale, mode):
             take("outpatient", value.lower().startswith("outpatient"))
         for team in re.findall(r"\bUnit [A-F0-9]{5}\b", value):
             take("department", team)
+        if tree and label == "date":
+            take("day", _date(value, locale))
+        if tree and label == "time" and mode == VITAL:
+            take("time", _time(value))
         if re.fullmatch(r"(?:(?:evaluation|eval\.?|visit) )?start(?: (?:date|time|date/time))?"
                         r"|evaluation date(?: and time)?|date of evaluation", label):
             take("day", _date(value, locale))
@@ -164,6 +168,10 @@ class Desk:
         perform({"type": "press", "key": "Control+a"})
         perform({"type": "type", "text": menu})
         perform(wait(lambda: self.probe(menu), "menu_" + menu))
+        # A previously active tab can still paint its own search field while
+        # the newly selected native action is loading.
+        if menu != "Evaluations":
+            time.sleep(.4)
         wait(lambda: self.probe("search"), "filter_" + menu)
 
     def _search(self, perform, text):
@@ -179,7 +187,7 @@ class Desk:
         all_rows = self.probe("all")
         if all_rows:
             send(all_rows)
-        for text in (self.prefix, 'Code: "' + self.prefix + '%"', 'Evaluation: "' + self.prefix + '%"'):
+        for text in ('Code: "' + self.prefix + '%"', self.prefix, 'Evaluation: "' + self.prefix + '%"'):
             self._search(send, text)
             try:
                 wait(lambda: self.probe("rows"), "queue", 3)
@@ -202,7 +210,8 @@ class Desk:
         for depth in (1, 2):
             perform(button)
             wait(lambda: (self.probe("modal") or {}).get("depth") == depth, "patient_dialog")
-            for _ in range(8):
+            tried, scroll = set(), 0
+            for turn in range(11):
                 time.sleep(.25)
                 modal = self.probe("modal")
                 if not modal or modal["depth"] != depth:
@@ -213,7 +222,19 @@ class Desk:
                         perform({"type": "press", "key": "Escape"})
                         wait(lambda: (self.probe("modal") or {"depth": 0})["depth"] == level-1, "dismiss")
                     return
-            button = modal["link"]
+                if turn < 2:
+                    continue
+                if depth == 1 and modal.get("link"):
+                    break
+                tab = next((t for t in modal.get("tabs", []) if t["slot"] not in tried), None)
+                if tab:
+                    tried.add(tab["slot"])
+                    perform(tab["click"])
+                elif modal.get("move") and scroll < 6:
+                    perform(modal["move"])
+                    perform({"type": "scroll", "dx": 0, "dy": 265 if scroll < 4 else -265})
+                    scroll += 1
+            button = modal.get("link")
             if not button or depth == 2:
                 raise EpisodeError("clinic_gnu_patient_key")
 
@@ -275,12 +296,88 @@ class Desk:
             found.append(row)
         return found
 
+    def _related(self, perform, reports, task, day, target):
+        # The GNU reporting action is tree-only. Resolve each association by
+        # traversing Patients > Relate > Evaluations from the visible PUID.
+        names = {r["person"] for r in reports}
+        if len(names) != 1:
+            raise EpisodeError("clinic_gnu_report_names")
+        name = names.pop()
+        visits = {r["visit"]: r for r in reports}
+        found, seen = {}, set()
+        def patients():
+            return self.probe("masters", name)
+
+        for _ in range(2):
+            self._menu(perform, "Patients")
+            self._search(perform, '"' + name + '"')
+            candidates = wait(patients, "patient_tree")
+            pair = {}
+            for item in candidates:
+                observed = {}
+                observe(observed, item["display"], self.locale, "patient")
+                if "patient" in observed:
+                    pair[observed["patient"]] = item
+            if len(pair) != 2 or not seen <= pair.keys():
+                raise EpisodeError("clinic_gnu_patient_pair")
+            key = next(k for k in pair if k not in seen)
+            seen.add(key)
+            perform(pair[key]["click"])
+
+            def selected():
+                selected_rows = [m for m in patients() or [] if m["selected"]]
+                if len(selected_rows) != 1:
+                    return False
+                current = {}
+                observe(current, selected_rows[0]["display"], self.locale, "patient")
+                return current.get("patient") == key
+
+            wait(selected, "patient_selection")
+            perform(wait(lambda: self.probe("relate"), "relate"))
+            perform(wait(lambda: self.probe("eval_action"), "related_evaluations"))
+            related = wait(lambda: self.probe("related"), "related_list")
+            for source in related:
+                code = source["visit"]
+                if code in found or code not in visits:
+                    raise EpisodeError("clinic_gnu_related_scope")
+                row = {"visit": code, "patient": key}
+                observe(row, visits[code]["display"], self.locale, task, tree=True)
+                observe(row, source["display"], self.locale, task, tree=True)
+                found[code] = row
+            # A narrow tree may omit the Specialty or State column. Inspect
+            # the corresponding related form, never fill it from the fixture.
+            for source in related:
+                code = source["visit"]
+                if target and code != target:
+                    continue
+                row = found[code]
+                if need(row, task, day):
+                    current = wait(lambda: self.probe("related"), "related_return")
+                    if {r["visit"] for r in current} != {r["visit"] for r in related}:
+                        raise EpisodeError("clinic_gnu_related_changed")
+                    perform(next(r["click"] for r in current if r["visit"] == code))
+                    wait(lambda: [r["visit"] for r in self.probe("related") or []
+                                  if r["selected"]] == [code], "related_selection")
+                    self._form(perform, row, task, day)
+                    if not target:
+                        self._switch(perform)
+                if target:
+                    return [row]
+        if target or found.keys() != visits.keys():
+            raise EpisodeError("clinic_gnu_incomplete_relations")
+        return list(found.values())
+
     def read(self, perform, task, day, target, name=None, dob=None):
         def queue():
             return wait(lambda: self.probe("rows"), "visible_queue")
-        visits = [r["visit"] for r in queue()]
+        reports = queue()
+        visits = [r["visit"] for r in reports]
         if len(visits) != 6 or len(set(visits)) != 6 or (target and target not in visits):
             raise EpisodeError("clinic_gnu_visit_scope")
+        if all(r.get("person") for r in reports):
+            rows = self._related(perform, reports, task, day, target)
+            masters = self._masters(perform, name) if task == LINK else None
+            return answer(task, rows, day, target, masters, dob)
         chosen = [target] if target else visits
         rows = []
         for i, key in enumerate(chosen):
@@ -289,7 +386,7 @@ class Desk:
                 raise EpisodeError("clinic_gnu_queue_changed")
             source = next(r for r in current if r["visit"] == key)
             row = {"visit": source["visit"]}
-            observe(row, source["display"], self.locale, task)
+            observe(row, source["display"], self.locale, task, tree=True)
             perform(source["click"])
             if need(row, task, day):
                 wait(lambda: [r["visit"] for r in self.probe("rows") or [] if r["selected"]] == [key],
@@ -336,13 +433,21 @@ const button = (root, pattern) => {
     return el ? click(el) : null;
 };
 if (mode==='login') return all('.login-dialog, .ask-dialog, input[type=password]').some(click);
-if (mode==='Evaluations' || mode==='Parties') {
-    const pattern=mode==='Parties' ? /(?:^|\/\s*)Parties$/i : /(?:^|\/\s*)(?:Patient )?Evaluations?$/i;
+if (mode==='Evaluations' || mode==='Parties' || mode==='Patients') {
+    const pattern=mode==='Patients' ? /(?:^|\/\s*)Patients$/i : mode==='Parties' ? /(?:^|\/\s*)Parties$/i : /(?:^|\/\s*)(?:Patient )?Evaluations?(?:\s*\[readonly\])?$/i;
     const el=all('.global-search-text').find(e=>click(e) && pattern.test(e.innerText.trim()));
     return el ? click(el) : null;
 }
 const root=document.querySelector('#tabs');
 if (!root) return null;
+if (mode==='relate') return button(root,/^(?:relate|related|open related)\b/i);
+if (mode==='eval_action') {
+    for (const menu of all('.dropdown-menu,[role=menu],.popover')) {
+        const hit=button(menu,/^Evaluations$/i);
+        if (hit) return hit;
+    }
+    return null;
+}
 if (mode==='switch') return button(root,/^switch( view)?\b/i);
 if (mode==='all') {
     const link=all('.tab-domain a',root).find(e=>click(e) && /^all\b/i.test(e.innerText.trim()));
@@ -399,11 +504,12 @@ function visits(display) {
     return [...new Set(display.flatMap(pair=>(pair[1].match(/\bEV[A-F0-9]{8}\b/g)||[])
         .filter(v=>v.startsWith(prefix))))];
 }
-if (mode==='rows' || mode==='masters') {
+if (mode==='rows' || mode==='masters' || mode==='related') {
     if (!filter) return null;
     const master=mode==='masters', size=master?2:6;
     for (const body of all('tbody',root)) {
-        if (body.rows.length!==size) continue;
+        const wanted=mode==='related'?body.rows.length:size;
+        if (!wanted || wanted>=6 && mode==='related' || body.rows.length!==wanted) continue;
         const rows=[];
         for (const row of body.rows) {
             const cells=all('td[data-title]',row).filter(e=>visible(e) && click(e));
@@ -415,9 +521,11 @@ if (mode==='rows' || mode==='masters') {
             if (!master && keys.length!==1) break;
             const selected=all('td.selection-state input:checked',row).some(click) ||
                 row.matches('.active,.selected,.info,[aria-selected=true]');
-            rows.push({visit:keys[0]||null,selected,click:click(cell),display:values(row)});
+            const display=values(row);
+            const person=display.map(p=>p[1].trim()).find(s=>/^Case [A-Za-z]+$/.test(s));
+            rows.push({visit:keys[0]||null,person:person||null,selected,click:click(cell),display});
         }
-        if (rows.length===size && (master || new Set(rows.map(r=>r.visit)).size===size)) return rows;
+        if (rows.length===wanted && (master || new Set(rows.map(r=>r.visit)).size===wanted)) return rows;
     }
     return null;
 }
@@ -436,11 +544,22 @@ if (mode==='modal') {
     if (!dialogs.length) return null;
     const modal=dialogs[dialogs.length-1];
     if (!click(modal)) return null;
-    return {depth:dialogs.length,link:link(modal),display:values(modal)};
+    const tabs=all('.nav-tabs a,[role=tab]',modal).map((el,slot)=>({el,slot}))
+        .filter(t=>click(t.el) && !t.el.closest('li.active') &&
+            /^(?:General Info|Main|Health)$/i.test(t.el.innerText.trim()))
+        .map(t=>({slot:t.slot,click:click(t.el)}));
+    const body=modal.querySelector?.('.modal-body');
+    let move=null;
+    if (body) {
+        const b=body.getBoundingClientRect(), x=Math.floor(b.left+b.width*.09);
+        const y=Math.floor((Math.max(b.top,0)+Math.min(innerHeight,b.bottom))/2);
+        if (body.contains(document.elementFromPoint(x,y))) move={type:'move',x,y};
+    }
+    return {depth:dialogs.length,link:link(modal),display:values(modal),tabs,move};
 }
 const tabs=all('.nav-tabs a, a[data-toggle=tab], [role=tab], [data-toggle=collapse][aria-expanded=false]',root)
     .map((el,slot)=>({el,slot})).filter(t=>click(t.el) && !t.el.closest('li.active,.tab-domain') &&
-        /vital|signs|anthrop|physical|exam|clinical|patient|general|demograph|person|identif|basic|information/i
+        /health|administrative|vital|signs|anthrop|physical|exam|clinical|patient|general|demograph|person|identif|basic|information/i
         .test(t.el.innerText))
     .map(t=>({slot:t.slot,click:click(t.el)}));
 const rect=root.getBoundingClientRect();

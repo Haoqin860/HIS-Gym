@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pilot.runner import EpisodeError, dimensions
+from pilot.runner import EpisodeError, checked_action, dimensions
 
 from . import gnuhealth as base
 from . import ward_gnuhealth_ui as ui
@@ -145,8 +145,8 @@ def _seed(p):
     INSERT INTO stays VALUES {stays};
     CREATE TEMP TABLE beds(code text,ward text,state text) ON COMMIT DROP;
     INSERT INTO beds VALUES {beds};
-    INSERT INTO party_party(code,name,is_person,is_patient,gender,active)
-      SELECT DISTINCT person,title,TRUE,TRUE,'f',TRUE FROM stays ORDER BY person;
+    INSERT INTO party_party(code,ref,name,is_person,is_patient,gender,active)
+      SELECT DISTINCT person,person,title,TRUE,TRUE,'f',TRUE FROM stays ORDER BY person;
     INSERT INTO gnuhealth_patient(party,active)
       SELECT id,TRUE FROM party_party WHERE code IN (SELECT person FROM stays) ORDER BY id;
     INSERT INTO gnuhealth_hospital_ward(name,institution,gender,state,number_of_beds)
@@ -181,7 +181,8 @@ def _check(rows, profile):
     expected = _plan(profile)
     require(type(rows) is list and len(rows) == len(expected), "ward_stay_count")
     for actual, original in zip(rows, expected, strict=True):
-        require(all(actual[k] == v for k, v in original.items()) and actual["ok"] is True,
+        require(all(actual[k] == v for k, v in original.items()) and actual["ok"] is True
+                and actual["puid"] == actual["patient"],
                 "ward_wrong_chain")
     for key, label, n in (("id", "stay", len(rows)), ("pid", "patient", len(rows)-1)):
         require(all(type(r[key]) is int and r[key] > 0 for r in rows) and
@@ -219,7 +220,7 @@ def _instruction(task, s):
         return common + (f"统计病区 {s['ward']} 在 {s['asof']} 实际住院且占床的名册，"
                "包含此前入院者和该时刻已转入者，排除已出院、已转出和仅预约者。"
                "ward 填病区名称，asof 填统计时点，entries 为数组，每项仅含 stay（住院登记号）"
-               "与 patient（患者主档 Party Code）。标识均为字符串，同名者分别核准。")
+               "与 patient（患者主档界面 PUID，本批与 Party Code 一致）。标识均为字符串，同名者分别核准。")
     return common + (f"汇总全院实际入院时间从 {s['start']}（含）到 {s['end']}（不含）的住院人次。"
             "同人再入院、已出院的有效登记均计入，排除仅预约者。按首次入住病区归组，"
             "发生转床时使用转出床所属病区。start、end 分别填起止时刻，total 是总人次整数，"
@@ -254,7 +255,7 @@ class Reader(base.Reader):
           (SELECT count(*) FROM ir_model WHERE model IN ({_MODELS_SQL}))=4,
           EXISTS(SELECT 1 FROM gnuhealth_institution),
           EXISTS(SELECT 1 FROM product_uom WHERE active),
-          NOT EXISTS(SELECT 1 FROM party_party WHERE code IN ({ids})),
+          NOT EXISTS(SELECT 1 FROM party_party WHERE code IN ({ids}) OR ref IN ({ids})),
           NOT EXISTS(SELECT 1 FROM gnuhealth_hospital_ward WHERE name IN ({ids})),
           NOT EXISTS(SELECT 1 FROM product_template WHERE code IN ({ids})),
           NOT EXISTS(SELECT 1 FROM product_product WHERE code IN ({ids})),
@@ -288,7 +289,7 @@ class Reader(base.Reader):
     def _records(self):
         s = self.query
         data = json.loads(self._sql(f"""SELECT json_agg(q ORDER BY q.stay) FROM (
-          SELECT r.name AS stay,r.id,r.patient AS pid,p.code AS patient,p.name AS title,r.state,
+          SELECT r.name AS stay,r.id,r.patient AS pid,p.code AS patient,p.ref AS puid,p.name AS title,r.state,
             to_char(r.hospitalization_date+interval '8 hours','YYYY-MM-DD HH24:MI:SS') AS admitted,
             to_char(r.discharge_date+interval '8 hours','YYYY-MM-DD HH24:MI:SS') AS estimate,
             b.state AS status,t.code AS bed,w.name AS ward,ot.code AS previous,
@@ -415,6 +416,8 @@ class Reader(base.Reader):
             self._directory(profile)
             self.gui = gh._Firefox(self.driver, self.browser, profile,
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
+            # Keep the same native viewport for the policy and scripted reader.
+            self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
             send, click = self.gui.act, self.gui.click_on
             for selector, text in (("#database", gh.DB), ("#login", _LOGIN)):
                 send(click(".login-dialog " + selector))
@@ -440,6 +443,18 @@ class Reader(base.Reader):
     def _visible(self, what):
         require(what == "login", "ward_visibility")
         return self.desk.probe(what)
+
+    def act(self, action):
+        # The pinned keyboard mapper ignores named function keys. Send a
+        # normal WebDriver F2 key pair for Sao's Open Record shortcut.
+        # Both the reference and the policy use the same checked input path.
+        if action == {"type": "press", "key": "F2"}:
+            require(self.screen is not None, "ward_not_entered")
+            checked_action(action, *self.screen)
+            self.gui.device("key", [{"type": kind, "value": "\ue032"}
+                                    for kind in ("keyDown", "keyUp")])
+        else:
+            super().act(action)
 
     def reference(self, perform):
         require(self.screen is not None, "ward_not_entered")

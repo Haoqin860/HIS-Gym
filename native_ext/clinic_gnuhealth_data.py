@@ -8,12 +8,12 @@ from decimal import Decimal
 from .common import fingerprint, require
 from .gnuhealth import _LOCK
 
-VERSION = "gnu-clinic-sao-v1"
+VERSION = "gnu-clinic-sao-v2"
 LINK, COUNT, VITAL = TASKS = ("UT-3972D48426CE", "UT-DF2CC9475BE3", "UT-388BA2202412")
 ROLE = "doctor"
 SCALE = "°C"
 BASIS = ("GNU Health · 医生只读 · 已完成门诊评估，按评估开始时间的东八区自然日归属，"
-         "含当日零点、不含次日零点。患者键用 Party Code，科室用 Specialty 名称。"
+         "含当日零点、不含次日零点。患者键用 PUID，科室用 Specialty 名称。"
          "单次体征按该次评估开始时间折算 UTC。")
 # Fixed field units in this version of GNU Health, including the field help's
 # "celcius" and "breaths per minute". The numeric values are never converted.
@@ -22,7 +22,8 @@ UNITS = {"temperature": SCALE, "respiratory_rate": "breaths/min",
 
 
 def _token(profile, domain, i=0):
-    return fingerprint([VERSION, domain, profile, i])[:5].upper()
+    # Keep the v1 visit and patient identifiers stable across the PUID correction.
+    return fingerprint(["gnu-clinic-sao-v1", domain, profile, i])[:5].upper()
 
 
 def query(profile, task):
@@ -79,8 +80,8 @@ def seed(profile):
     CREATE TEMP TABLE encounters(visit text,patient text,name text,dob date,department text,
          stamp timestamp,state text,temp numeric,rr integer,sbp integer,dbp integer) ON COMMIT DROP;
     INSERT INTO encounters VALUES {values};
-    INSERT INTO party_party(code,name,is_patient,is_person,active,gender,dob)
-       SELECT DISTINCT patient,name,TRUE,TRUE,TRUE,'f',dob FROM encounters ORDER BY patient;
+    INSERT INTO party_party(code,ref,name,is_patient,is_person,active,gender,dob)
+       SELECT DISTINCT patient,patient,name,TRUE,TRUE,TRUE,'f',dob FROM encounters ORDER BY patient;
     INSERT INTO gnuhealth_patient(party,active)
        SELECT id,TRUE FROM party_party WHERE code IN (SELECT patient FROM encounters) ORDER BY code;
     INSERT INTO gnuhealth_specialty(code,name)
@@ -106,7 +107,7 @@ def projection(prefix, day, name):
     return f"""SELECT json_build_object('visits', (
         SELECT json_agg(v ORDER BY v.visit) FROM (
           SELECT e.id,p.id AS pid,a.id AS party,s.id AS sid,e.code AS visit,
-            a.code AS patient,a.name,a.dob,s.name AS department,e.state,
+            a.code AS patient,a.ref AS puid,a.name,a.dob,s.name AS department,e.state,
             to_char(e.evaluation_start,'YYYY-MM-DD HH24:MI:SS') AS stamp,
             e.temperature::text AS temperature,
             e.respiratory_rate::text AS respiratory_rate,
@@ -121,7 +122,7 @@ def projection(prefix, day, name):
           JOIN party_party a ON a.id=p.party JOIN gnuhealth_specialty s ON s.id=e.specialty
           WHERE e.code LIKE '{prefix}%') v),
        'masters', (SELECT json_agg(m ORDER BY m.code) FROM (
-          SELECT a.id,a.code,a.dob,p.id AS pid FROM party_party a
+          SELECT a.id,a.code,a.ref AS puid,a.dob,p.id AS pid FROM party_party a
           JOIN gnuhealth_patient p ON p.party=a.id
           WHERE a.active AND a.is_patient AND a.is_person AND p.active AND a.name='{name}') m))"""
 
@@ -132,6 +133,7 @@ def gold(task, profile, raw):
     expected = {r["visit"]: r for r in inputs(profile)}
     require(len(rows) == 6 and {r["visit"] for r in rows} == expected.keys(), "clinic_gnu_cohort")
     for r in rows:
+        require(r.get("puid") == r["patient"], "clinic_gnu_visit_puid")
         exact = expected[r["visit"]]
         require(r["valid"] is True and all(r[k] == v for k, v in exact.items() if k != "temperature")
                 and isinstance(r["temperature"], str)
@@ -145,6 +147,7 @@ def gold(task, profile, raw):
         require(all(type(r[key]) is int and r[key] > 0 for r in rows)
                 and len({r[key] for r in rows}) == len({(r[key], r[label]) for r in rows}) == n,
                 "clinic_gnu_distinct_links")
+    require(all(m.get("puid") == m["code"] for m in people), "clinic_gnu_master_puid")
     require(len(people) == 2 and all(type(m["id"]) is type(m["pid"]) is int for m in people)
             and {(m["id"], m["pid"], m["code"], m["dob"]) for m in people}
             == {(r["party"], r["pid"], r["patient"], r["dob"]) for r in rows}, "clinic_gnu_masters")
