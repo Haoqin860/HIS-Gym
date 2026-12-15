@@ -215,6 +215,7 @@ class Independent(unittest.TestCase):
                 e.id='freeze';e.className='modal-backdrop fade in dark grid-form';e.style.height='15px';document.body.append(e);}""")
                 self.assertEqual(observe("child", ["income_account", "uom"])["fields"], {"uom": "U123456"})
                 self.assertIn("missing", observe("child", ["income_account"]))
+                self.assertEqual(observe("close"), dict(type="press", key="Escape"))
                 tab.locator("#freeze").evaluate("e=>e.innerText='Loading'")
                 self.assertIsNone(observe("child", ["uom"]))
                 tab.locator("#freeze").evaluate("e=>{e.innerText='';e.classList.remove('grid-form')}")

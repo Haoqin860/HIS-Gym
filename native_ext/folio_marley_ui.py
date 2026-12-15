@@ -86,8 +86,10 @@ if(editing){
  const expanded=items.filter(r=>r.classList.contains("grid-row-open"));
  if(expanded.length!==1||expanded[0]!==items[n-1])return null;
  if(phase==="close"){
-    const control=all("button.grid-collapse-row",expanded[0]).find(box);
-    return control?act(control):null
+    // The row controls are hidden for submitted invoices. Escape is
+    // the client shortcut while the identified grid form is expanded.
+    const control=all("button.grid-collapse-row",expanded[0]).find(e=>!e.disabled&&click(e));
+    return control?click(control):{type:"press",key:"Escape"}
  }
 }
 if(phase==="open"){
@@ -386,13 +388,7 @@ class Desk(ward.Desk):
                 income=key(data["income_account"], "R"),
             )
         check(data["reference_dt"] == "Patient Encounter" and row["total"] == 1, "folio_lineage")
-        for _ in range(12):
-            command = self.probe(ROOT, "close", route, n)
-            yield {"action": command}
-            if command["type"] == "click":
-                break
-        else:
-            raise ward.shared._Diagnostic("folio_close_item")
+        yield {"action": self.probe(ROOT, "close", route, n)}
         return dict(
             product=product,
             qty=qty,
