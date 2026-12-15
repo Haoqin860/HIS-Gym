@@ -149,13 +149,18 @@ if (phase==="suggestion"){
     if (matches.length===1) return click(matches[0]);
     return null;
 }
+// Use the public ward label only. Desk's ordinary ID filter brings the
+// matching group and its units into one view. This never supplies a bed ID.
+const byName=()=>find("input[data-fieldname=name], [data-fieldname=name] input, input[placeholder=ID]")
+    .find(e=>e.type==="text" && visible(e) && !e.disabled && !e.readOnly &&
+        (e.placeholder==="ID" || !!e.closest(".standard-filter-section,.list-filters")));
 if (phase==="diagnostic"){
     const terms=find(".navbar .awesomplete li,.navbar [role=option],#navbar-search-results li");
     const txt=terms.map(e=>e.innerText).join(" ");
     const shown=[...document.querySelectorAll(".list-row")].filter(e=>!!click(e));
     const names=shown.map(e=>token(e,unitLabel)||token(e,room));
     const units=shown.map(e=>[...e.querySelectorAll("a[href]")].filter(a=>box(a)&&a.pathname.startsWith(base+"/")));
-    return {scroll:window.scrollY>0,nolink:units.some(a=>!a.length),masked:units.some(a=>a.length&&!a.some(e=>click(e))),
+    return {filter:!!byName(),applied:byName()?.value===ward,scroll:window.scrollY>0,nolink:units.some(a=>!a.length),masked:units.some(a=>a.length&&!a.some(e=>click(e))),
         missing:names.some(e=>!e),mismatch:names.some((k,i)=>k&&!units[i].some(a=>decodeURIComponent(a.pathname).replace(/\/$/,"")===base+"/"+k)),
         list:index.test(here),tree:/\/tree/i.test(here),form:!!path&&here===path,
         options:!!terms.length,named:/healthcare service unit/i.test(txt),listing:/list/i.test(txt),
@@ -173,6 +178,9 @@ if (phase==="directory"){
         return action?{toggle:action}:null;
     }
     if(!index.test(here))return null;
+    const field=byName();
+    if(field && field.value==="") return {filter:click(field)};
+    if(field && field.value!==ward) return null;
     const items=[...document.querySelectorAll(".list-row")].filter(box);
     if(!items.length) return null;
     const lines=[];
@@ -208,7 +216,10 @@ if (phase==="directory"){
         const [parent,bed]=label.split(/\s+/);
         const candidates=links.filter(e=>routeOf(e)===base+"/"+parent+" "+bed);
         if(!candidates.length) return null;
-        if(parent!==ward) continue;
+        if(parent!==ward) {
+            if(field) return null; // wait for typed filter to finish redrawing
+            continue;
+        }
         const a=candidates.find(e=>click(e));
         if(!a)return null;
         const parents=[...item.querySelectorAll("a[href]")].filter(e=>
@@ -293,6 +304,8 @@ class Desk(paired.Desk):
                 "masked",
                 "missing",
                 "mismatch",
+                "filter",
+                "applied",
             )
             raise shared._Diagnostic(
                 "bedcheck_" + phase + "_" + "_".join(k for k in tags if facts.get(k) is True)
@@ -319,6 +332,11 @@ class Desk(paired.Desk):
         scanned = set()
         for _ in range(32):
             listing = self.page("directory")
+            if listing.get("filter"):
+                yield dict(action=listing["filter"])
+                yield dict(action=dict(type="type", text=self.query["ward"]))
+                yield dict(action=dict(type="press", key="Tab"))
+                continue
             if listing.get("toggle") or listing.get("scroll"):
                 yield dict(action=listing.get("toggle") or listing["scroll"])
                 continue
@@ -372,7 +390,7 @@ class Desk(paired.Desk):
                 back = self.page("back", path)
                 if back.get("search"):
                     # Tree-based forms can lack a List breadcrumb. Reopen
-                    # the same native result, without typing a bed or ward.
+                    # the same native result without typing a bed.
                     yield from self.find_directory()
                 else:
                     yield back

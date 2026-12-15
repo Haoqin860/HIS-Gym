@@ -234,6 +234,16 @@ class Stations(unittest.TestCase):
                 # obscured bed never qualifies as a group row in that order.
                 page.locator(".list-row").first.evaluate("r=>r.prepend(r.lastElementChild)")
                 self.assertEqual(read()["lines"][0]["bed"], "BD123456")
+                page.evaluate("""() => {
+                    let input=document.createElement('input');
+                    input.placeholder='ID'; document.body.prepend(input)
+                }""")
+                self.assertEqual(read()["filter"]["type"], "click")
+                page.locator("input").fill("WA01234")
+                # Both wards are still present, so the filter has not settled.
+                self.assertIsNone(read())
+                page.locator(".list-row").last.evaluate("e=>e.remove()")
+                self.assertEqual(read()["lines"][0]["bed"], "BD123456")
                 page.locator("a[href*=BD123456]").first.evaluate("e=>e.innerText='unknown'")
                 self.assertIsNone(read())
             finally:
