@@ -92,6 +92,11 @@ except ModuleNotFoundError as exc:
 
 @unittest.skipUnless(gnu is not None, "requires the pinned pilot")
 class DraftReaders(unittest.TestCase):
+    def test_unsigned_projection_uses_the_actual_both_end_patient_key_alias(self):
+        sql = gnu.data.projection("EV123","2030-01-01","Case Test")
+        self.assertEqual(sql.count("a.ref AS puid"), 2)
+        self.assertIn("a.ref AS puid",sql.split("'masters'")[-1])
+
     def test_full_projection_for_both_doctor_readers(self):
         for p in range(1, 7):
             rows = ev.events(p)
@@ -104,7 +109,7 @@ class DraftReaders(unittest.TestCase):
                     raw["masters"].append(
                         dict(
                             code=key,
-                            ref=key,
+                            puid=key,
                             id=len(raw["masters"]) + 3,
                             pid=len(raw["masters"]) + 10,
                             dob=r["dob"],

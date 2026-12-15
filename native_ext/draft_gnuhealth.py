@@ -48,7 +48,7 @@ def seed(profile):
 def _witness(profile, raw, notes):
     require(type(notes) is list and len(notes) == len(raw["visits"]) == 6, "draft_gnu_cardinality")
     indexed = {r["visit"]: r for r in notes}
-    patients = {m["code"]: (m["id"], m["pid"], m["ref"], m["dob"]) for m in raw["masters"]}
+    patients = {m["code"]: (m["id"], m["pid"], m["puid"], m["dob"]) for m in raw["masters"]}
     require(len(patients) == len(raw["masters"]) == 2 and len(indexed) == 6, "draft_gnu_identity")
     rows = visit._project(raw)
     for r, v in zip(rows, raw["visits"], strict=True):
