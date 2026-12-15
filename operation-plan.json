@@ -1,6 +1,10 @@
 {
   "family": "radiology",
   "selectors": [
-    "radiology:gnuhealth-p01-order"
+    "radiology:gnuhealth-p02-order",
+    "radiology:gnuhealth-p03-order",
+    "radiology:gnuhealth-p04-order",
+    "radiology:gnuhealth-p05-order",
+    "radiology:gnuhealth-p06-order"
   ]
 }
