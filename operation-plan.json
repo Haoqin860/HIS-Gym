@@ -1,7 +1,10 @@
 {
   "family": "bedchecks",
   "selectors": [
-    "bedchecks:gnuhealth-p01-beds",
-    "bedchecks:marley-p01-beds"
+    "bedchecks:gnuhealth-p02-beds",
+    "bedchecks:gnuhealth-p03-beds",
+    "bedchecks:gnuhealth-p04-beds",
+    "bedchecks:gnuhealth-p05-beds",
+    "bedchecks:gnuhealth-p06-beds"
   ]
 }
