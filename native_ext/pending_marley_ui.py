@@ -134,6 +134,15 @@ if(phase==="state"){
 // alter permissions, dismiss a denied request, or waive a required field.
 if(modal.length===1 && kind==="order" && ["list","open","field","back","adjacent","reached"].includes(phase)){
  const pane=modal[0], msg=text(pane).replace(/\s+/g," ");
+ if(phase==="reached" && doc==="order" && path===expect){
+   const bodies=all(".modal-body",pane).filter(box);
+   if(bodies.length===1 && /^No further records\.?$/i.test(text(bodies[0]).trim()) &&
+      /^(?:(?:Message|Notice) )?(?:× )?No further records\.?(?: OK)?$/i.test(msg.replace(/[×✕]/g,"").trim().replace(/\s+/g," "))){
+      const close=all('.modal-header .btn-modal-close,.modal-header [data-dismiss=modal],.modal-header button[aria-label=Close]',pane)
+           .filter(e=>click(e)&&!e.disabled);
+      if(close.length===1)return {boundary:click(close[0])};
+   }
+ }
  if(/\bCode (?:Value|System)\b/i.test(msg)&&/permi|denied|authori/i.test(msg)&&
        !/service request|patient|encounter|lab test|practitioner|create|save|submit|delete|write|update|are you sure/i.test(msg)){
     const close=all('.modal-header .btn-modal-close,.modal-header [data-dismiss=modal],.modal-header button[aria-label=Close]',pane)
@@ -362,6 +371,9 @@ class Desk(ward.Desk):
         previous = None
         for _ in range(25):
             s = self.browser.evaluate(_VIEW, "reached", "order", path, None)
+            if s and s.get("boundary"):
+                yield dict(action=s["boundary"])
+                return None
             if s and s.get("notice"):
                 yield dict(action=s["notice"])
                 previous = None

@@ -359,6 +359,23 @@ class Native(unittest.TestCase):
                 )
                 self.assertEqual(navigation()["action"]["type"], "click")
 
+                def boundary(msg, match=path):
+                    page.set_content(
+                        "<div class='form-layout'>current request</div>"
+                        "<div class='modal'><div class='modal-header'>Message"
+                        "<button aria-label='Close'>×</button></div><div class='modal-body'>"
+                        + msg
+                        + "</div></div>"
+                    )
+                    return page.evaluate(
+                        "([s,p])=>new Function(s)('reached','order',p,null)", [self.ui._VIEW, match]
+                    )
+
+                self.assertEqual(boundary("No further records")["boundary"]["type"], "click")
+                self.assertIsNone(boundary("No further records", path + "b"))
+                self.assertIsNone(boundary("No further records. Permission denied."))
+                self.assertIsNone(boundary("Save or cancel?"))
+
                 def try_close(msg, phase="list"):
                     page.set_content(
                         '<div class="modal"><div class="modal-header"><button aria-label="Close">X</button></div>'
