@@ -1,6 +1,10 @@
 {
   "family": "charts",
   "selectors": [
-    "charts:marley-p01-vitals"
+    "charts:marley-p02-vitals",
+    "charts:marley-p03-vitals",
+    "charts:marley-p04-vitals",
+    "charts:marley-p05-vitals",
+    "charts:marley-p06-vitals"
   ]
 }
