@@ -118,7 +118,10 @@ def factory(name, reference=False, driver=None):
             seal = inspect(p, facts)
             points = marking(text, facts)
             if reference:
-                require(self.observed and _conditions(facts, self.negative), "cancel_effect")
+                require(self.observed, "cancel_reference")
+                for key in FACTS:
+                    expected = not self.negative if key in ("transition", "cancelled", "released") else True
+                    require(facts[key] is expected, "cancel_effect_" + key)
             return dict(
                 score=points["strict"],
                 reason="native_cancellation",

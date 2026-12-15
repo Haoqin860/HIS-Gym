@@ -269,5 +269,18 @@ class Native(unittest.TestCase):
                 page.locator(".modal").evaluate("e=>e.firstChild.textContent='Remove this patient?'")
                 self.assertIsNone(probe())
                 page.evaluate("s=>{new Function(s)}", self.g.ui._ACTION)
+                page.set_content("""<div id="tabs" style="position:relative;width:320px">
+                     <input type="text" style="width:100%;height:32px;box-sizing:border-box;padding-right:36px"
+                         name="appointment_date" value="2026-01-02 12:30:00">
+                     <button style="position:absolute;top:0;right:0;width:32px;height:32px">...</button></div>""")
+
+                def read_date():
+                    return page.evaluate("s=>new Function(s)('date')", self.g.ui._DATE)
+
+                self.assertEqual(read_date(), {"text": "2026-01-02 12:30:00"})
+                page.locator("button").evaluate("b=>b.style.left='42px'")
+                self.assertEqual(read_date(), {"failure": "covered"})
+                page.locator("input").evaluate("e=>e.style.display='none'")
+                self.assertEqual(read_date(), {"failure": "field"})
             finally:
                 b.close()

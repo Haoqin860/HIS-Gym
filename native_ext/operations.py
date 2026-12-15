@@ -163,6 +163,8 @@ def progress(**kw):
 _SCORE_CODES = frozenset(
     """
     cancel_stage cancel_certificate cancel_facts cancel_positive cancel_omission cancel_disclosure cancel_effect
+    cancel_effect_authorized cancel_effect_preserved cancel_effect_scope_safe cancel_effect_opened
+    cancel_effect_history cancel_effect_transition cancel_effect_released cancel_effect_cancelled
     cancel_handoff cancel_controls cancel_episode cancel_verifier cancel_reference cancel_terminal cancel_replay
     bedcheck_shape bedcheck_intact bedcheck_permutation bedcheck_omission bedcheck_veto
     bedcheck_stage bedcheck_inventory registration_shape registration_reference registration_stage
