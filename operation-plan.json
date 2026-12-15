@@ -1,6 +1,10 @@
 {
   "family": "confirmations",
   "selectors": [
-    "confirmations:marley-p01-confirm"
+    "confirmations:marley-p02-confirm",
+    "confirmations:marley-p03-confirm",
+    "confirmations:marley-p04-confirm",
+    "confirmations:marley-p05-confirm",
+    "confirmations:marley-p06-confirm"
   ]
 }
