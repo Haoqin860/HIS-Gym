@@ -271,11 +271,12 @@ class Desk:
                 break
         raise EpisodeError("clinic_gnu_missing_" + "_".join(missing))
 
-    def _patient_master(self, perform, expected):
+    def _patient_master(self, perform, expected, *, opened=False):
         # General Info > Main displays both Party-backed fields on the
         # doctor's own patient form. Never carry DOB across records or read
         # it from a different tab (e.g. family history).
-        self._switch(perform)
+        if not opened:
+            self._switch(perform)
         wait(lambda: self.probe("opened"), "open_master")
         tried, scroll = set(), 0
         for turn in range(16):
@@ -301,6 +302,57 @@ class Desk:
                 break
         raise EpisodeError("clinic_gnu_master_dob_puid")
 
+    def _select_master(self, perform, pair, initial, key, position):
+        """Never toggle an already selected row. Rebind every action to its current PUID."""
+        attempted = set()
+        for _ in range(4):
+            current = pair()
+            if current.keys() != initial.keys():
+                raise EpisodeError("clinic_gnu_master_queue_changed")
+            rows = {k: m for k, (m, _) in current.items()}
+            # A highlighted current row and a checked multi-selection can
+            # differ. Prefer the checkboxes only when both are painted.
+            boxes = all(m.get("box") for m in rows.values())
+            selected = {k for k, m in rows.items() if m["checked" if boxes else "selected"]}
+            if selected == {key}:
+                return False
+            reason = "multiple" if len(selected) > 1 else "other" if selected else "none"
+            if boxes and selected and "clear" not in attempted:
+                other = next(k for k in selected if k != key)
+                action, route = rows[other]["box"], "clear"
+            elif boxes and not selected and "check" not in attempted:
+                action, route = rows[key]["box"], "check"
+            else:
+                action, route = rows[key].get("puid_click") or rows[key]["click"], "cell"
+            if route in attempted:
+                break
+            attempted.add(route)
+            perform(action)
+            # Let any native redraw finish. A direct form transition must
+            # still prove both PUID and DoB together in _patient_master.
+            for _ in range(10):
+                time.sleep(.15)
+                fresh = pair(transition=True)
+                if fresh is None:
+                    if route != "clear" and self.probe("opened"):
+                        return True
+                    continue
+                if fresh.keys() != initial.keys():
+                    raise EpisodeError("clinic_gnu_master_queue_changed")
+                if all(m.get("box") for m, _ in fresh.values()) != boxes:
+                    break
+                now = {k for k, (m, _) in fresh.items() if m["checked" if boxes else "selected"]}
+                if now == {key}:
+                    return False
+                if now != selected:
+                    break
+            else:
+                if fresh is None:
+                    reason = "list_lost"
+                    break
+        # Fixed diagnostics only. Do not emit a key, display text or coordinates.
+        raise EpisodeError(f"clinic_gnu_master_selection_{position}_{reason}")
+
     def _masters(self, perform, name):
         # Re-query by the request's name independently of the visit's
         # association. Read both charts even if the first DOB matches.
@@ -310,8 +362,10 @@ class Desk:
         def queue():
             return self.probe("masters", name)
 
-        def pair():
-            visible = wait(queue, "master_list")
+        def pair(*, transition=False):
+            visible = queue() if transition else wait(queue, "master_list")
+            if transition and not visible:
+                return None
             entries = {}
             for item in visible:
                 values = {}
@@ -328,12 +382,10 @@ class Desk:
             current = pair()
             if current.keys() != initial.keys():
                 raise EpisodeError("clinic_gnu_master_queue_changed")
-            item, values = current[key]
+            _, values = current[key]
             if "dob" not in values:
-                perform(item["click"])
-                wait(lambda: [k for k, (m, _) in pair().items() if m["selected"]] == [key],
-                     "master_selection")
-                values = self._patient_master(perform, key)
+                opened = self._select_master(perform, pair, initial, key, i+1)
+                values = self._patient_master(perform, key, opened=opened)
                 if i == 0:
                     self._switch(perform)
             found.append(values)
@@ -580,7 +632,18 @@ if (mode==='rows' || mode==='masters' || mode==='related') {
                 row.matches('.active,.selected,.info,[aria-selected=true]');
             const display=values(row);
             const person=display.map(p=>p[1].trim()).find(s=>/^Case [A-Za-z]+$/.test(s));
-            rows.push({visit:keys[0]||null,person:person||null,selected,click:click(cell),display});
+            const item={visit:keys[0]||null,person:person||null,selected,click:click(cell),display};
+            if (master) {
+                const checkbox=all('td.selection-state input[type=checkbox]',row)
+                    .find(e=>!e.disabled && visible(e) && click(e));
+                if (checkbox) {
+                    item.box=click(checkbox);
+                    item.checked=checkbox.checked;
+                }
+                const puid=cells.find(e=>/^PC[A-F0-9]{5}$/.test(e.innerText.trim()));
+                if (puid) item.puid_click=click(puid);
+            }
+            rows.push(item);
         }
         if (rows.length===wanted && (master || new Set(rows.map(r=>r.visit)).size===wanted)) return rows;
     }

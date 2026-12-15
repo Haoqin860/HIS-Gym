@@ -7,7 +7,7 @@ import re
 import time
 from collections import Counter
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from pilot import openhospital_identity as identity
@@ -42,7 +42,21 @@ def decode(payload):
                 w, k, int(t), int(i), word(name), word(value), int(x), int(y), int(width), int(height)
             )
             check(
-                k in {"cell", "text", "field", "selection", "label", "scroll", "blocked"}
+                k
+                in {
+                    "cell",
+                    "text",
+                    "field",
+                    "selection",
+                    "label",
+                    "scroll",
+                    "blocked",
+                    "opdpeer",
+                    "agecaption",
+                    "dobcaption",
+                    "datecandidate",
+                    "filter",
+                }
                 and min(item.width, item.height) > 0
                 and min(item.table, item.row, item.x, item.y) >= 0,
                 "observer_geometry",
@@ -68,8 +82,103 @@ def local_day(text):
 
 
 _BROWSER = {"OpdBrowser", "OPDBrowser"}
-_EDIT = {"OpdEdit", "OPDEdit", "OpdEditExtended", "OpdEditPat"}
+_EDIT = {
+    "OpdEdit",
+    "OPDEdit",
+    "OpdEditExtended",
+    "OpdEditPat",
+    "OpdEditPatExtended",
+    "OpdView",
+    "OPDView",
+    "OpdEditPatient",
+}
 _MAIN = "MainMenu"
+
+
+def _master_fields(cells):
+    """Pair only a complete displayed date with an explicit birth caption.
+
+    PatientInsert can place the two widgets in separate Swing containers.
+    The original GUI contact reader uses the same nine-pixel row tolerance.
+    Age, an isolated date, or multiple adjacent dates cannot establish DOB.
+    """
+    fields = [c for c in cells if c.kind in {"field", "text", "selection"} and c.text]
+    if any(_key(c.title) in {"birthdate", "dateofbirth", "dob"} for c in fields):
+        return fields, None
+    captions = [c for c in cells if c.kind == "dobcaption"]
+    dates = [c for c in cells if c.kind == "datecandidate" and c.text]
+    if not captions:
+        if dates:
+            return [], "master_dob_unlabelled"
+        if any(c.kind == "agecaption" for c in cells):
+            return [], "master_age_only"
+        return [], "master_dob_unseen" if cells else "master_no_visible_controls"
+    if len(captions) != 1:
+        return [], "master_dob_ambiguous"
+    caption = captions[0]
+    matches = [
+        d
+        for d in dates
+        if -4 <= d.x - (caption.x + caption.width) <= 64
+        and abs(d.y + d.height / 2 - caption.y - caption.height / 2) <= 9
+    ]
+    if len(matches) != 1:
+        return [], "master_dob_ambiguous" if matches else "master_dob_no_value"
+    return [*fields, replace(matches[0], kind="text", title="Birth Date")], None
+
+
+def _dialog_gate(controls, browser):
+    """Convert only visible window categories to constant diagnostics."""
+    windows = [c.window for c in controls if c.kind == "window" and c.window not in {browser, _MAIN}]
+    if any(c.kind == "password" for c in controls):
+        return "visit_login"
+    if not windows:
+        return "visit_browser_only"
+    if len(windows) > 1:
+        return "visit_multiple_dialogs"
+    if windows[0] in {"JDialog", "Dialog", "JOptionPane"}:
+        labels = [c.label.casefold() for c in controls if c.window == windows[0] and c.kind == "label"]
+        for marker, category in (
+            ("not authorized", "denied"),
+            ("access denied", "denied"),
+            ("permission", "denied"),
+            ("select a row", "selection"),
+            ("select a visit", "selection"),
+            ("no selection", "selection"),
+            ("locked", "locked"),
+            ("inactive", "inactive"),
+        ):
+            if any(marker in text for text in labels):
+                return "visit_notice_" + category
+        return "visit_notice"
+    if windows[0].lower().startswith("opd"):
+        return "visit_unknown_opd_dialog"
+    return "visit_other_dialog"
+
+
+def _filter_option(cells, browser):
+    options = [
+        c
+        for c in cells
+        if c.window == browser
+        and c.kind == "filter"
+        and re.fullmatch(
+            r"(?:active only|only active|show active only|include inactive|include disabled)"
+            r"(?: visits| records)?",
+            c.title.lower(),
+        )
+    ]
+    if not options:
+        return None
+    check(len(options) == 1 and options[0].text in {"true", "false"}, "active_filter_ambiguous")
+    return options[0]
+
+
+def _active_only(cells, browser):
+    control = _filter_option(cells, browser)
+    if not control:
+        return False
+    return (control.text == "true") != control.title.lower().startswith("include")
 
 
 def opd_button(controls):
@@ -262,7 +371,7 @@ class Visible:
         check(value, gate)
         return value
 
-    def _click(self, perform, control, controls=None):
+    def _position(self, control, controls):
         if controls is None:
             controls = self._view()
         matches = [c for c in controls if c.window == control.window and c.kind == "window"]
@@ -278,7 +387,10 @@ class Visible:
         dx, dy = (0, 0) if relative else (w.x, w.y)
         x, y = control.x + control.width // 2 - dx, control.y + control.height // 2 - dy
         check(0 <= x < w.width and 0 <= y < w.height, "control_bounds")
-        perform({"type": "click", "x": origin[0] + x, "y": origin[1] + y})
+        return {"type": "click", "x": origin[0] + x, "y": origin[1] + y}
+
+    def _click(self, perform, control, controls=None):
+        perform(self._position(control, controls))
 
     def _press(self, perform, window, choices, gate):
         controls = self._view()
@@ -288,6 +400,20 @@ class Visible:
             ]
             if found:
                 check(len(found) == 1, gate)
+                if window in _BROWSER and label in {"view", "edit"}:
+                    # Let Swing handle pointer entry before pressing, and
+                    # re-resolve against the current native X11 origin.
+                    action = self._position(found[0], controls)
+                    perform({**action, "type": "move"})
+                    controls = self._view()
+                    check(
+                        found[0] in controls
+                        and self._position(found[0], controls) == action
+                        and all(c.window in {window, _MAIN} for c in controls if c.kind == "window"),
+                        "visit_button_moved",
+                    )
+                    perform(action)
+                    return
                 self._click(perform, found[0], controls)
                 return
         raise EpisodeError("opd_" + gate)
@@ -311,27 +437,60 @@ class Visible:
             perform({"type": "press", "key": "Tab"})
         self._press(perform, window, ("search", "find", "filter", "refresh", "apply"), "search")
 
-    def _detail(self, perform, browser, row):
-        master = browser == identity.VIEW
-        dialogs = {"PatientInsert"} if master else _EDIT
-        section = "master" if master else "visit"
-        self._press(perform, browser, ("view", "edit"), section + "_detail_button")
-        dialog = self._await(lambda: self._window(dialogs, {browser, _MAIN}), section + "_detail_dialog")
-
-        # The native peer may show before its controls finish laying out.
-        def populated():
-            fields = [c for c in self._frame() if c.window == dialog and c.text]
-            if (
-                master
-                and row.get("master")
-                and not any(_key(c.title) in {"birthdate", "dateofbirth", "dob"} for c in fields)
+    def _visit_dialog(self, browser):
+        # Some builds give the OPD detail dialog a different class name.
+        # Accept a variant only if the active peer is in the native OPD GUI
+        # package and an actual Cancel/Close action is visible in that peer.
+        def opened():
+            known = self._window(_EDIT, {browser, _MAIN})
+            if known:
+                return known
+            controls = self._view()
+            extra = [c.window for c in controls if c.kind == "window" and c.window not in {browser, _MAIN}]
+            if len(extra) != 1 or any(c.kind == "password" for c in controls):
+                return None
+            window = extra[0]
+            if not re.fullmatch(r"(?i)opd(?:edit|view|detail)[a-z]*", window):
+                return None
+            if not any(
+                c.window == window and c.kind == "button" and c.label.lower() in {"cancel", "close"}
+                for c in controls
             ):
                 return None
-            return fields
+            if any(c.kind == "opdpeer" and c.window == window for c in self._frame()):
+                return window
+            return None
+
+        result = self._wait(opened, "opd_visit_dialog", seconds=12, required=False)
+        if not result:
+            raise EpisodeError("opd_" + _dialog_gate(self._view(), browser))
+        return result
+
+    def _detail(self, perform, browser, row):
+        master = browser == identity.VIEW
+        section = "master" if master else "visit"
+        self._press(perform, browser, ("view", "edit"), section + "_detail_button")
+        dialog = (
+            self._await(lambda: self._window({"PatientInsert"}, {browser, _MAIN}), "master_detail_dialog")
+            if master
+            else self._visit_dialog(browser)
+        )
+
+        # The native peer may show before its controls finish laying out.
+        gate = "visit_detail_empty"
+
+        def populated():
+            nonlocal gate
+            fields = [c for c in self._frame() if c.window == dialog]
+            if master and row.get("master"):
+                fields, gate = _master_fields(fields)
+            return [c for c in fields if c.text]
 
         result = row.copy()
         try:
-            frame = self._await(populated, "master_dob_unseen" if master else "visit_detail_empty")
+            frame = self._wait(populated, "opd_detail_fields", seconds=8, required=False)
+            if not frame:
+                raise EpisodeError("opd_" + gate)
             for c in frame:
                 if c.kind in {"field", "text", "selection"}:
                     _put(result, c.title, c.text, master)
@@ -341,17 +500,36 @@ class Visible:
         finally:
             # Cancel even when a value was clipped or disagreed with the list.
             # Never send an action behind an unexpected modal.
-            if self._window(dialogs, {browser, _MAIN}) == dialog:
+            if self._window({dialog}, {browser, _MAIN}) == dialog:
                 self._press(perform, dialog, ("cancel", "close"), section + "_cancel")
                 self._await(lambda: self._window({browser}, {_MAIN}), section + "_return_to_list")
             else:
                 raise EpisodeError("opd_" + section + "_dialog_changed")
         return result
 
+    def _active_filter(self, perform, browser, frame):
+        """Use an explicit OPD list filter if rendered; never toggle a row field."""
+        control = _filter_option(frame, browser)
+        if not control or _active_only(frame, browser):
+            return frame
+        self._click(perform, control)
+
+        def confirmed():
+            fresh = self._frame()
+            option = _filter_option(fresh, browser)
+            if option and option.title == control.title and _active_only(fresh, browser):
+                return fresh
+            return None
+
+        return self._await(confirmed, "active_filter_unconfirmed")
+
     def _read_visits(self, perform, browser):
         self._used_range = False
         self._used_detail = False
-        current = rows(self._frame(), browser)
+        initial = self._frame()
+        if self.task == COUNTS:
+            initial = self._active_filter(perform, browser, initial)
+        current = rows(initial, browser)
         if not current or (
             all(r.get("date") for r, _ in current)
             and not any(r["date"] == self.query["day"] for r, _ in current)
@@ -372,7 +550,13 @@ class Visible:
                 continue
             if self.task == LINK and row.get("visit", self.query["target"]) != self.query["target"]:
                 continue
-            fresh = self._await(lambda: rows(self._frame(), browser), "visit_refresh")
+
+            def refreshed():
+                frame = self._frame()
+                fresh = rows(frame, browser)
+                return (frame, fresh) if fresh else None
+
+            frame, fresh = self._await(refreshed, "visit_refresh")
             check([r for r, _ in fresh] == [r for r, _ in current], "roster_changed")
             self._click(perform, fresh[index][1])
             check(self._window({browser}, {_MAIN}), "unexpected_modal")
@@ -384,6 +568,7 @@ class Visible:
             inspect_status = (
                 self.task == COUNTS
                 and "active" not in row
+                and not _active_only(frame, browser)
                 and any(
                     c.window == browser and c.kind == "button" and c.label.lower() in {"view", "edit"}
                     for c in self._view()

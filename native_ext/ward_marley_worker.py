@@ -438,6 +438,7 @@ return null;
 """
 
 _LIST = _DOM + r"""
+if (!/^\/app\/inpatient-record(\/view\/list)?\/?$/i.test(location.pathname)) return null;
 const rows = [...document.querySelectorAll(".list-row")].filter(box);
 if (!rows.length) return null;
 const entries = [];
@@ -513,9 +514,47 @@ return (toggle || scroll) ? {action:toggle || scroll} : null;
 """
 
 _BACK = _DOM + r"""
-for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]"))
-    if (/^\/app\/inpatient-record(\/view\/list)?\/?$/i.test(a.pathname) && click(a)) return click(a);
-return {type:"press", key:"Alt+ArrowLeft"};
+const [path, phase] = arguments;
+const index = /^\/app\/inpatient-record(\/view\/list)?\/?$/i;
+if (index.test(location.pathname)) {
+    if (![...document.querySelectorAll(".list-row")].some(box)) return null;
+    return {state:"list"};
+}
+if (location.pathname.replace(/\/$/, "") !== path) return {state:"unexpected"};
+if (![...document.querySelectorAll(".form-layout")].some(box)) return null;
+const isIndex = a => a && a.origin === location.origin && index.test(a.pathname)
+    && a.target !== "_blank" && click(a);
+if (phase === "link") {
+    for (const a of document.querySelectorAll(
+        "#navbar-breadcrumbs a[href], .breadcrumb a[href], .page-head a[href], .navbar a[href]"
+    )) {
+        if (isIndex(a)) return {state:"breadcrumb", action:click(a)};
+    }
+}
+// A normal Desk search is a fallback only when a list link is unavailable
+// or its click left the same document open. No document keys are typed.
+if (phase === "result") {
+    const matches = [...document.querySelectorAll(
+        ".navbar .awesomplete li, .navbar [role=option], #navbar-search-results li"
+    )].filter(el => {
+        if (!click(el)) return false;
+        const a = el.querySelector("a[href]");
+        return a ? isIndex(a) :
+            /^(?:inpatient record list|list (?:of )?inpatient records?)$/i.test(
+                el.innerText.trim().replace(/\s+/g," "));
+    });
+    if (matches.length > 1) return {state:"ambiguous"};
+    return matches.length ? {state:"result", action:click(matches[0])} : null;
+}
+const search = [...document.querySelectorAll(
+    "input#navbar-search, .navbar .search-bar input[type=text], .navbar input[type=search]"
+)].find(el => click(el) && !el.disabled && !el.readOnly);
+if (phase === "focus")
+    return search && document.activeElement === search && !search.value ? {state:"ready"} : null;
+if (window.scrollY > 0)
+    return {state:"scroll", action:{type:"scroll",dx:0,dy:-650}};
+if (search && !search.value) return {state:"search", action:click(search)};
+return {state:"no_control"};
 """
 
 
@@ -567,6 +606,9 @@ class Desk:
             previous = current
             if size and current and len(current) < size and repeats < 8:
                 return None  # wait for list redraws before touching filters
+            if (script == _BACK and args[-1] == "after" and current
+                    and current["state"] != "list" and repeats < 10):
+                return None  # do not issue input during an in-flight transition
             return current if same else None
 
         try:
@@ -609,25 +651,53 @@ class Desk:
             yield found
         raise shared._Diagnostic("ward_navigation_" + field)
 
+    def return_to_list(self, route):
+        # WebDriver content keys need not trigger browser history. Use the
+        # actual Desk index control even if the initial list was filtered.
+        clicked = False
+        for _ in range(6):
+            phase = "after" if clicked else "link"
+            step = self.stable("return_" + phase, _BACK, route, phase)
+            state = step["state"]
+            if state == "list":
+                return
+            check(state != "unexpected", "ward_return_wrong_page")
+            check(state in ("scroll", "breadcrumb", "search"), "ward_return_no_control")
+            yield {"action": step["action"]}
+            if state == "search":
+                self.stable("search_focus", _BACK, route, "focus")
+                yield {"action": {"type": "type", "text": "Inpatient Record"}}
+                option = self.stable("search_option", _BACK, route, "result")
+                check(option["state"] == "result", "ward_return_ambiguous")
+                yield {"action": option["action"]}
+                check(self.stable("return_search", _BACK, route, "after")["state"] == "list",
+                      "ward_return_search_failed")
+                return
+            clicked = state == "breadcrumb"
+        raise shared._Diagnostic("ward_return_navigation")
+
+    def open_row(self, route):
+        for _ in range(6):
+            listing = self.stable("return_list", _LIST, size=len(self.routes))
+            if len(listing) < len(self.routes):
+                clear = self.clear_action()
+                check(clear, "ward_return_filtered")
+                yield {"action": clear}
+                continue
+            check(len(listing) == len(self.routes), "ward_return_size")
+            check({r["route"] for r in listing} == set(self.routes), "ward_list_changed")
+            item = next(r for r in listing if r["route"] == route)
+            check(item["action"], "ward_return_obscured_row")
+            yield {"action": item["action"]}
+            if item["action"]["type"] == "click":
+                self.stable("opened", _FORM, route, "opened")
+                return item
+        raise shared._Diagnostic("ward_list_scroll")
+
     def reference(self):
         observed = []
         for route in self.routes:
-            for _ in range(6):
-                listing = self.stable("return_list", _LIST, size=len(self.routes))
-                if len(listing) < len(self.routes):
-                    clear = self.clear_action()
-                    check(clear, "ward_return_filtered")
-                    yield {"action": clear}
-                    continue
-                check(len(listing) == len(self.routes), "ward_return_size")
-                check({r["route"] for r in listing} == set(self.routes), "ward_list_changed")
-                item = next(r for r in listing if r["route"] == route)
-                yield {"action": item["action"]}
-                if item["action"]["type"] == "click":
-                    break
-            else:
-                raise shared._Diagnostic("ward_list_scroll")
-            self.stable("opened", _FORM, route, "opened")
+            item = yield from self.open_row(route)
             stay = item["stay"] or (yield from self.field(route, "stay"))
             check("/app/inpatient-record/" + stay == route, "ward_stay_mismatch")
             status = (item["status"] or (yield from self.field(route, "status"))).lower()
@@ -643,11 +713,7 @@ class Desk:
                     row["wards"] = _ward_keys((yield from self.field(route, "beds")))
             observed.append(row)
             if route != self.routes[-1]:
-                # A breadcrumb may route to a fresh list with default filters.
-                # Preserve the corrected list via normal browser history.
-                back = ({"type": "press", "key": "Alt+ArrowLeft"} if self.changed_filters
-                        else self.stable("return", _BACK))
-                yield {"action": back}
+                yield from self.return_to_list(route)
         yield {"records": _visible_answer(self.query, observed)}
 
 

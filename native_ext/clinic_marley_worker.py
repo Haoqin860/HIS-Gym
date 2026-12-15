@@ -7,6 +7,7 @@ import sys
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -657,18 +658,48 @@ _LIST = (
     _DOM
     + r"""
 const base = arguments[0];
+const here = location.pathname.replace(/\/$/,"").toLowerCase();
+if (here !== base && here !== base + "/view/list") return null;
 const rows = [...document.querySelectorAll(".list-row")].filter(box);
 if (!rows.length) return null;
 const result = [];
 for (const row of rows) {
     const a = [...row.querySelectorAll("a[href]")].find(a =>
-        a.pathname.startsWith(base + "/") && box(a));
+        a.pathname.startsWith(base + "/") && /\/[EM][A-F0-9]{7}\/?$/.test(a.pathname) && box(a));
     if (!a) return null;
     const action = click(a);
     result.push({route:a.pathname.replace(/\/$/, ""), action, scroll:move(a),
         visit:token(row,patterns.visit), state:token(row,patterns.state)});
 }
 return result;
+"""
+)
+
+_BREADCRUMB = (
+    _DOM
+    + r"""
+const base = arguments[0];
+for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]")) {
+    const target = a.pathname.replace(/\/$/,"").toLowerCase();
+    if ((target === base || target === base + "/view/list") && click(a)) return click(a);
+}
+return null;
+"""
+)
+
+_CLEAR = (
+    _DOM
+    + r"""
+if (!/^\/app\/patient-encounter(\/view\/list)?\/?$/i.test(location.pathname) ||
+    ![...document.querySelectorAll(".list-row")].some(box)) return null;
+for (const button of document.querySelectorAll(
+    ".filter-x-button, .filter-section .clear-filters, .filter-section button, .filter-area button"
+)) {
+    if (!click(button) || button.disabled) continue;
+    if (button.matches(".filter-x-button, .clear-filters") ||
+        /^clear (all )?filters$/i.test(button.innerText.trim())) return click(button);
+}
+return null;
 """
 )
 
@@ -774,7 +805,7 @@ return scroll || toggle || null;
 _MASTER_ROW = (
     _DOM
     + r"""
-const path = arguments[0];
+const [path, openRow] = arguments;
 if (!/^\/app\/patient(\/view\/list)?\/?$/i.test(location.pathname)) return null;
 const rows = [...document.querySelectorAll(".list-row")].filter(box);
 if (!rows.length) return null;
@@ -783,8 +814,11 @@ const matches = rows.filter(row => [...row.querySelectorAll("a[href]")].some(
 if (matches.length !== 1) return {problem:matches.length ? "ambiguous" : "no_row"};
 const row = matches[0];
 const value = token(row,patterns.master);
-if (value && [...row.querySelectorAll("a[href]")].some(
-        a => a.pathname.replace(/\/$/, "") === path && click(a))) return {value};
+const link = [...row.querySelectorAll("a[href]")].find(
+        a => a.pathname.replace(/\/$/, "") === path && click(a));
+if (link && openRow && (value || token(row,/\bCase L[A-F0-9]{7}\b/)))
+    return {follow:click(link),value};
+if (link && value) return {value};
 const scroll = move(row);
 return scroll || {problem:"no_id"};
 """
@@ -880,14 +914,18 @@ class Desk:
         self.fmt, self.offset = fmt, offset
         self.base = "/app/vital-signs" if task == VITAL else "/app/patient-encounter"
 
-    def stable(self, key, script, *args):
+    def stable(self, key, script, *args, size=None):
         previous = None
+        repeats = 0
 
         def probe():
-            nonlocal previous
+            nonlocal previous, repeats
             result = self.browser.evaluate(script, *args)
             same = previous == result
+            repeats = repeats + 1 if same else 1
             previous = result
+            if size and result and len(result) < size and repeats < 8:
+                return None  # allow an asynchronous redraw before clearing a filter
             return result if same else None
 
         try:
@@ -895,9 +933,37 @@ class Desk:
         except TimeoutError:
             raise shared._Diagnostic("clinic_missing_visible_" + key) from None
 
-    def open(self):
+    def clear_action(self):
+        action = self.browser.evaluate(_CLEAR)
+        if action:
+            check(
+                action.get("type") == "click" and action.keys() == {"type", "x", "y"},
+                "clinic_queue_control",
+            )
+        return action
+
+    def open(self, size):
         self.browser.open(self.base)
-        rows = self.stable("list", _LIST, self.base)
+        rows = self.stable("list", _LIST, self.base, size=size)
+        if self.task == COUNTS and len(rows) < size:
+            # Desk may initially hide cancelled encounters. Restore the full
+            # mixed queue before the episode, with no patient or day predicate.
+            for _ in range(3):
+                action = self.clear_action()
+                if not action:
+                    break
+                self.browser.act(action)
+                rows = self.stable("list_clear", _LIST, self.base, size=size)
+                if len(rows) >= size:
+                    break
+            if len(rows) < size:
+                statuses = urlencode(
+                    {"docstatus": json.dumps(["in", [0, 1, 2]], separators=(",", ":"))}
+                )
+                self.browser.open(self.base + "/view/list?" + statuses)
+                rows = self.stable("list_all_states", _LIST, self.base, size=size)
+        check(len(rows) >= size, "clinic_queue_short")
+        check(len(rows) == size, "clinic_queue_extra")
         self.routes = [r["route"] for r in rows]
         check(len(set(self.routes)) == len(rows), "clinic_duplicate_queue")
         self.steps = self.reference()
@@ -926,8 +992,7 @@ class Desk:
                 yield found
                 continue
             if key == "link":
-                yield {"action": found["follow"]}
-                return found["route"]
+                return found
             if key in MEASURES and found.get("blank") is True:
                 return None
             value = found["value"].strip()
@@ -963,7 +1028,7 @@ class Desk:
         def press(name):
             return {"action": {"type": "press", "key": name}}
 
-        yield press("Alt+ArrowLeft")
+        yield self.breadcrumb(self.base)
         rows = self.stable("vital_return", _LIST, self.base)
         check(
             len(rows) == len(self.routes)
@@ -1004,7 +1069,7 @@ class Desk:
             if location == "form":
                 result = self.stable("master_header", _FORM, path, "master", None)
             else:
-                result = self.stable("patient_index", _MASTER_ROW, path)
+                result = self.stable("patient_index", _MASTER_ROW, path, False)
             if "problem" in result:
                 reason = result["problem"]
                 check(
@@ -1021,15 +1086,40 @@ class Desk:
                 continue
             master = _key_text("master", result["value"])
             check(path == "/app/patient/" + master, "clinic_master_mismatch")
-            if location == "index":
-                yield {"action": {"type": "press", "key": "Alt+ArrowLeft"}}
-                self.stable("return_master", _FORM, path, "opened", None)
-            return master
+            return master, location == "index"
         raise shared._Diagnostic("clinic_master_navigation")
+
+    def breadcrumb(self, base):
+        action = self.stable(
+            "breadcrumb_" + base.split("/")[-1].replace("-", "_"), _BREADCRUMB, base
+        )
+        check(action.get("type") == "click", "clinic_breadcrumb_control")
+        return {"action": action}
+
+    def other_patient(self, path):
+        for _ in range(8):
+            row = self.stable("other_patient", _MASTER_ROW, path, True)
+            if "action" in row:
+                yield {"action": row["action"]}
+                continue
+            check("follow" in row, "clinic_patient_selection")
+            if row.get("value"):
+                check(
+                    path == "/app/patient/" + _key_text("master", row["value"]),
+                    "clinic_patient_row_mismatch",
+                )
+            yield {"action": row["follow"]}
+            return
+        raise shared._Diagnostic("clinic_patient_scroll")
 
     def open_row(self, route):
         for _ in range(8):
-            rows = self.stable("return_list", _LIST, self.base)
+            rows = self.stable("return_list", _LIST, self.base, size=len(self.routes))
+            if self.task == COUNTS and len(rows) < len(self.routes):
+                clear = self.clear_action()
+                check(clear, "clinic_return_filtered")
+                yield {"action": clear}
+                continue
             check(
                 len(rows) == len(self.routes)
                 and {r["route"] for r in rows} == set(self.routes),
@@ -1049,20 +1139,20 @@ class Desk:
 
     def reference(self):
         q = self.query
-        back = {"action": {"type": "press", "key": "Alt+ArrowLeft"}}
         visits = {}
         masters = {}
+        links = {}
         for route in self.routes:
             row = yield from self.open_row(route)
             if row is None:
                 continue
             state = row["state"] or (yield from self.field(route, "state"))
             if not _submitted(state):
-                yield back
+                yield self.breadcrumb(self.base)
                 continue
             day = yield from self.field(route, "day")
             if day != q["day"]:
-                yield back
+                yield self.breadcrumb(self.base)
                 continue
             visit = (
                 _key_text("visit", row["visit"])
@@ -1101,23 +1191,43 @@ class Desk:
                         }
                     }
                     return
-                yield back
+                yield self.breadcrumb(self.base)
                 continue
             if self.task == COUNTS:
                 visits[visit] = (patient, (yield from self.field(route, "department")))
             else:
-                master_view = yield from self.field(route, "link")
+                # Collect both encounter-side keys first. Follow the final
+                # encounter link, then use the native Patient index for the
+                # other chart. Never send browser-history keys into Desk.
+                link = yield from self.field(route, "link")
+                check(
+                    link["route"] == "/app/patient/" + patient,
+                    "clinic_patient_link_mismatch",
+                )
+                links[visit] = (patient, link["route"])
+            if route != self.routes[-1]:
+                yield self.breadcrumb(self.base)
+        if self.task == LINK:
+            check(
+                len(links) == 2 and len({p for p, _ in links.values()}) == 2,
+                "clinic_encounter_pair",
+            )
+            yield {"action": link["follow"]}
+            at_index = False
+            for index, (visit, (patient, master_view)) in enumerate(
+                reversed(links.items())
+            ):
+                if index:
+                    if not at_index:
+                        yield self.breadcrumb("/app/patient")
+                    yield from self.other_patient(master_view)
                 self.stable("patient_page", _FORM, master_view, "opened", None)
                 display = yield from self.field(master_view, "display")
                 check(display == q["display"], "clinic_wrong_display")
                 birthday = yield from self.field(master_view, "dob")
-                master = yield from self.master_id(master_view)
+                master, at_index = yield from self.master_id(master_view)
                 masters[master] = birthday
                 visits[visit] = (patient, master)
-                yield back
-                self.stable("return_visit", _FORM, route, "opened", None)
-            yield back
-        if self.task == LINK:
             check(
                 len(masters) == len(visits) == 2
                 and len(set(masters.values())) == 2
@@ -1265,7 +1375,7 @@ def _serve(
             sid = shared._sid(browser)
             check(sid and sid != "Guest", "clinic_login")
             desk = Desk(browser, task, query, date_format, offset)
-            desk.open()
+            desk.open(len(cohort["rows"]))
             check(
                 set(desk.routes)
                 == {desk.base + "/" + r["code"] for r in cohort["rows"]},

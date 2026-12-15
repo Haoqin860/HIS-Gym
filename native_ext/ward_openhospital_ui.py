@@ -14,7 +14,41 @@ from pilot.runner import EpisodeError
 from .ward_openhospital_data import ADMISSIONS, ROSTER, check
 
 BROWSER = "AdmittedPatientBrowser"
-HISTORY = {"AdmissionBrowser", "AdmissionHistory", "AdmissionList", "PatientHistory"}
+HISTORY = {
+    "AdmissionBrowser",
+    "AdmissionsBrowser",
+    "AdmissionHistory",
+    "AdmissionList",
+    "AdmissionHistoryBrowser",
+    "PatientHistory",
+    "PatientAdmissionHistory",
+    "PatientAdmissions",
+}
+_MARKERS = {
+    "tab": {"history", "active", "disabled", "other"},
+    "layout": {"horizontal", "vertical", "clip"},
+    "disabled": {"history"},
+}
+_HISTORY_BUTTONS = {
+    "history",
+    "admissionhistory",
+    "admissionshistory",
+    "admissions",
+    "patienthistory",
+    "patientadmissionhistory",
+    "admissionlist",
+    "listofadmissions",
+    "pastadmissions",
+    "previousadmissions",
+    "viewadmissions",
+    "viewhistory",
+    "showhistory",
+    "showadmissions",
+    "viewadmissionhistory",
+    "showadmissionhistory",
+    "hospitalizations",
+    "hospitalizationhistory",
+}
 
 
 @dataclass(frozen=True)
@@ -38,7 +72,9 @@ def decode(packet):
             w, t, r, title, value, x, y = line.split("\t")
             cell = Cell(w, int(t), int(r), word(title), word(value), int(x), int(y))
             check(
-                w in HISTORY | {BROWSER} and cell.table > 0 and min(cell.row, cell.x, cell.y) >= 0,
+                w in HISTORY | {BROWSER}
+                and (cell.table > 0 or (cell.table == 0 and cell.value in _MARKERS.get(cell.title, ())))
+                and min(cell.row, cell.x, cell.y) >= 0,
                 "frame_bounds",
             )
             result.append(cell)
@@ -65,6 +101,14 @@ _HEADERS = {
         "progressivenumber",
         "yearlyprogressive",
         "yprog",
+        "yprogressive",
+        "yearprogressive",
+        "yearlyprog",
+        "admissionnr",
+        "admnr",
+        "inpatientid",
+        "ipnumber",
+        "hospitalizationnumber",
         "registrationnumber",
     },
     "ward": {"ward", "wardcode", "wardname", "wardid", "currentward"},
@@ -86,7 +130,7 @@ def _field(label, detail):
 def table(cells, window, *, detail=False):
     grouped = {}
     for cell in cells:
-        if cell.window != window:
+        if cell.window != window or not cell.table or cell.title == "selected":
             continue
         rows = grouped.setdefault(cell.table, {})
         record, _ = rows.setdefault(cell.row, ({}, cell))
@@ -98,6 +142,12 @@ def table(cells, window, *, detail=False):
                 rows[cell.row] = record, cell
     required = "stay" if detail else "patient"
     viable = [rows for rows in grouped.values() if any(required in r for r, _ in rows.values())]
+    if not detail and len(viable) > 1:
+        # An embedded history grid may also have a Code column. Keep the
+        # patient list separate, even when both tables have numeric IDs.
+        scoped = [rows for rows in viable if any("scope" in r for r, _ in rows.values())]
+        if len(scoped) == 1:
+            viable = scoped
     check(len(viable) == 1, "history_columns" if detail else "patient_columns")
     rows = viable[0]
     check(set(rows) == set(range(len(rows))), "partial_table")
@@ -219,6 +269,70 @@ def _search_field(controls):
     return None
 
 
+def _button_key(c):
+    return re.sub("[^a-z]", "", c.label.lower())
+
+
+def _surface(frame, controls):
+    """Bounded categories only. Never include arbitrary captions or cell contents."""
+    cells = [c for c in frame if c.window == BROWSER]
+    buttons = {_button_key(c) for c in controls if c.window == BROWSER and c.kind == "button"}
+    keys = {_field(c.title, False) for c in cells if c.table}
+    flags = [
+        ("stay", "stay" in keys),
+        ("ward", "ward" in keys),
+        ("date", "admit" in keys),
+        ("state", keys & {"active", "discharge"}),
+        ("extra", len({c.table for c in cells if c.table}) > 1),
+        ("sel", any(c.title == "selected" for c in cells)),
+        ("tab", any(c.title == "tab" for c in cells)),
+        ("off", any(c.title == "disabled" or c.value == "disabled" and c.title == "tab" for c in cells)),
+        ("scroll", any(c.title == "layout" and c.value == "horizontal" for c in cells)),
+        ("clip", any(c.title == "layout" and c.value == "clip" for c in cells)),
+        ("view", buttons & {"view", "details", "show", "patientdetails", "viewpatient"}),
+        ("adm", buttons & {"adm", "admit", "admission", "admissiondischarge"}),
+        ("chart", buttons & {"chart", "patientchart", "patientcard", "medicalrecord"}),
+        ("other", buttons - {"close", "cancel", "exit", "search", "reset", "refresh", "help"}),
+    ]
+    return "_".join(flag for flag, yes in flags if yes) or "none"
+
+
+def _embedded(frame, patient, anchor, task):
+    """Accept only a separate admission grid visibly linked to this selection."""
+    if anchor is None:
+        return None
+    cells = [c for c in frame if c.window == BROWSER and c.table]
+    selected = {
+        c.row for c in cells if c.table == anchor.table and c.title == "selected" and c.value == "highlight"
+    }
+    current = {
+        c.value
+        for c in cells
+        if c.table == anchor.table and c.row == anchor.row and _field(c.title, False) == "patient"
+    }
+    if current != {patient} or selected and selected != {anchor.row}:
+        return None
+    grids = {}
+    for c in cells:
+        if c.table != anchor.table and c.title != "selected":
+            grids.setdefault(c.table, []).append(c)
+    candidates = []
+    for grid in grids.values():
+        keys = {_field(c.title, True) for c in grid}
+        required = {"admit"} if task == ADMISSIONS else {"discharge", "active"}
+        if not {"stay", "ward"} <= keys or not required & keys:
+            continue
+        rows = [r for r, _ in table(grid, BROWSER, detail=True)]
+        if not all(
+            r.get("patient") == patient or ("patient" not in r and selected == {anchor.row}) for r in rows
+        ):
+            continue
+        if all(r.get("stay") and r.get("ward") and r.keys() & required for r in rows):
+            candidates.append([dict(r, patient=patient) for r in rows])
+    check(len(candidates) <= 1, "ambiguous_grid")
+    return candidates[0] if candidates else None
+
+
 class Visible:
     def _frame(self):
         request, reply = self.session / "ward.request", self.session / "ward.response"
@@ -308,24 +422,61 @@ class Visible:
         self._scope_required = target[0] == "list"
         check(self._window({BROWSER}), "unexpected_modal")
 
-    def _history(self, perform, patient):
-        screen = self._window({BROWSER})
-        check(screen, "selection")
-        window, controls = screen
-        buttons = [
-            b
-            for b in controls
-            if b.window == BROWSER
-            and b.kind == "button"
-            and b.label.lower() in {"history", "admission history", "admissions", "patient history"}
-        ]
-        check(len(buttons) == 1, "history_unavailable")
-        perform(self._click(window, buttons[0]))
-        opened = self._wait(lambda: self._window(HISTORY), "ward_history", seconds=6, required=False)
-        check(opened, "history_window")
-        window, controls = opened
+    def _history(self, perform, patient, anchor=None):
+        previous = None
+        gate = "selection"
+
+        def locate(*, opened):
+            nonlocal previous, gate
+            if opened and (modal := self._window(HISTORY)):
+                dialog, controls = modal
+                frame = self._frame()
+                if not any(c.window == dialog.window and _field(c.title, True) == "stay" for c in frame):
+                    gate, previous = "history_columns", None
+                    return None
+                return ("dialog", (dialog, controls, frame))
+            screen = self._window({BROWSER})
+            if not screen:
+                gate, previous = "history_window" if opened else "selection", None
+                return None
+            window, controls = screen
+            frame = self._frame()
+            inline = _embedded(frame, patient, anchor, self.task)
+            if inline:
+                current = ("inline", inline)
+            else:
+                buttons = [
+                    b
+                    for b in controls
+                    if b.window == BROWSER and b.kind == "button" and _button_key(b) in _HISTORY_BUTTONS
+                ]
+                tabs = [
+                    c
+                    for c in frame
+                    if c.window == BROWSER and c.table == 0 and c.title == "tab" and c.value == "history"
+                ]
+                choices = buttons + tabs
+                if opened or len(choices) != 1:
+                    reason = "pending" if opened else "ambiguous" if choices else "missing"
+                    gate, previous = "history_" + reason + "_" + _surface(frame, controls), None
+                    return None
+                current = ("action", self._click(window, choices[0]))
+            if previous == current:
+                return current
+            gate, previous = "history_layout", current
+            return None
+
+        route = self._wait(lambda: locate(opened=False), "ward_path", seconds=4, required=False)
+        check(route, gate)
+        if route[0] == "action":
+            perform(route[1])
+            route = self._wait(lambda: locate(opened=True), "ward_history", seconds=6, required=False)
+            check(route, gate)
+        if route[0] == "inline":
+            return route[1]
+        window, controls, frame = route[1]
         history = []
-        for row, _ in table(self._frame(), window.window, detail=True):
+        for row, _ in table(frame, window.window, detail=True):
             check(row.get("patient", patient) == patient, "history_patient")
             history.append(dict(row, patient=patient))
         back = [
@@ -361,7 +512,7 @@ class Visible:
             if direct:
                 records.append(original[i])
             else:
-                records.extend(self._history(perform, patient))
+                records.extend(self._history(perform, patient, current[i][1]))
         if not direct or self.task == ADMISSIONS:
             check(len(records) == self._stays, "partial_history")
         return visible_answer(self.task, self.query, records)
