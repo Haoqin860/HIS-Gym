@@ -139,8 +139,17 @@ class Visible:
     def _filter(self, perform, start, end):
         pair = [date.fromisoformat(d).strftime("%d/%m/%Y") for d in (start, end)]
         for i, value in enumerate(pair):
-            fields = filters(self._frame())
-            check(len(fields) == 2, "filter_pair")
+
+            def resolved():
+                pair_fields = filters(self._frame())
+                return (
+                    pair_fields
+                    if len(pair_fields) == 2 and [f.text for f in pair_fields[:i]] == pair[:i]
+                    else None
+                )
+
+            fields = self._wait(resolved, "stock_filter_pair", seconds=4, required=False)
+            check(fields, "filter_pair")
             if fields[i].text == value:
                 continue
             self._click(perform, fields[i])
@@ -151,7 +160,10 @@ class Visible:
         def dates(cells):
             return [f.text for f in filters(cells)] == pair
 
-        check(dates(self._frame()), "filter_dates")
+        check(
+            self._wait(lambda: dates(self._frame()), "stock_readback", seconds=4, required=False),
+            "filter_dates",
+        )
         self._press(perform, BROWSER, ("filter",), "apply")
 
         def painted():
@@ -160,7 +172,19 @@ class Visible:
                 return cells
 
         cells = self._wait(painted, "stock_rows", seconds=6, required=False)
-        check(cells, "no_rows")
+        if not cells:
+            frame = self._frame()
+            info = {
+                "frame": bool(frame),
+                "dates": dates(frame),
+                "grid": any(c.title == "table" for c in frame),
+                "scroll": any(c.kind == "scroll" for c in frame),
+                "blocked": any(c.kind == "blocked" for c in frame),
+                "cell": any(c.kind == "cell" for c in frame),
+            }
+            for k in ("document", "date", "type", "qty", "item"):
+                info[k] = any(c.kind == "label" and column(c.title) == k for c in frame)
+            check(False, "no_rows_" + "_".join(k for k, v in info.items() if v))
         return parse(cells, filtered_day=start if start == end else None)
 
     def reference(self, perform):
