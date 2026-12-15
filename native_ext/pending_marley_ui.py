@@ -106,6 +106,19 @@ function read(name){
  }
  return values.size===1?[...values][0]:null;
 }
+if(phase==="issue"){
+ const s=modal.map(text).join(" ");
+ return [/service request/i.test(s)?"order":"",/lab test/i.test(s)?"lab":"",
+  /patient encounter/i.test(s)?"visit":"",/patient/i.test(s)?"patient":"",
+  /practitioner/i.test(s)?"staff":"",/code value|code system/i.test(s)?"code":"",
+  /healthcare settings/i.test(s)?"settings":"",/template/i.test(s)?"template":"",
+  /not permitted|denied|permission|authori/i.test(s)?"rights":"",
+  /filter/i.test(s)?"filter":"",/list/i.test(s)?"list":"",
+  /report/i.test(s)?"report":"",/read/i.test(s)?"read":"",
+  /write|create/i.test(s)?"write":"",/doctype|doc type/i.test(s)?"model":"",
+  /error/i.test(s)?"error":"",all(".filter-x-button,.clear-filters").some(b=>click(b))?"filtered":""]
+ .filter(Boolean).join("_")||"unknown";
+}
 if(phase==="state"){
  const w=widgets(field), shown=w.filter(box), ready=shown.flatMap(cells);
  return [isList?"list":doc&&form?"form":"else",
@@ -150,10 +163,10 @@ if(phase==="back"){
 if(phase==="orders"){
  const a=widgets("order").flatMap(w=>all("a[href]",w)).find(e=>e.origin===location.origin&&
    e.target!=="_blank"&&painted(e)&&token(text(e))&&click(e)&&e.pathname==="/app/service-request/"+text(e));
- if(a)return {action:click(a),route:a.pathname};
  const search=all("input#navbar-search, .navbar .search-bar input[type=text], .navbar input[type=search]")
     .find(e=>click(e)&&!e.disabled&&!e.readOnly&&!e.value);
- return search?{search:click(search)}:null;
+ // Prefer the unfiltered desk list to a link form that may start a related query.
+ return search?{search:click(search)}:a?{action:click(a),route:a.pathname}:null;
 }
 if(phase!=="field")return null;
 const s=read(field);if(s)return {value:s};
@@ -223,7 +236,32 @@ class Desk(ward.Desk):
                 state = "unknown"
             for n, label in enumerate(("zero", "one", "two", "three", "four")):
                 state = state.replace("_" + str(n) + "_", "_" + label + "_")
-            raise shared._Diagnostic("_".join(["pending", kind, phase, name or "base", state])) from None
+            issue = self.browser.evaluate(_VIEW, "issue", *args)
+            keys = {
+                "order",
+                "lab",
+                "visit",
+                "patient",
+                "staff",
+                "code",
+                "settings",
+                "template",
+                "rights",
+                "filter",
+                "list",
+                "report",
+                "read",
+                "write",
+                "model",
+                "error",
+                "filtered",
+                "unknown",
+            }
+            if not isinstance(issue, str) or not (set(issue.split("_")) <= keys):
+                issue = "unknown"
+            raise shared._Diagnostic(
+                "_".join(["pending", kind, phase, name or "base", state, issue[:66]])
+            ) from None
 
     def open(self):
         self.browser.open(BASE["report"] + "/view/list")
