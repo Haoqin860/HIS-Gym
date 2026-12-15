@@ -128,7 +128,20 @@ class Reader(base.Reader):
         token = lines[0]
         if re.fullmatch(r"TX[0-9]{7}", token):
             return token
-        if token in {"label", "row", "column", "absent", "disabled", "offset", "occluded", "format"}:
+        if token in {
+            "label",
+            "row",
+            "column",
+            "absent",
+            "disabled",
+            "offset",
+            "occluded",
+            "format",
+            "empty",
+            "hidden",
+            "clipped",
+            "narrow",
+        }:
             self._tax_gate = token
             return None
         focus = re.fullmatch(r"focus ([1-9][0-9]{0,3}) ([1-9][0-9]{0,3})", token)
@@ -143,13 +156,42 @@ class Reader(base.Reader):
             self._tax_action({"type": "click", "x": x + int(focus[1]), "y": y + int(focus[2])})
         return None
 
-    def _visible_profile(self):
-        profile = super()._visible_profile()
+    def _read_credential(self):
         self._tax_gate = "no_response"
         self._tax_clicked = False
-        value = self._wait(self._credential, "intake_visible_tax", seconds=6, required=False)
+        return self._wait(self._credential, "intake_visible_tax", seconds=4, required=False)
+
+    def _reopen(self, profile):
+        # Only dismiss the already identified editor and reopen its visible list row.
+        if not self._editor():
+            raise EpisodeError("oh_intake_lost_editor")
+        cancel = self._button("Cancel", base.identity.EDITOR).click()
+        x, y = self.xinput.window_origin("Edit Patient")
+        cancel["x"] += x
+        cancel["y"] += y
+        self._tax_action(cancel)
+        self._wait(self._profile_closed, "oh_cancel", seconds=8)
+        self._activate(self._tax_action, "code", str(profile["code"]))
+        self._activate(self._tax_action, "button", "Edit")
+        current = super()._visible_profile()
+        if profile != current:
+            raise EpisodeError("oh_intake_changed_editor")
+        self._tax_action({"type": "move", "x": 1, "y": 1})
+
+    def _visible_profile(self):
+        profile = super()._visible_profile()
+        value = self._read_credential()
         if not value:
-            raise EpisodeError("oh_intake_tax_" + self._tax_gate)
+            first = self._tax_gate
+            # Clear hover popups with recorded input first. If the field is still
+            # unreadable, allow one fresh rendering of the same identified record.
+            self._tax_action({"type": "move", "x": 1, "y": 1})
+            value = self._wait(self._credential, "intake_visible_tax", seconds=1, required=False)
+            if not value:
+                self._reopen(profile)
+                value = self._read_credential()
+            if not value:
+                raise EpisodeError("oh_intake_tax_" + first + "_then_" + self._tax_gate)
         self.seen.append(dict(code=str(profile["code"]), credential=value))
         return profile
 

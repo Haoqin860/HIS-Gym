@@ -1,8 +1,6 @@
 {
   "family": "intakes",
   "selectors": [
-    "intakes:openhospital-p03-reuse",
-    "intakes:openhospital-p05-reuse",
-    "intakes:openhospital-p06-reuse"
+    "intakes:openhospital-p03-reuse"
   ]
 }

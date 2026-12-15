@@ -149,6 +149,38 @@ class Readers(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_one_retry_only_after_same_visible_profile(self):
+        from unittest.mock import Mock, patch
+
+        from native_ext import intake_openhospital as oh
+
+        for changed, final in [(False, "TX1234567"), (True, "TX1234567"), (False, None)]:
+            reader = object.__new__(oh.Reader)
+            reader._tax_action = Mock()
+            reader._read_credential = Mock(side_effect=[None, final])
+            reader._tax_gate = "occluded"
+            reader._editor = lambda: True
+            reader._button = Mock()
+            reader._button.return_value.click.return_value = {"type": "click", "x": 1, "y": 2}
+            reader.xinput = Mock()
+            reader.xinput.window_origin.return_value = (5, 6)
+            reader._wait = Mock(return_value=None)
+            reader._activate = Mock()
+            reader.seen = []
+            before = dict(code="A", birthDate="2000-01-01", telephone="123")
+            after = dict(before, code="B" if changed else "A")
+            with patch.object(oh.base.Reader, "_visible_profile", side_effect=[before, after]):
+                if changed or not final:
+                    with self.assertRaises(oh.EpisodeError):
+                        reader._visible_profile()
+                    self.assertEqual(reader.seen, [])
+                else:
+                    self.assertEqual(reader._visible_profile(), before)
+                    self.assertEqual(reader.seen, [dict(code="A", credential=final)])
+            reader._button.assert_called_once_with("Cancel", oh.base.identity.EDITOR)
+            self.assertEqual(reader._activate.call_count, 2)
+            self.assertEqual(reader._read_credential.call_count, 1 if changed else 2)
+
     def test_editor_focus_never_counts_as_a_credential(self):
         from types import SimpleNamespace
 
