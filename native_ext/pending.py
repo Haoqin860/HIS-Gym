@@ -208,7 +208,16 @@ class Pending(Cohort):
 
     def adapter_pin(self, product):
         require(product in PRODUCTS, "pending_product")
-        return fingerprint([super().adapter_pin(product), digest(BASE / "paired_marley_worker.py")])
+        return fingerprint(
+            [
+                super().adapter_pin(product),
+                digest(BASE / "paired_marley_worker.py"),
+                *[
+                    digest(BASE / file)
+                    for file in ("lineage_marley.py", "lineage_marley_worker.py", "lineage_marley_data.py")
+                ],
+            ]
+        )
 
     def bind(self, name, driver=None):
         product, p, t = self.parse(name)

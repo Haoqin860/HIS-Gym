@@ -102,3 +102,9 @@ def check_stage(t, p, observed, *, start):
     if start != START or type(observed) is not dict or observed != stage(t, p):
         raise ValueError("pending_stage")
     return digest(observed)
+
+
+def actor(task):
+    if task != TASK:
+        raise ValueError("pending_task")
+    return "pending-lab@example.invalid"

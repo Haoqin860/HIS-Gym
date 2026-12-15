@@ -264,3 +264,7 @@ def reference(c, demo):
         items=sorted([[r[2], r[3]] for r in target]),
         results=sorted([[r[1], r[2], r[3]] for r in target if r[4]]),
     )
+
+
+def seen_keys(task, rows):
+    return {ORDER: {r[2] for r in rows}, LAB: {r[4] for r in rows if r[4]}}

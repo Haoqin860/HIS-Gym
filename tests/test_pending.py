@@ -276,3 +276,46 @@ class Native(unittest.TestCase):
                 self.assertIsNone(read())
             finally:
                 browser.close()
+
+    def test_sandbox_includes_frozen_observer_and_only_selected_task(self):
+        from unittest.mock import patch
+
+        from native_ext import lineage_marley as bridge
+        from native_ext import pending_marley as reader
+        from native_ext import pending_marley_worker as worker
+
+        self.assertEqual(worker.data.events.GRANT, e.GRANT)
+        self.assertEqual(worker.data.seed.MODELS, ("Service Request", "Lab Test"))
+        with patch.object(bridge.ward, "_command", side_effect=lambda *a: ["--", "/ward_marley_worker.py"]):
+            args = bridge._command(None, None, None, "pending")
+            self.assertEqual(args[-1], "/pending_marley_worker.py")
+            for name in (
+                "lineage_marley_data",
+                "lineage_marley_worker",
+                "pending_marley_seed",
+                "pending_events",
+                "pending_marley_ui",
+            ):
+                self.assertIn("/" + name + ".py", args)
+            self.assertFalse(any("reports_marley" in str(a) for a in args))
+        o = reader.Reader(Path.cwd(), Path.cwd(), e.TASK, 1)
+        self.assertEqual(o.roles, ("lab",))
+        self.assertEqual(o.query, e.query(e.TASK, 1))
+        self.assertEqual(o.instruction(), e.instruction(e.TASK, 1))
+
+    def test_native_view_auditing_is_key_and_actor_limited(self):
+        from native_ext import pending_marley_data as data
+
+        o = data.base.Oracle.__new__(data.base.Oracle)
+        o.actor = e.actor(e.TASK)
+        o.all_keys = seed.seen_keys(e.TASK, readback(1)[0])
+        for model, keys in o.all_keys.items():
+            key = next(iter(keys))
+            o.receipts = {(model, key): None}
+            o.seen = lambda: {(model, key): json.dumps([o.actor])}
+            self.assertTrue(o.seen_ok())
+            o.seen = lambda: {(model, key): json.dumps(["other"])}
+            self.assertFalse(o.seen_ok())
+            o.receipts = {(model, "foreign"): None}
+            o.seen = lambda: {(model, "foreign"): json.dumps([o.actor])}
+            self.assertFalse(o.seen_ok())
