@@ -1,6 +1,10 @@
 {
   "family": "drafts",
   "selectors": [
-    "drafts:gnuhealth-p01-note"
+    "drafts:gnuhealth-p02-note",
+    "drafts:gnuhealth-p03-note",
+    "drafts:gnuhealth-p04-note",
+    "drafts:gnuhealth-p05-note",
+    "drafts:gnuhealth-p06-note"
   ]
 }
