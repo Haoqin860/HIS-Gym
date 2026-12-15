@@ -293,6 +293,16 @@ class Matched(unittest.TestCase):
                         "a=>document.elementFromPoint(a.x,a.y).matches('.grid-collapse-row')", actual["close"]
                     )
                 )
+                page.locator(".grid-collapse-row").evaluate("e=>e.style.display='none'")
+                self.assertTrue(
+                    page.evaluate(
+                        "a=>document.elementFromPoint(a.x,a.y).matches('.grid-form-row-index')",
+                        probe(0)["close"],
+                    )
+                )
+                page.locator(".grid-form-row-index").evaluate("e=>e.setAttribute('role','button')")
+                self.assertEqual(probe(0), {"missing": "detail_unsafe_target"})
+                page.locator(".grid-form-row-index").evaluate("e=>e.removeAttribute('role')")
                 self.assertIsNone(probe(0, "closed"))
                 self.assertEqual(probe(1), {"missing": "unexpected_row"})
                 page.locator("#freeze").evaluate("e=>e.classList.remove('grid-form')")

@@ -282,11 +282,21 @@ for(const c of all(control)){
         const scope=wrapper||row;
         let close;
         if(wrapper){
-            const index=wrapper.querySelector(".grid-form-row-index");
-            const collapse=all(".grid-form-heading button.grid-collapse-row", wrapper).filter(clickable=>click(clickable));
-            if(!hit(index) || index.innerText.trim()!==String(cursor+1) || collapse.length!==1)
-                return {missing:"detail_heading"};
-            close=click(collapse[0]);
+            const indices=all(".grid-form-heading .grid-form-row-index",wrapper).filter(box);
+            if(indices.length!==1) return {missing:"detail_index"};
+            const index=indices[0];
+            if(!hit(index)) return move(index)?{action:move(index)}:{missing:"detail_covered"};
+            if(index.innerText.trim()!==String(cursor+1)) return {missing:"detail_heading"};
+            const collapse=all(".grid-form-heading button.grid-collapse-row", wrapper)
+                .filter(e=>!e.disabled && click(e));
+            if(collapse.length>1) return {missing:"detail_multiple"};
+            // In a read-only grid Frappe hides row actions. The visible
+            // heading remains a native toggle. Hit only its verified
+            // ordinal, never the surrounding action buttons.
+            if(!collapse.length && index.closest("a,button,[role=button],.row-actions,input,select"))
+                return {missing:"detail_unsafe_target"};
+            close=click(collapse[0]||index);
+            if(!close) return {missing:"detail_collapse"};
         }
         let bed,area;
         for(const cell of data("service_unit",scope)){
