@@ -140,6 +140,62 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
+    def test_stock_station_requires_gui_login_clinical_denial_and_single_identity(self):
+        import io
+        import json
+        import urllib.error
+        from unittest.mock import Mock
+
+        from native_ext import posting_marley_worker as worker
+
+        def attempt(code=403, actor=worker.ACTOR, sids=("one", "one")):
+            browser = Mock()
+            browser.hitbox.return_value = (10, 20, 0)
+            seen = iter(sids)
+
+            def cmd(path):
+                if path == "/url":
+                    return worker.marley.ORIGIN + "/app/desk"
+                self.assertEqual(path, "/cookie")
+                return [{"name": "sid", "value": next(seen)}]
+
+            browser.command.side_effect = cmd
+
+            def get(req, timeout):
+                self.assertEqual(req.get_method(), "GET")
+                self.assertTrue(req.full_url.startswith("http://127.0.0.1:8000/api/"))
+                self.assertEqual(req.get_header("Cookie"), "sid=one")
+                if req.full_url.endswith("get_logged_user"):
+                    page = io.BytesIO(json.dumps({"message": actor}).encode())
+                    page.geturl = lambda: req.full_url
+                    page.status = 200
+                    return page
+                self.assertIn("/resource/Patient%20Encounter?", req.full_url)
+                if code == 200:
+                    return io.BytesIO()
+                raise urllib.error.HTTPError(req.full_url, code, "denied", {}, io.BytesIO())
+
+            browser.http.open.side_effect = get
+            self.assertEqual(worker.stock_login(browser, "synthetic"), "one")
+            browser.open.assert_called_once_with("/login")
+            self.assertEqual(browser.http.open.call_count, 2)
+            self.assertEqual(
+                [c.args[0]["type"] for c in browser.act.call_args_list],
+                ["click", "type", "click", "type", "click"],
+            )
+
+        attempt()
+        for fail in [
+            dict(actor="Guest"),
+            dict(sids=("one", "other")),
+            dict(code=200),
+            dict(code=401),
+            dict(code=404),
+            dict(code=500),
+        ]:
+            with self.subTest(case=fail), self.assertRaises(worker.shared._Diagnostic):
+                attempt(**fail)
+
     def test_company_period_is_bounded_and_never_reopens_another_year(self):
         from types import SimpleNamespace
 

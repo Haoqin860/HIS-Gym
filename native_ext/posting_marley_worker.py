@@ -3,6 +3,9 @@
 import json
 import secrets
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 if __package__:
@@ -16,6 +19,60 @@ paired, ward, shared, check = data.paired, data.ward, data.shared, data.check
 marley, events = shared.marley, data.events
 ACTOR, ROLE, BASE = data.ACTOR, data.ROLE, ui.BASE
 _install, Oracle, Desk = data.install, data.Oracle, ui.Desk
+
+
+def stock_login(browser, secret):
+    """Use the native form. The stock role must be excluded from clinical encounters.
+
+    The fixed pilot's identity-station login expects Stock Entry to be forbidden.
+    This station instead requires that precise business capability. Retain the
+    loopback identity check and check a disallowed clinical object. No resource
+    data is read here and no application operation is performed through HTTP.
+    """
+    check(marley.ORIGIN == "http://127.0.0.1:8000", "posting_origin")
+    browser.open("/login")
+    for field, text in (("#login_email", ACTOR), ("#login_password", secret)):
+        x, y, dy = browser.hitbox(field)
+        check(dy == 0, "posting_login_form")
+        browser.act({"type": "click", "x": x, "y": y})
+        browser.act({"type": "type", "text": text})
+    x, y, dy = browser.hitbox(".btn-login[type=submit]")
+    check(dy == 0, "posting_login_submit")
+    browser.act({"type": "click", "x": x, "y": y})
+
+    def entered():
+        route = urllib.parse.urlsplit(browser.command("/url"))
+        return route.scheme + "://" + route.netloc == marley.ORIGIN and (
+            route.path == "/app" or route.path.startswith("/app/")
+        )
+
+    marley._wait(entered, "posting_desk_start", timeout=50)
+    sid = shared._sid(browser)
+    check(sid and sid != "Guest", "posting_auth")
+    headers = {"Cookie": "sid=" + sid, "Accept": "application/json"}
+    identity = urllib.request.Request(
+        marley.ORIGIN + "/api/method/frappe.auth.get_logged_user", headers=headers
+    )
+    with browser.http.open(identity, timeout=15) as reply:
+        check(
+            reply.geturl() == identity.full_url
+            and reply.status == 200
+            and json.load(reply)["message"] == ACTOR,
+            "posting_login_actor",
+        )
+    denied = urllib.request.Request(
+        marley.ORIGIN + "/api/resource/Patient%20Encounter?limit_page_length=1", headers=headers
+    )
+    try:
+        with browser.http.open(denied, timeout=15):
+            raise shared._Diagnostic("posting_clinical_access")
+    except urllib.error.HTTPError as error:
+        try:
+            check(error.code == 403 and error.geturl() == denied.full_url, "posting_denial_missing")
+        finally:
+            error.close()
+    check(shared._sid(browser) == sid, "posting_login_changed")
+    return sid
 
 
 def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output):
@@ -113,8 +170,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
                 {**env, "TMPDIR": "/tmp", "FONTCONFIG_FILE": "/work/fonts.conf"},
             )
             stage.write_text("scoped GUI login")
-            ward._guard("posting_login", browser.login, station.ACTOR, secret)
-            sid = ward._guard("posting_session", shared._sid, browser)
+            sid = ward._guard("posting_login", stock_login, browser, secret)
             check(sid and sid != "Guest", "ward_login")
             desk = ward._guard("posting_screen", station.Desk, browser, query)
             ward._guard("posting_open", desk.open, len(oracle.keys))
