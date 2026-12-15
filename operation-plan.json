@@ -1,9 +1,25 @@
 {
   "family": "inpatients",
   "selectors": [
-    "inpatients:gnuhealth-p01-roster",
-    "inpatients:gnuhealth-p01-admissions",
-    "inpatients:marley-p01-roster",
-    "inpatients:marley-p01-admissions"
+    "inpatients:gnuhealth-p02-roster",
+    "inpatients:gnuhealth-p02-admissions",
+    "inpatients:gnuhealth-p03-roster",
+    "inpatients:gnuhealth-p03-admissions",
+    "inpatients:gnuhealth-p04-roster",
+    "inpatients:gnuhealth-p04-admissions",
+    "inpatients:gnuhealth-p05-roster",
+    "inpatients:gnuhealth-p05-admissions",
+    "inpatients:gnuhealth-p06-roster",
+    "inpatients:gnuhealth-p06-admissions",
+    "inpatients:marley-p02-roster",
+    "inpatients:marley-p02-admissions",
+    "inpatients:marley-p03-roster",
+    "inpatients:marley-p03-admissions",
+    "inpatients:marley-p04-roster",
+    "inpatients:marley-p04-admissions",
+    "inpatients:marley-p05-roster",
+    "inpatients:marley-p05-admissions",
+    "inpatients:marley-p06-roster",
+    "inpatients:marley-p06-admissions"
   ]
 }
