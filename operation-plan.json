@@ -1,7 +1,7 @@
 {
   "family": "bookings",
   "selectors": [
-    "bookings:gnuhealth-p01-conflict",
-    "bookings:marley-p01-conflict"
+    "bookings:marley-p01-preview",
+    "bookings:marley-p01-holds"
   ]
 }
