@@ -426,7 +426,7 @@ class Desk(clinic.Desk):
         }
 
 
-def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output):
+def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output, *, extension=None):
     baseline = marley._sha(json.dumps(initial, sort_keys=True).encode())
     check(
         len(initial) == 806
@@ -435,9 +435,12 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
         "visit_restore_binding",
     )
     task, profile = request["task"], request["profile"]
-    query = events.query(task, profile)
+    # A pinned optional module can add a read-only job to the same six-row
+    # clinic. Module selection is internal to the sealed driver.
+    contract = events if extension is None else extension.events
+    query = contract.query(task, profile)
     check(case == marley._CONTACT_CASES[f"p{profile:02}-contact"], "visit_site_binding")
-    cohort = _fixture(profile)
+    cohort = _fixture(profile) if extension is None else extension.fixture(profile)
     stage = Path("/work/native-phase")
     stage.write_text("site setup")
     appenv = shared._configure(base, env, password)
@@ -462,16 +465,20 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     stage.write_text("station role bootstrap")
     actor = ACTOR
     secret = secrets.token_urlsafe(28)
-    guard("visit_setup_failed", _install, base.SITE, secret, task, cohort)
+    if extension is None:
+        guard("visit_setup_failed", _install, base.SITE, secret, task, cohort)
+    else:
+        guard("visit_extension_setup", extension.install, base.SITE, secret, task, cohort, profile)
     stage.write_text("baseline SQL readback")
-    oracle = guard("visit_sql_setup", Oracle, lambda stmt: sql(stmt, base.DB), task, profile, cohort)
+    oracle = guard("visit_sql_setup", Oracle if extension is None else extension.Oracle,
+                   lambda stmt: sql(stmt, base.DB), task, profile, cohort)
     binding = marley._sha(json.dumps(oracle.original, sort_keys=True, separators=(",", ":")).encode())
     marley._send(
         output,
         {
             "value": {
                 "baseline": baseline,
-                "role": clinic.role_for(task),
+                "role": clinic.role_for(task if extension is None else COUNTS),
                 "cohort": binding,
                 "events_sha256": oracle.initial_witness,
                 "date_format": DATE_STYLE,
@@ -517,7 +524,8 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             browser.login(actor, secret)
             sid = shared._sid(browser)
             check(sid and sid != "Guest", "visit_login")
-            desk = Desk(browser, task, query, DATE_STYLE, 0)
+            ui = Desk if extension is None else extension.Desk
+            desk = ui(browser, task, query, DATE_STYLE, 0)
             desk.open(len(cohort["rows"]))
             check(
                 set(desk.routes) == {desk.base + "/" + r["code"] for r in cohort["rows"]},
@@ -548,7 +556,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             return browser.act(msg["action"])
         if op == "next":
             result = guard("visit_navigation_failed", next, desk.steps)
-            if "record" in result:
+            if "record" in result and extension is None:
                 # Compare only after the GUI handoff. No SQL record is given to Desk.
                 check(
                     desk.visible

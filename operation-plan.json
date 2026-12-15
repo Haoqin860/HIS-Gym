@@ -1,9 +1,7 @@
 {
-  "family": "encounters",
+  "family": "drafts",
   "selectors": [
-    "encounters:gnuhealth-p01-link",
-    "encounters:gnuhealth-p01-volume",
-    "encounters:marley-p01-link",
-    "encounters:marley-p01-volume"
+    "drafts:gnuhealth-p01-note",
+    "drafts:marley-p01-note"
   ]
 }

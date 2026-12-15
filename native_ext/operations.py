@@ -18,7 +18,7 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters")
+ALIGNED = ("inpatients", "encounters", "drafts")
 READ = ("choose", "laboratory", "charts", *ALIGNED)
 FAMILIES = (*EDIT, "agenda", *READ)
 
@@ -302,7 +302,7 @@ def accept(family, name, rows, pin):
         for key in ("events_sha256", "sql_digest"):
             require(
                 len({row[key] for row in rows}) == 1 and re.fullmatch("[0-9a-f]{64}", rows[0][key]),
-                "Inpatient event mismatch",
+                "Shared event mismatch",
             )
             extra[key] = rows[0][key]
     return dict(
