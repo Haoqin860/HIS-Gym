@@ -1,6 +1,10 @@
 {
   "family": "chartlinks",
   "selectors": [
-    "chartlinks:marley-p01-trace"
+    "chartlinks:marley-p02-trace",
+    "chartlinks:marley-p03-trace",
+    "chartlinks:marley-p04-trace",
+    "chartlinks:marley-p05-trace",
+    "chartlinks:marley-p06-trace"
   ]
 }
