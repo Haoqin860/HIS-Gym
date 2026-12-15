@@ -30,7 +30,10 @@ BUNDLE = "tabSerial and Batch Bundle"
 PART = "tabSerial and Batch Entry"
 TYPES = {True: "Material Transfer", False: "Material Receipt"}
 DYNAMIC = (DOCUMENT, DETAIL, SLE, BIN, BATCH, BUNDLE, PART)
+FY = "GYM-2026"
 FINANCE = (
+    "tabFiscal Year",
+    "tabFiscal Year Company",
     "tabGL Entry",
     "tabPayment Ledger Entry",
     "tabJournal Entry",
@@ -164,11 +167,35 @@ def _prepare_types(frappe):
     _entry_types(frappe)
 
 
+def _period(frappe, company, records):
+    # Clone setup only. No reopening, editing or bypass of an existing year.
+    first, last = "2026-01-01", "2026-12-31"
+    check(records and all(first <= r["day"] <= last for r in records), "posting_period_bounds")
+    overlaps = frappe.get_all(
+        "Fiscal Year", filters={"year_start_date": ["<=", last], "year_end_date": [">=", first]}, pluck="name"
+    )
+    check(not overlaps and not frappe.db.exists("Fiscal Year", FY), "posting_existing_period")
+    doc = frappe.get_doc(
+        dict(
+            doctype="Fiscal Year",
+            year=FY,
+            year_start_date=first,
+            year_end_date=last,
+            is_short_year=0,
+            disabled=0,
+            companies=[dict(company=company)],
+        )
+    )
+    stage("period_insert", doc.insert)
+    check(doc.name == FY, "posting_period_key")
+
+
 def _seed(frappe, records):
     company = frappe.db.get_value("Company", {}, "name")
     group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
     check(company and group and frappe.db.exists("UOM", "Nos"), "posting_master")
     _prepare_types(frappe)
+    _period(frappe, company, records)
 
     def put(doctype, key, **fields):
         check(not frappe.db.exists(doctype, key), "posting_key_collision")
@@ -637,6 +664,23 @@ class Oracle(ward.Oracle):
             check(len(cols) == len(set(cols)) and "name" in cols, "posting_table_columns")
             self.columns[t] = cols
         self.before = stage("before", self.snapshot)
+        periods = self.rows(
+            "tabFiscal Year",
+            ["name", "year_start_date", "year_end_date", "disabled", "is_short_year"],
+            "year_start_date <= '2026-12-31' AND year_end_date >= '2026-01-01'",
+        )
+        check(periods == [[FY, "2026-01-01", "2026-12-31", 0, 0]], "posting_sql_period")
+        links = self.rows(
+            "tabFiscal Year Company", ["parenttype", "parentfield", "company"], "parent=" + self.quote(FY)
+        )
+        check(
+            len(links) == 1
+            and links[0][:2] == ["Fiscal Year", "companies"]
+            and links[0][2]
+            and {h["company"] for name, h in self.before[DOCUMENT].items() if name in self.keys}
+            == {links[0][2]},
+            "posting_sql_period_firm",
+        )
         self.original = stage("read", history, self.before, self.keys)
         self.initial_witness = events.witness(profile, self.original)
         check(stage("initial_reconcile", coherent, self.before, self.original), "posting_initial_balance")

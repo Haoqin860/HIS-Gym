@@ -140,11 +140,37 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
-    def test_v2_catalog_is_empty_only(self):
+    def test_company_period_is_bounded_and_never_reopens_another_year(self):
         from types import SimpleNamespace
 
         m = self.m
-        self.assertEqual(e.VERSION, "draft-stock-v2")
+        years = []
+
+        def setup(fields):
+            return SimpleNamespace(name=fields["year"], insert=lambda: years.append(fields))
+
+        site = SimpleNamespace(
+            get_all=lambda *a, **kw: years, get_doc=setup, db=SimpleNamespace(exists=lambda *a: False)
+        )
+        with self.assertRaisesRegex(RuntimeError, "bounds"):
+            m._period(site, "demo", [{"day": "2025-12-31"}])
+        for existing in (dict(disabled=0), dict(disabled=1)):
+            years.append(existing)
+            with self.assertRaisesRegex(RuntimeError, "existing_period"):
+                m._period(site, "demo", e.events(1))
+            self.assertEqual(years, [existing])
+            years.clear()
+        m._period(site, "demo", e.events(1))
+        self.assertEqual(years[0]["companies"], [{"company": "demo"}])
+        self.assertEqual(years[0]["year_start_date"], "2026-01-01")
+        self.assertEqual(years[0]["year_end_date"], "2026-12-31")
+        self.assertTrue({"tabFiscal Year", "tabFiscal Year Company"} <= set(m.FINANCE))
+
+    def test_catalog_is_empty_only(self):
+        from types import SimpleNamespace
+
+        m = self.m
+        self.assertEqual(e.VERSION, "draft-stock-v3")
         rows = []
 
         def insert(fields):

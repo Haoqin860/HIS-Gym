@@ -9,7 +9,7 @@ import json
 from datetime import date
 from hashlib import sha256
 
-VERSION = "draft-stock-v2"
+VERSION = "draft-stock-v3"
 # Same synthetic vouchers and task conditions as v1. The setup master data differ.
 _KEY_SPACE = "draft-stock-v1"
 TRANSFER, RECEIVE = TASKS = ("UT-D7D914C8484E", "UT-B6B51027B686")
