@@ -1,7 +1,13 @@
 {
   "family": "locations",
   "selectors": [
-    "locations:gnuhealth-p01-wards",
-    "locations:gnuhealth-p01-units"
+    "locations:gnuhealth-p02-wards",
+    "locations:gnuhealth-p02-units",
+    "locations:gnuhealth-p03-wards",
+    "locations:gnuhealth-p03-units",
+    "locations:gnuhealth-p04-wards",
+    "locations:gnuhealth-p04-units",
+    "locations:gnuhealth-p05-wards",
+    "locations:gnuhealth-p05-units"
   ]
 }
