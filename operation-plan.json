@@ -1,9 +1,15 @@
 {
   "family": "laboratory",
   "selectors": [
-    "laboratory:gnuhealth-p01-result",
-    "laboratory:gnuhealth-p01-ledger",
-    "laboratory:openhospital-p01-result",
-    "laboratory:openhospital-p01-ledger"
+    "laboratory:gnuhealth-p02-result",
+    "laboratory:gnuhealth-p02-ledger",
+    "laboratory:gnuhealth-p03-result",
+    "laboratory:gnuhealth-p03-ledger",
+    "laboratory:gnuhealth-p04-result",
+    "laboratory:gnuhealth-p04-ledger",
+    "laboratory:gnuhealth-p05-result",
+    "laboratory:gnuhealth-p05-ledger",
+    "laboratory:gnuhealth-p06-result",
+    "laboratory:gnuhealth-p06-ledger"
   ]
 }
