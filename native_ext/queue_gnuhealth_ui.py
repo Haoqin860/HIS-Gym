@@ -43,7 +43,53 @@ def _open(rows, perform, probe):
     clinic.wait(
         lambda: [i for i, r in enumerate(probe("rows") or []) if r["selected"]] == [0], "queue_selection"
     )
-    perform(clinic.wait(lambda: probe("switch"), "queue_switch"))
+    if not rows[0].get("visit"):
+        perform(clinic.wait(lambda: probe("switch"), "queue_booking_switch"))
+        return
+    _open_visit(rows, perform, probe)
+
+
+def _open_visit(rows, perform, probe):
+    """Reacquire the exact selected row after Sao repaints a second tab."""
+    keys = [r["visit"] for r in rows]
+
+    def target():
+        current = probe("rows") or []
+        if [r["visit"] for r in current] != keys or [r["visit"] for r in current if r["selected"]] != keys[
+            :1
+        ]:
+            raise EpisodeError("queue_encounter_selection_changed")
+        return current[0]["click"]
+
+    for _ in range(6):
+        if control := probe("switch"):
+            target()
+            perform(control)
+            return
+        time.sleep(0.12)
+    if probe("master_scroll"):
+        perform(dict(target(), type="move"))
+        perform({"type": "scroll", "dx": 0, "dy": -420})
+        time.sleep(0.35)
+        if control := probe("switch"):
+            target()
+            perform(control)
+            return
+    # Sao trees also activate non-editable rows with two mouse clicks. Only
+    # hit the same visible cell twice. The caller must then see the form key.
+    point = target()
+    perform(point)
+    if probe("opened"):
+        return
+    current = probe("rows") or []
+    if (
+        [r["visit"] for r in current] != keys
+        or current[0]["click"] != point
+        or any(r["selected"] for r in current[1:])
+    ):
+        raise EpisodeError("queue_encounter_moved")
+    perform(point)
+    clinic.wait(lambda: probe("opened"), "queue_encounter_activate")
 
 
 class Desk(booking.Desk):

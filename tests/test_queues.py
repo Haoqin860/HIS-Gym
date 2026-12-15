@@ -143,6 +143,44 @@ except ModuleNotFoundError as exc:
 
 @unittest.skipUnless(gnu, "requires the sealed pilot")
 class SaoQueue(unittest.TestCase):
+    def test_second_tab_reacquires_visible_row_and_rejects_drift(self):
+        from unittest.mock import patch
+
+        point = {"type": "click", "x": 100, "y": 100}
+        switch = dict(point, y=55)
+        rows = [dict(visit=str(i), selected=(i == 0), click=point) for i in range(6)]
+        with patch.object(gnu.ui.time, "sleep", return_value=None):
+            for mode in ("switch", "scroll", "double", "moved", "reorder", "competing"):
+                actions = []
+
+                def probe(name):
+                    if name == "rows":
+                        if mode == "reorder":
+                            return rows[::-1]
+                        if actions and mode == "moved":
+                            return [dict(rows[0], click=dict(point, y=200)), *rows[1:]]
+                        if actions and mode == "competing":
+                            return [rows[0], dict(rows[1], selected=True), *rows[2:]]
+                        return rows
+                    if name == "switch" and (mode == "switch" or mode == "scroll" and len(actions) == 2):
+                        return switch
+                    if name == "master_scroll":
+                        return mode == "scroll"
+                    if name == "opened":
+                        return actions == [point, point]
+
+                if mode in ("moved", "reorder", "competing"):
+                    with self.assertRaisesRegex(gnu.ui.EpisodeError, "queue_encounter"):
+                        gnu.ui._open_visit(rows, actions.append, probe)
+                    self.assertLessEqual(len(actions), 1)
+                else:
+                    gnu.ui._open_visit(rows, actions.append, probe)
+                    if mode == "double":
+                        self.assertEqual(actions, [point, point])
+                    else:
+                        self.assertEqual(actions[-1], switch)
+                        self.assertEqual(len(actions), 3 if mode == "scroll" else 1)
+
     def test_checked_appointment_detail_must_be_unambiguous(self):
         value = "A12ABCD89"
         display = [("", value), ("", "Checked in")]
