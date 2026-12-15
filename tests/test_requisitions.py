@@ -261,5 +261,22 @@ class Inputs(unittest.TestCase):
                 tab.locator(".form-layout").evaluate("e=>e.removeAttribute('style')")
                 tab.evaluate("window.scrollTo(0,0)")
                 self.assertNotIn("value", priority() or {})
+                where = "/app/lab-test-template/Panel-aabb1234-2"
+                tab.goto("http://localhost" + where)
+
+                def template():
+                    return tab.evaluate(
+                        "([s,p])=>new Function(s)('field',p,'lab_test_name')", [ui._VIEW, where]
+                    )
+
+                tab.set_content("""<div class="page-head"><b>Panel-aabb1234-2</b></div>
+                     <div class="form-layout">Form <div data-fieldname="lab_test_name" hidden>Panel-aabb1234-2</div></div>""")
+                self.assertEqual(template(), dict(value="Panel-aabb1234-2"))
+                tab.locator("b").evaluate("e=>e.innerText='Panel-aabb1234-1'")
+                self.assertNotIn("value", template() or {})
+                tab.locator("b").evaluate("e=>{e.innerText='Panel-aabb1234-2';e.hidden=true}")
+                self.assertNotIn("value", template() or {})
+                tab.locator("b").evaluate("e=>{e.hidden=false;e.innerHTML+=' <i>Panel-aabb1234-1</i>'}")
+                self.assertNotIn("value", template() or {})
             finally:
                 browser.close()

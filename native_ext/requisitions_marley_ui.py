@@ -99,27 +99,30 @@ function painted(element){
    rendered(element,box(element))
 }
 const topBlocks=all(".page-head,#navbar-breadcrumbs,.breadcrumb,.form-sidebar,.form-layout [data-fieldname=name]").filter(box);
-function codeInForm(){
+function codeInForm(template=false){
+ const pattern=template?/^Panel-[a-f0-9]{8}-[12]$/:/^B[a-f0-9]{14}$/;
+ const base=template?"/app/lab-test-template/":"/app/service-request/";
  const seen=new Set();
  for(const b of topBlocks){
     const walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
     while(walker.nextNode()){
         const node=walker.currentNode, s=node.data.trim();
-        if(!/^B[a-f0-9]{14}$/.test(s))continue;
+        if(!pattern.test(s))continue;
         const range=new Range();
         range.setStart(node,node.data.indexOf(s));
         range.setEnd(node,node.data.indexOf(s)+s.length);
-        if(rendered(node.parentElement,range.getBoundingClientRect()))seen.add(s);
+        if(rendered(node.parentElement,range.getBoundingClientRect())&&
+          (!template||rangeReason(node.parentElement,range.getBoundingClientRect())==="clear"))seen.add(s);
     }
     if(b.matches("[data-fieldname=name]")){
        for(const c of all("input:not([type=hidden]):not([type=password])",b)){
-          if((c.disabled||c.readOnly)&&painted(c)&&/^B[a-f0-9]{14}$/.test(c.value))seen.add(c.value)
+          if((c.disabled||c.readOnly)&&painted(c)&&pattern.test(c.value))seen.add(c.value)
        }
     }
  }
  if(seen.size!==1)return null;
  const code=[...seen][0];
- return path==="/app/service-request/"+code?code:null
+ return path===base+code?code:null
 }
 if(phase==="fieldstate"){
  const fields=all(".form-layout [data-fieldname='"+key+"']").filter(e=>!e.closest(".grid-row"));
@@ -169,6 +172,14 @@ if(phase==="after"||phase==="initial"||phase==="rebound"){
  return {order,route:path,submitted:topBlocks.some(b=>token(b,/\bSubmitted\b/i))}
 }
 if(path!==expected||!all(".form-layout").some(box))return null;
+if(phase==="field"&&key==="lab_test_name"&&path.startsWith("/app/lab-test-template/")){
+ // This template's document name is its unique test name. On submitted
+ // records Frappe can show it only as the visible title/breadcrumb.
+ // Never derive the value from the URL or from the preceding order.
+ const visibleTitle=codeInForm(true);
+ if(visibleTitle)return {value:visibleTitle};
+ if(window.scrollY>0)return {action:{type:"scroll",dx:0,dy:-520}}
+}
 if(phase==="adjacent"){
  const dir=key==="previous"?"prev":"next";
  const opts=all(".page-head button."+dir+"-doc").filter(b=>!b.disabled&&click(b));
