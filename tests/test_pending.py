@@ -319,3 +319,31 @@ class Native(unittest.TestCase):
             o.receipts = {(model, "foreign"): None}
             o.seen = lambda: {(model, "foreign"): json.dumps([o.actor])}
             self.assertFalse(o.seen_ok())
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_only_auxiliary_status_dictionary_notices_can_be_closed(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page()
+
+                def try_close(msg, phase="list"):
+                    page.set_content(
+                        '<div class="modal"><div class="modal-header"><button aria-label="Close">X</button></div>'
+                        + msg
+                        + "</div>"
+                    )
+                    return page.evaluate(
+                        "([s,phase])=>new Function(s)(phase,'order',null,null)", [self.ui._VIEW, phase]
+                    )
+
+                msg = "Not permitted for DocType Code Value"
+                self.assertEqual(try_close(msg)["notice"]["type"], "click")
+                self.assertIsNone(try_close(msg, "trace"))
+                for denied in ("Service Request", "Patient", "Lab Test", "save", "write", "create"):
+                    self.assertIsNone(try_close(msg + " " + denied))
+                self.assertIsNone(try_close("You are not permitted for Service Request"))
+            finally:
+                browser.close()

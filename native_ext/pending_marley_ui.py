@@ -126,6 +126,18 @@ if(phase==="state"){
    rows.length>4?"many":String(rows.length),
    !w.length?"absent":!shown.length?"hidden":!ready.length?"blank":ready.some(painted)?"format":"clip"].join("_");
 }
+// Desk may ask to look up the optional status dictionary while
+// drawing this queue. Close only that notice. Never read the dictionary,
+// alter permissions, dismiss a denied request, or waive a required field.
+if(modal.length===1 && kind==="order" && ["list","open","field","back"].includes(phase)){
+ const pane=modal[0], msg=text(pane).replace(/\s+/g," ");
+ if(/\bCode (?:Value|System)\b/i.test(msg)&&/permi|denied|authori/i.test(msg)&&
+       !/service request|patient|encounter|lab test|practitioner|create|save|submit|delete|write|update|are you sure/i.test(msg)){
+    const close=all('.modal-header .btn-modal-close,.modal-header [data-dismiss=modal],.modal-header button[aria-label=Close]',pane)
+      .filter(e=>click(e)&&!e.disabled);
+    if(close.length===1)return {notice:click(close[0])};
+ }
+}
 if(modal.length||overlay.length)return null;
 if(phase==="trace"){
  if(!doc||!form)return null;
@@ -268,9 +280,17 @@ class Desk(ward.Desk):
         self.probe("list", "report")
         self.steps = self.reference()
 
+    def request(self, phase, kind, path=None, name=None):
+        for _ in range(3):
+            result = self.probe(phase, kind, path, name)
+            if not isinstance(result, dict) or "notice" not in result:
+                return result
+            yield dict(action=result["notice"])
+        raise shared._Diagnostic("pending_repeated_dictionary_notice")
+
     def field(self, kind, path, name):
         for _ in range(12):
-            step = self.probe("field", kind, path, name)
+            step = yield from self.request("field", kind, path, name)
             if "value" in step:
                 return step["value"]
             yield step
@@ -278,19 +298,20 @@ class Desk(ward.Desk):
 
     def forms(self, kind, names):
         docs = []
-        routes = [r["route"] for r in self.probe("list", kind)]
+        entries = yield from self.request("list", kind)
+        routes = [r["route"] for r in entries]
         check(len(set(routes)) == SIZE[kind], "pending_distinct")
         for i, path in enumerate(routes):
-            current = self.probe("list", kind)
+            current = yield from self.request("list", kind)
             check(sorted(routes) == sorted(r["route"] for r in current), "pending_queue_changed")
             yield {"action": next(r["action"] for r in current if r["route"] == path)}
-            self.probe("open", kind, path)
+            yield from self.request("open", kind, path)
             doc = {}
             for name in names:
                 doc[name] = yield from self.field(kind, path, name)
             docs.append(doc)
             if i + 1 < len(routes):
-                yield self.probe("back", kind, path)
+                yield (yield from self.request("back", kind, path))
         return docs, routes[-1]
 
     def reference(self):
@@ -298,8 +319,8 @@ class Desk(ward.Desk):
         step = self.probe("orders", "report", path)
         if "route" in step:
             yield {"action": step["action"]}
-            self.probe("open", "order", step["route"])
-            yield self.probe("back", "order", step["route"])
+            yield from self.request("open", "order", step["route"])
+            yield (yield from self.request("back", "order", step["route"]))
         else:
             yield {"action": step["search"]}
             yield {"action": dict(type="type", text="Service Request")}
