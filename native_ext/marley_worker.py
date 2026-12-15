@@ -1,6 +1,6 @@
 """Private Marley S017 worker, mounted alongside the pinned pilot in the disposable jail."""
 import base64
-from datetime import datetime
+from datetime import date, datetime
 import json
 import os
 from pathlib import Path
@@ -8,6 +8,7 @@ import re
 import secrets
 import socket
 import sys
+import unicodedata
 from urllib.parse import quote, urlencode
 
 if __package__:  # offline unit checks
@@ -22,7 +23,15 @@ TABLES = (*marley.PROTECTED_TABLES, "tabContact", "tabContact Phone", "tabDynami
           "tabSales Invoice Item", "tabFee Validity", "tabFee Validity Reference", "tabPayment Entry",
           "tabPayment Entry Reference", "tabCustomer", "tabHealthcare Practitioner",
           "tabMedical Department", "tabGL Entry", "tabPayment Ledger Entry", "tabRole", "tabDocPerm")
-check = marley._require
+
+
+class _Diagnostic(RuntimeError):
+    """Fixed worker messages safe to report across the controller boundary."""
+
+
+def check(ok, reason):
+    if not ok:
+        raise _Diagnostic(reason)
 
 
 def _cohort(hospital, inputs):
@@ -268,19 +277,64 @@ return {type: "press", key: "Alt+ArrowLeft"};
 """
 
 
+_DAY = r"[0-9]{1,2}(?:st|nd|rd|th)?"
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_SEP = r"[\s,./\-]+"
+_DATE = re.compile(
+    rf"(?<!\w)(?:[0-9]{{4}}{_SEP}[0-9]{{1,2}}{_SEP}[0-9]{{1,2}}"
+    rf"|[0-9]{{1,2}}{_SEP}[0-9]{{1,2}}{_SEP}[0-9]{{4}}"
+    rf"|{_DAY}{_SEP}{_MONTH}{_SEP}[0-9]{{4}}"
+    rf"|{_MONTH}{_SEP}{_DAY}{_SEP}[0-9]{{4}}"
+    rf"|[0-9]{{4}}{_SEP}{_MONTH}{_SEP}{_DAY})(?!\w)", re.I)
+
+
+def _displayed_date(value, date_format):
+    # A read-only control can also contain a formatted age. Require exactly
+    # one explicit complete date, never infer its year from relative text.
+    order = "".join(re.findall(r"y+|m+|d+", str(date_format).lower()))
+    order = re.sub(r"(.)\1+", r"\1", order)
+    check(order in {"dmy", "mdy", "ymd"}, "Marley dob unsupported site format")
+    matches = _DATE.findall(value)
+    if not matches:
+        kind = "text" if re.search("[A-Za-z]", value) else "numeric" if re.search("[0-9]", value) else "other"
+        raise _Diagnostic(f"Marley dob missing full date {kind} site {order}")
+    check(len(matches) == 1, "Marley dob multiple visible dates")
+    parts = re.split(_SEP, matches[0])
+    named = next((i for i, part in enumerate(parts) if part.isalpha()), None)
+    if named is not None:
+        for fmt in ("%b", "%B"):
+            try:
+                parts[named] = str(datetime.strptime(parts[named], fmt).month)
+                break
+            except ValueError:
+                continue
+        else:
+            raise _Diagnostic("Marley dob unknown month name")
+        order = "mdy" if named == 0 else "ymd" if len(parts[0]) == 4 and parts[0].isdigit() else "dmy"
+    elif len(parts[0]) == 4:
+        order = "ymd"
+    else:
+        check(order in {"dmy", "mdy"}, "Marley dob year position disagrees")
+    fields = dict(zip(order, (int(re.sub("[a-z]+$", "", p.lower())) for p in parts), strict=True))
+    try:
+        return date(fields["y"], fields["m"], fields["d"]).isoformat()
+    except ValueError:
+        raise _Diagnostic(f"Marley dob invalid calendar {order}") from None
+
+
 def _parse(field, value, date_format):
+    value = unicodedata.normalize("NFKC", value).translate(
+        str.maketrans("‐‑–−", "----", "\u200b\u200e\u200f\ufeff")).strip()
     if field == "code":
         check(re.fullmatch("[0-9]{8}", value), "Marley chart identifier not visible")
         return value
     if field == "mobile":
         digits = re.sub(r"[\s().-]", "", value)
-        check(re.fullmatch("[0-9]{11}", digits), "Marley incomplete mobile")
+        check(re.fullmatch("[0-9]{11}", digits),
+              "Marley mobile incomplete digits" if digits.isascii() and digits.isdecimal()
+              else "Marley mobile decorated or masked")
         return digits
-    fmt = str(date_format).lower().replace("yyyy", "%Y").replace("mm", "%m").replace("dd", "%d")
-    try:
-        return datetime.strptime(value, fmt).date().isoformat()
-    except ValueError:
-        raise RuntimeError("Marley unrecognized displayed date") from None
+    return _displayed_date(value, date_format)
 
 
 class Desk:
@@ -403,20 +457,12 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     oracle = Oracle(lambda query: sql(query, base.DB), rows)
     marley._send(output, {"value": {"baseline": baseline, "cohort": marley._sha(
         json.dumps(oracle.expected, separators=(",", ":")).encode()), "role": ROLE}})
-    desk = None
-    for line in sys.stdin:
-        msg = json.loads(line)
+    desk = browser = sid = None
+
+    def handle(msg):
+        nonlocal desk, browser, sid
         op = msg["operation"]
         value = None
-        if op == "close":
-            # The pilot worker stops its children in finally. Confirm exit here
-            # as well, before the controller removes the private mount.
-            for process in reversed(base.children):
-                base.stop(process)
-                check(process.poll() is not None, "Marley worker still active")
-            base.children.clear()
-            marley._send(output, {"value": True})
-            return
         if op == "enter":
             check(desk is None, "Marley duplicate login")
             stage.write_text("desk startup")
@@ -458,7 +504,42 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
                 value = browser.evaluate(_BACK)
             else:
                 raise RuntimeError("Marley unsupported operation")
-        marley._send(output, {"value": value})
+        return value
+
+    _commands(base, handle, sys.stdin, output)
+
+
+def _commands(base, handle, requests, output):
+    """Keep a failed trial alive for the runner's diagnostic frame and close RPC."""
+    failed = False
+    for line in requests:
+        msg = json.loads(line)
+        op = msg["operation"]
+        if op == "close":
+            for process in reversed(base.children):
+                base.stop(process)
+                check(process.poll() is not None, "Marley worker still active")
+            base.children.clear()
+            marley._send(output, {"value": True})
+            return
+        try:
+            check(not failed or op == "observe", "Marley trial already failed")
+            response = {"value": handle(msg)}
+        except Exception as exc:
+            failed = True
+            # Fixed diagnostics only. No control contents, private paths or SQL.
+            if isinstance(exc, _Diagnostic) or (isinstance(exc, TimeoutError) and str(exc) in {
+                "Marley visible code unavailable", "Marley visible dob unavailable",
+                "Marley visible mobile unavailable", "Marley two visible Patient links unavailable",
+                "Marley Desk startup",
+            }):
+                diagnostic = str(exc)
+            else:
+                stage = op if op in {"enter", "verify", "observe", "act", "row", "visible", "back"} else "command"
+                diagnostic = "Marley " + stage + (" timeout" if isinstance(exc, TimeoutError) else " failed")
+            marley._send(output, {"error": diagnostic})
+        else:
+            marley._send(output, response)
 
 
 if __name__ == "__main__":

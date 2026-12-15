@@ -97,6 +97,12 @@ def main():
     names = plan["names"]
     require(names and len(names) == len(set(names)) and all(parse(n) for n in names), "Invalid grid")
     progress(phase="preflight", step=0, of=2, unit="checks")
+    if plan.get("reconcile"):
+        from .recovery import audit
+        previous = audit(evidence_store)
+        event("PREVIOUS_EVIDENCE", previous)
+        require(all(previous[k] == 0 for k in ("reader_scratch","reader_workers","reader_mounts")),
+                "Reader cleanup not verified")
     pin = lock(ROOT)
     versions = inventory(PROJECT / "benchmarks" / RELEASE)
     require(site_pins() == {k: v["component_manifest_sha256"] for k, v in versions.items()}, "Hospital pins")

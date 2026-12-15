@@ -3,5 +3,6 @@
     "index:openhospital-p01-c04",
     "index:marley-p01-c04",
     "index:gnuhealth-p01-c04"
-  ]
+  ],
+  "reconcile": true
 }

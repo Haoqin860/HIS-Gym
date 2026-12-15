@@ -1,5 +1,7 @@
 """Offline checks with synthetic SQLite rows and fake Swing controls only."""
 
+import base64
+import re
 import sqlite3
 import unittest
 from pathlib import Path
@@ -236,8 +238,71 @@ class OpenHospitalReader(unittest.TestCase):
         self.assertTrue(result == [{**row, "code": str(row["code"])} for row in visible])
         self.assertEqual([a["x"] for a in actions], [10, 22, 72, 11, 22, 72])
         r._visible_profile = Mock(return_value=visible[-1])
-        with self.assertRaisesRegex(ValueError, "oh_wrong_modal"):
+        with self.assertRaisesRegex(adapter.EpisodeError, "oh_wrong_modal"):
             r.reference(perform)
+
+    def test_visible_target_fields_without_unrelated_demographics(self):
+        r = reader(1, 4)
+        r._sql = Mock(side_effect=AssertionError("No SQL in the reference"))
+        row = r.rows[0]
+        display = {"code": row["PAT_ID"], "birthDate": "/".join(reversed(row["PAT_BDATE"].split("-"))),
+                   "telephone": row["PAT_TELE"], "address": "", "city": ""}
+        packet = "".join(f"{k}\t{base64.b64encode(v.encode()).decode()}\n" for k, v in display.items())
+        r.session = Mock()
+        response, request = Mock(), Mock()
+        r.session.__truediv__ = Mock(side_effect=[request, response])
+        r._view = Mock(return_value=[component("window", "", window=identity.EDITOR)])
+        response.is_file.return_value = True
+        response.read_text.return_value = packet
+        result = r._visible_profile()
+        self.assertTrue(result == {"code": row["PAT_ID"], "birthDate": row["PAT_BDATE"],
+                                   "telephone": row["PAT_TELE"]})
+        request.touch.assert_called_once_with(mode=0o600)
+        self.assertEqual(response.unlink.call_count, 2)
+        for name in ("code", "birthDate", "telephone"):
+            filtered = "\n".join(line for line in packet.splitlines() if not line.startswith(name + "\t"))
+            result, diagnostic = adapter._read_form(filtered)
+            self.assertIsNone(result)
+            self.assertRegex(diagnostic, "^oh_profile_missing_(code|date|phone)$")
+        with self.assertRaisesRegex(adapter.EpisodeError, "oh_profile_schema"):
+            adapter._read_form(packet + packet)
+        with self.assertRaisesRegex(adapter.EpisodeError, "oh_profile_encoding"):
+            adapter._read_form("code\t!")
+
+    def test_sanitized_stage_diagnostics(self):
+        r = reader()
+        r._wait = lambda probe, *args, **kw: probe()
+        for windows, reason in [([], "no_window"), ([identity.VIEW], "browser_only"),
+                                (["JDialog"], "other_dialog"), (["PatientInsert"], "basic"),
+                                ([identity.EDITOR] * 2, "ambiguous"), (["Login"], "login")]:
+            r._view = Mock(return_value=[component("window", "redact", window=w) for w in windows])
+            with self.assertRaises(adapter.EpisodeError) as caught:
+                r._visible_profile()
+            self.assertEqual(str(caught.exception), "oh_editor_" + reason)
+            self.assertTrue(re.fullmatch(r"oh_[a-zA-Z_ ()-]{1,110}", str(caught.exception)))
+        with patch.object(oh.Adapter, "_wait", side_effect=adapter.EpisodeError(
+                "OpenHospital did not reach the Cancel button (redact)")):
+            with self.assertRaisesRegex(adapter.EpisodeError, "^oh_cancel_button$"):
+                reader()._button("Cancel", identity.EDITOR)
+
+    def test_teardown_guards_unowned_session_and_checks_process_group(self):
+        r = reader()
+        r.session = r.work / "unrelated"
+        with patch.object(oh.shutil, "rmtree") as remove, patch.object(adapter.os.path, "lexists", return_value=True):
+            with self.assertRaises(adapter.OpenHospitalSessionRemaining):
+                r.close()
+            remove.assert_not_called()
+        for state in (ProcessLookupError, PermissionError, None):
+            process = Mock()
+            process.poll.return_value = 0
+            r.services = [("mock", process)]
+            with patch.object(adapter.os, "killpg", side_effect=state) as probe:
+                if state is ProcessLookupError:
+                    r.close()
+                else:
+                    with self.assertRaises(adapter.OpenHospitalCleanupError):
+                        r.close()
+                probe.assert_called_once_with(process.pid, 0)
 
     def test_teardown_detects_live_process(self):
         r = reader()
@@ -245,6 +310,6 @@ class OpenHospitalReader(unittest.TestCase):
         process.poll.return_value = None
         r.services = [("mock", process)]
         with patch.object(oh.Adapter, "close", side_effect=r.services.clear):
-            with self.assertRaisesRegex(ValueError, "oh_teardown"):
+            with self.assertRaises(adapter.OpenHospitalProcessRemaining):
                 r.close()
         self.assertFalse(r._ready)

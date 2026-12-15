@@ -6,11 +6,13 @@ disabled and soft-deleted, so this does not isolate the effect of PAT_ACTIVE.
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import subprocess
+import time
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from pilot import openhospital as oh
@@ -27,7 +29,22 @@ _PINS = {
 }
 # The native patient entity expects primitive characters even for nullable flags.
 _FLAGS = ("PAT_MOTH", "PAT_FATH", "PAT_ESTA", "PAT_PTOGE")
-_RECIPE = "S017-gui-v3-openhospital-1"
+_KEYSPACE = "S017-gui-v3-openhospital-1"
+_RECIPE = "S017-gui-v3-openhospital-2"
+_STAMP = "2026-01-01 00:00:00"
+
+
+# The pinned runner stores only the exception class if close() fails.
+class OpenHospitalCleanupError(EpisodeError):
+    pass
+
+
+class OpenHospitalProcessRemaining(OpenHospitalCleanupError):
+    pass
+
+
+class OpenHospitalSessionRemaining(OpenHospitalCleanupError):
+    pass
 
 
 @contextmanager
@@ -60,12 +77,17 @@ def _seed(profile, pattern):
                 and date.fromisoformat(dob).isoformat() == dob and case["active"] is (i < 2),
                 "oh_fixture_format")
         first, second = name.split()
-        key = fingerprint([_RECIPE, VERSION, profile, pattern, i])
+        key = fingerprint([_KEYSPACE, VERSION, profile, pattern, i])
         rows.append({
             "PAT_ID": str(10000 + int(key[:10], 16) % 90000),
             "PAT_FNAME": first, "PAT_SNAME": second, "PAT_NAME": name,
             "PAT_BDATE": dob, "PAT_TELE": tel, "PAT_SEX": "F",
             "PAT_ADDR": "Synthetic", "PAT_CITY": "Test", "PAT_AGE": str(2026 - int(dob[:4])),
+            # Use empty optional form values and deterministic creation metadata.
+            # A minimal API insert otherwise leaves nulls and untranslated combo defaults.
+            "PAT_PROFESSION": "", "PAT_MAR_STAT": "", "PAT_NOTE": "", "PAT_NEXT_KIN": "",
+            "PAT_CREATED_BY": "fixture", "PAT_LAST_MODIFIED_BY": "fixture",
+            "PAT_CREATED_DATE": _STAMP, "PAT_LAST_MODIFIED_DATE": _STAMP,
             **dict.fromkeys(_FLAGS, "N"),
             "PAT_ACTIVE": "1" if case["active"] else "0",
             "PAT_DELETED": "N" if case["active"] else "Y",
@@ -77,6 +99,35 @@ def _seed(profile, pattern):
 
 def _hex(text):
     return text.encode().hex().upper()
+
+
+def _read_form(payload):
+    """Decode only S017 fields in the pinned visible-component response."""
+    fields = {}
+    seen = set()
+    try:
+        for line in payload.splitlines():
+            name, encoded = line.split("\t", 1)
+            if name not in identity.PROFILE_FIELDS or name in seen:
+                raise EpisodeError("oh_profile_schema")
+            seen.add(name)
+            if name in ("code", "birthDate", "telephone"):
+                fields[name] = base64.b64decode(encoded, validate=True).decode("ascii")
+    except ValueError:
+        raise EpisodeError("oh_profile_encoding") from None
+    missing = [label for key, label in (("code", "code"), ("birthDate", "date"), ("telephone", "phone"))
+               if not fields.get(key)]
+    if missing:
+        return None, "oh_profile_missing_" + "_".join(missing)
+    if not re.fullmatch(r"[0-9]+", fields["code"]):
+        raise EpisodeError("oh_profile_code_format")
+    if not re.fullmatch(r"[0-9]{11}", fields["telephone"]):
+        raise EpisodeError("oh_profile_phone_format")
+    try:
+        fields["birthDate"] = datetime.strptime(fields["birthDate"], "%d/%m/%Y").date().isoformat()
+    except ValueError:
+        raise EpisodeError("oh_profile_date_format") from None
+    return fields, None
 
 
 def _protected(fields, before, after):
@@ -206,6 +257,76 @@ class Reader(identity.Adapter):
         with _private_io("oh_swing_io"):
             return super()._view()
 
+    def _wait(self, probe, description, **options):
+        # Never copy arbitrary observer output into a calibration gate.
+        try:
+            return super()._wait(probe, description, **options)
+        except EpisodeError as exc:
+            if not str(exc).startswith("OpenHospital did not reach "):
+                raise
+            gates = {
+                "the Edit button": "oh_edit_button",
+                "the Cancel button": "oh_cancel_button",
+                "the native staff login": "oh_login_form",
+                "the Admission/Patient button after login": "oh_login_menu",
+                "the Admission/Patient button": "oh_admission_button",
+            }
+            if description in {"oh_native_pair", "oh_visible_pair", "oh_visible_code", "oh_cancel"}:
+                raise EpisodeError(description) from None
+            raise EpisodeError(gates.get(description, "oh_wait_timeout")) from None
+
+    def _editor(self):
+        controls = self._view()
+        windows = [c.window for c in controls if c.kind == "window"]
+        if any(c.kind == "password" or c.window == "Login" for c in controls):
+            raise EpisodeError("oh_editor_login")
+        if windows.count(identity.EDITOR) > 1:
+            raise EpisodeError("oh_editor_ambiguous")
+        if identity.EDITOR in windows:
+            return True
+        if "PatientInsert" in windows:
+            raise EpisodeError("oh_editor_basic")
+        if any(name not in {"MainMenu", identity.VIEW} for name in windows):
+            self._editor_gate = "oh_editor_other_dialog"
+        elif identity.VIEW in windows:
+            self._editor_gate = "oh_editor_browser_only"
+        else:
+            self._editor_gate = "oh_editor_no_window"
+        return False
+
+    def _visible_profile(self):
+        # The original P01 reader also waited for unrelated demographic fields.
+        # Keep the same pinned read-only agent and require the exact three S017 fields.
+        self._editor_gate = "oh_editor_no_window"
+        if not self._wait(self._editor, "oh_editor", seconds=8, required=False):
+            raise EpisodeError(self._editor_gate)
+        request = self.session / "swing.profile.request"
+        response = self.session / "swing.profile"
+        gate = "oh_profile_no_response"
+
+        def read():
+            nonlocal gate
+            response.unlink(missing_ok=True)
+            request.touch(mode=0o600)
+            deadline = time.monotonic() + 1.5
+            while not response.is_file():
+                if time.monotonic() >= deadline:
+                    return None
+                time.sleep(0.05)
+            try:
+                payload = response.read_text(encoding="ascii")
+            except UnicodeError:
+                raise EpisodeError("oh_profile_encoding") from None
+            finally:
+                response.unlink(missing_ok=True)
+            fields, gate = _read_form(payload)
+            return fields
+
+        profile = self._wait(read, "oh_profile", seconds=8, required=False)
+        if not profile:
+            raise EpisodeError(gate)
+        return profile
+
     def enter(self):
         require(self._binding is not None and self.baseline is None, "oh_session")
         # Inherited login permits one retry only while the Login form is present
@@ -239,12 +360,16 @@ class Reader(identity.Adapter):
             perform(self._button("Edit", identity.VIEW).click())
             with _private_io("oh_profile_io"):
                 profile = self._visible_profile()
-            require(str(profile["code"]) == row.label, "oh_wrong_modal")
+            if str(profile["code"]) != row.label:
+                raise EpisodeError("oh_wrong_modal")
             observed.append({"code": row.label, "birthDate": profile["birthDate"],
                              "telephone": profile["telephone"]})
             cancel = self._button("Cancel", identity.EDITOR).click()
             # The pinned agent returns component-relative coordinates for this X11 dialog.
-            x, y = self.xinput.window_origin("Edit Patient")
+            try:
+                x, y = self.xinput.window_origin("Edit Patient")
+            except EpisodeError:
+                raise EpisodeError("oh_cancel_origin") from None
             cancel["x"] += x
             cancel["y"] += y
             perform(cancel)
@@ -272,10 +397,31 @@ class Reader(identity.Adapter):
         session = self.session
         services = tuple(self.services)
         try:
-            with _private_io("oh_cleanup_io"):
+            # The upstream close removes its session recursively. Never pass a
+            # replaced symlink, arbitrary parent or shared runtime cache to it.
+            if session is not None and (session.parent != self.work or session.is_symlink()
+                                        or not re.fullmatch("openhospital-[0-9a-f]{10}", session.name)):
+                self.session = None
+            try:
                 super().close()
-            require(self.xinput is None and not self.services and all(p.poll() is not None for _, p in services)
-                    and (session is None or not os.path.lexists(session)), "oh_teardown")
+            except (OSError, subprocess.SubprocessError):
+                raise OpenHospitalCleanupError("oh_cleanup_io") from None
+            if self.xinput is not None or self.services:
+                raise OpenHospitalCleanupError("oh_cleanup_handles")
+            for _, proc in services:
+                if proc.poll() is None:
+                    raise OpenHospitalProcessRemaining("oh_cleanup_process")
+                # Each pinned service starts its own session. Probe existence
+                # without signalling a survivor or matching by process name.
+                try:
+                    os.killpg(proc.pid, 0)
+                except ProcessLookupError:
+                    continue
+                except OSError:
+                    raise OpenHospitalCleanupError("oh_cleanup_group_unknown") from None
+                raise OpenHospitalProcessRemaining("oh_cleanup_group")
+            if session is not None and os.path.lexists(session):
+                raise OpenHospitalSessionRemaining("oh_cleanup_session")
         finally:
             self.staff_password = self.db_password = None
             self._before_login = self.baseline = self.initial = None

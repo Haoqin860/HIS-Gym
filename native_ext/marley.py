@@ -12,6 +12,19 @@ _PILOT = "c9441ef704477b4f67f4da7a207cd259acb86ae586df10eb0234c3c39ff85893"
 _NOTE = "a5b471eefae5302fd3b174994e07b8e63d5f683ff2fb886131eab2f7f0fc79e8"
 
 
+# The pinned runner retains only the exception class on teardown failure.
+class MarleyShutdownAckError(EpisodeError):
+    pass
+
+
+class MarleyWorkerExitError(EpisodeError):
+    pass
+
+
+class MarleyScratchError(EpisodeError):
+    pass
+
+
 def _command(root, case, sandbox):
     """Preserve the pinned pilot's mount restrictions and cache validation."""
     sibling = root.parent / "yangwang"
@@ -77,6 +90,7 @@ class Reader:
         self.root, self.work = root.resolve(), work.absolute()
         self.process = self.scratch = self.initial = self.screen = None
         self.entered = False
+        self._cleanup_error = None
 
     def reset(self):
         self.close()
@@ -141,16 +155,34 @@ class Reader:
         return self._call("verify")
 
     def close(self):
+        if self._cleanup_error is not None:
+            raise self._cleanup_error("marley_cleanup_unverified")
         process = self.process
         directory = Path(self.scratch.name) if self.scratch is not None else None
-        try:
+        acknowledged = process is None or self.initial is None
+        if not acknowledged:
             try:
-                if process is not None and self.initial is not None:
-                    require(self._call("close", timeout=25) is True, "marley_shutdown")
-            finally:
-                self.screen = None
-                marley.Adapter.close(self)
-            require(process is None or process.returncode == 0, "marley_worker_exit")
-            require(directory is None or not directory.exists(), "marley_scratch_remains")
+                acknowledged = self._call("close", timeout=25) is True
+            except Exception:
+                # Still reap the launcher and clean its private mount.
+                pass
+        self.screen = None
+        try:
+            marley.Adapter.close(self)
         except Exception:
-            raise EpisodeError("marley_cleanup_unverified") from None
+            self._cleanup_error = MarleyWorkerExitError
+        if process is not None and process.returncode != 0:
+            self._cleanup_error = MarleyWorkerExitError
+        if directory is not None:
+            try:
+                directory.lstat()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                self._cleanup_error = MarleyScratchError
+            else:
+                self._cleanup_error = MarleyScratchError
+        if not acknowledged and self._cleanup_error is None:
+            self._cleanup_error = MarleyShutdownAckError
+        if self._cleanup_error is not None:
+            raise self._cleanup_error("marley_cleanup_unverified")

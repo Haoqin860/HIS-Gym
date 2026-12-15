@@ -220,3 +220,73 @@ class MarleyReader(unittest.TestCase):
         r._call.return_value = True
         with self.assertRaisesRegex(adapter.EpisodeError, "cleanup_unverified"):
             r.close()
+
+    def test_visible_dates_with_age_or_localized_formatting(self):
+        from datetime import date
+        row = cases(reader(pattern=4))[0]
+        birth = date.fromisoformat(row[2])
+        for fmt, rendered in (("dd-mm-yyyy", "%d/%m/%Y\n(age shown)"),
+                              ("mm/dd/yyyy", "%m.%d.%Y"), ("dd-mm-yyyy", "%Y-%m-%d"),
+                              ("yyyy-mm-dd", "%B %d, %Y"), ("dd-mm-yyyy", "%d %b, %Y"),
+                              ("yyyy-mm-dd", "%Y %b %d"), ("dd-mm-yyyy", "%d‑%m‑%Y")):
+            self.assertTrue(worker._parse("dob", birth.strftime(rendered), fmt) == row[2])
+
+    def test_ambiguous_or_incomplete_date_fails_without_echo(self):
+        rows = cases(reader())
+        for bad in ("age only", "XX-XX-XXXX", "31-02-2000", " ".join(x[2] for x in rows)):
+            with self.assertRaisesRegex(RuntimeError, "^Marley dob [a-zA-Z ]+$") as caught:
+                worker._parse("dob", bad, "dd-mm-yyyy")
+            self.assertNotIn(bad, str(caught.exception))
+
+    def test_failed_read_allows_only_diagnostic_frame_and_checked_shutdown(self):
+        from io import StringIO
+        base = Mock()
+        child = Mock()
+        child.poll.return_value = 0
+        base.children = [child]
+        out = StringIO()
+        def handle(msg):
+            if msg["operation"] == "visible":
+                worker._parse("dob", "redacted", "dd-mm-yyyy")
+            self.assertEqual(msg["operation"], "observe")
+            return "frame"
+        sequence = ("visible", "observe", "verify", "act", "close")
+        worker._commands(base, handle, (json.dumps({"operation": k}) for k in sequence), out)
+        responses = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(responses[0], {"error": "Marley dob missing full date text site dmy"})
+        self.assertEqual(responses[1], {"value": "frame"})
+        self.assertTrue(all("error" in item for item in responses[2:4]))
+        self.assertEqual(responses[-1], {"value": True})
+        base.stop.assert_called_once_with(child)
+        self.assertFalse(base.children)
+
+    def test_worker_keeps_unknown_text_private_and_refuses_live_children(self):
+        from io import StringIO
+        child = Mock()
+        child.poll.return_value = None
+        base = Mock(children=[child])
+        out = StringIO()
+        request = [json.dumps({"operation": k}) for k in ("visible", "close")]
+        handler = Mock(side_effect=RuntimeError("Marley dob arbitrary private native text"))
+        with self.assertRaisesRegex(RuntimeError, "still active"):
+            worker._commands(base, handler, request, out)
+        self.assertEqual(json.loads(out.getvalue()), {"error": "Marley visible failed"})
+
+    def test_ack_failure_is_not_cleared_by_a_second_close(self):
+        r = reader()
+        r.process = Mock(returncode=0)
+        r.initial = "x"
+        r._call = Mock(side_effect=BrokenPipeError())
+        for _ in range(2):
+            with self.assertRaises(adapter.MarleyShutdownAckError):
+                r.close()
+
+    def test_unremoved_scratch_overrides_ack(self):
+        r = reader()
+        r.process = Mock(returncode=0)
+        r.initial = "x"
+        r._call = Mock(return_value=True)
+        r.scratch = Mock()
+        r.scratch.name = "mock"
+        with patch.object(Path, "lstat"), self.assertRaises(adapter.MarleyScratchError):
+            r.close()
