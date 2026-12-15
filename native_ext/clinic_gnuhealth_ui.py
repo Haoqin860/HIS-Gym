@@ -353,6 +353,134 @@ class Desk:
         # Fixed diagnostics only. Do not emit a key, display text or coordinates.
         raise EpisodeError(f"clinic_gnu_master_selection_{position}_{reason}")
 
+    def _open_checked_master(self, perform, pair, initial, key):
+        """Rebind the selected PUID before Switch or the native two-click action."""
+        def target(*, prior=None):
+            current = pair(transition=True)
+            if current is None:
+                if self.probe("opened"):
+                    return None
+                raise EpisodeError("clinic_gnu_master_open_no_list")
+            if current.keys() != initial.keys() or key not in current:
+                raise EpisodeError("clinic_gnu_master_queue_changed")
+            rows = {k: m for k, (m, _) in current.items()}
+            checked = "checked" if all(m.get("box") for m in rows.values()) else "selected"
+            selected = {k for k, m in rows.items() if m[checked]}
+            cell = rows[key].get("puid_click") or rows[key]["click"]
+            # Sao's first click on a selected row clears its checkbox. Only
+            # complete the second click on the very same visible PUID, at
+            # the same hit point, with no competing selection. A subsequent
+            # form must independently show this identifier and its DoB.
+            if selected != {key} and not (prior is not None and not selected and cell == prior):
+                raise EpisodeError("clinic_gnu_master_open_selection")
+            return cell
+
+        for _ in range(8):
+            control = self.probe("switch")
+            if control:
+                if target() is not None:
+                    perform(control)
+                return
+            time.sleep(.15)
+        first = target()
+        if first is None:
+            return
+        # If the tab has scrolled, deliberately bring its header back before
+        # attempting an activation. A move alone never selects a new record.
+        if self.probe("master_scroll"):
+            perform(dict(first, type="move"))
+            perform({"type": "scroll", "dx": 0, "dy": -420})
+            time.sleep(.3)
+            first = target()
+            if first is None:
+                return
+            control = self.probe("switch")
+            if control:
+                perform(control)
+                return
+        # The narrow toolbar can hide the icon but retain the tab menu.
+        # Opening the menu can obscure the rows. Check selection before it
+        # opens and require the exact PUID and date on the resulting form.
+        menu = self.probe("master_menu")
+        if menu:
+            if target() is None:
+                return
+            perform(menu)
+            item = wait(lambda: self.probe("master_switch_item"), "master_switch_menu")
+            if item.get("disabled"):
+                # A row can remain checked after searching even though the
+                # native current record has been cleared. Close the menu and
+                # explicitly select the same row, with two separate actions.
+                # Never click a disabled entry or change the access policy.
+                collapse = self.probe("master_menu_close")
+                if not collapse:
+                    raise EpisodeError("clinic_gnu_master_switch_disabled")
+                perform(collapse)
+                wait(lambda: self.probe("master_menu"), "master_menu_collapse", 3)
+                first = target()
+                if first is None:
+                    return
+                perform(first)
+                time.sleep(.8)
+                current = pair(transition=True)
+                if current is None and self.probe("opened"):
+                    return
+                if not current or current.keys() != initial.keys():
+                    raise EpisodeError("clinic_gnu_master_queue_changed")
+                checked = "checked" if all(m.get("box") for m, _ in current.values()) else "selected"
+                selected = {k for k, (m, _) in current.items() if m[checked]}
+                if not selected:
+                    point = target(prior=first)
+                    if point is None:
+                        return
+                    perform(point)
+                    time.sleep(.4)
+                elif selected != {key}:
+                    raise EpisodeError("clinic_gnu_master_open_selection")
+                if target() is None:
+                    return
+                control = wait(lambda: self.probe("switch"), "master_switch_reselect", 4)
+                if target() is None:
+                    return
+                perform(control)
+                wait(lambda: self.probe("opened"), "master_reselect_no_form")
+                return
+            perform(item)
+            wait(lambda: self.probe("opened"), "master_switch_no_form")
+            return
+        perform(first)
+        if self.probe("opened"):
+            return
+        second = target(prior=first)
+        if second is not None:
+            perform(second)
+            wait(lambda: self.probe("opened"), "master_open_no_switch")
+
+    def _return_to_masters(self, perform, name):
+        for _ in range(5):
+            switch = self.probe("switch")
+            if switch:
+                perform(switch)
+                return
+            time.sleep(.2)
+        # A long chart may scroll its toolbar out of the viewport. Scroll
+        # only within the visible form before considering global navigation.
+        for _ in range(3):
+            form = self.probe("master_form")
+            if not form or not form.get("move"):
+                break
+            perform(form["move"])
+            perform({"type": "scroll", "dx": 0, "dy": -340})
+            time.sleep(.25)
+            switch = self.probe("switch")
+            if switch:
+                perform(switch)
+                return
+        # Reopen the native index by name. _masters requires exactly the
+        # original visible pair before touching another chart.
+        self._menu(perform, "Patients")
+        self._search(perform, '"' + name + '"')
+
     def _masters(self, perform, name):
         # Re-query by the request's name independently of the visit's
         # association. Read both charts even if the first DOB matches.
@@ -385,9 +513,11 @@ class Desk:
             _, values = current[key]
             if "dob" not in values:
                 opened = self._select_master(perform, pair, initial, key, i+1)
-                values = self._patient_master(perform, key, opened=opened)
+                if not opened:
+                    self._open_checked_master(perform, pair, initial, key)
+                values = self._patient_master(perform, key, opened=True)
                 if i == 0:
-                    self._switch(perform)
+                    self._return_to_masters(perform, name)
             found.append(values)
         return found
 
@@ -544,6 +674,25 @@ if (mode==='eval_action') {
     return null;
 }
 if (mode==='switch') return button(root,/^switch( view)?\b/i);
+if (mode==='master_menu' || mode==='master_menu_close' || mode==='master_scroll' || mode==='master_switch_item') {
+    if (all('.modal.show,.modal.in,[role=dialog]').some(click)) return null;
+    const bars=all('nav.toolbar',root).filter(e=>painted(e) && e.getClientRects().length);
+    if (bars.length!==1) return null;
+    const nav=bars[0];
+    if (mode==='master_scroll') return nav.getBoundingClientRect().top < 0;
+    const anchors=all('a.navbar-brand.dropdown-toggle',nav).filter(e=>click(e) &&
+        /(?:^|\/\s*)Patients(?:\s*\[readonly\])?$/i.test(e.innerText.trim()));
+    if (anchors.length!==1) return null;
+    const toggle=anchors[0];
+    if (mode==='master_menu') return toggle.getAttribute('aria-expanded')==='true' ? null:click(toggle);
+    if (toggle.getAttribute('aria-expanded')!=='true') return null;
+    if (mode==='master_menu_close') return click(toggle);
+    const items=all('.dropdown-menu a',toggle.parentElement).filter(e=>visible(e) &&
+        /^switch(?: view)?$/i.test(e.innerText.trim()));
+    if (items.length!==1) return null;
+    const item=items[0];
+    return item.closest('.disabled,[aria-disabled=true]') ? {disabled:true}:click(item);
+}
 if (mode==='all') {
     const link=all('.tab-domain a',root).find(e=>click(e) && /^all\b/i.test(e.innerText.trim()));
     return link? click(link):null;

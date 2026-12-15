@@ -1,0 +1,140 @@
+"""Sao desktop navigation. No API calls, hidden data, URLs or runtime object reads."""
+
+import re
+import time
+
+from pilot.runner import EpisodeError
+
+from . import booking_gnuhealth_ui as booking
+from . import clinic_gnuhealth_data as data
+from . import clinic_gnuhealth_ui as clinic
+
+_ADMIT = re.compile(r"A[A-F0-9]{8}")
+_STATUS = {"checked in", "checked-in", "checked_in"}
+_NEXT = {"type": "press", "key": "Enter"}
+_ADMIN = r"""
+const root=document.querySelector('#tabs');
+if(!root) return null;
+for(const e of root.querySelectorAll('li a,a[data-toggle=tab],[role=tab]')){
+ const r=e.getBoundingClientRect();
+ if(!r.width||!r.height||r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight
+    || !/^Administrative$/i.test(e.innerText.trim()) || e.closest('.disabled')) continue;
+ const x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
+ if(e.contains(document.elementFromPoint(x,y))) return {type:"click",x,y};
+}
+return null;
+"""
+
+
+def _codes(display):
+    return {value.strip() for _, value in display if _ADMIT.fullmatch(value.strip())}
+
+
+def visible_booking(display):
+    if not display or not any(v.strip().lower() in _STATUS for _, v in display):
+        return None
+    codes = _codes(display)
+    return next(iter(codes)) if len(codes) == 1 else None
+
+
+def _open(rows, perform, probe):
+    if not rows[0]["selected"]:
+        perform(rows[0]["action"])
+    clinic.wait(
+        lambda: [i for i, r in enumerate(probe("rows") or []) if r["selected"]] == [0], "queue_selection"
+    )
+    perform(clinic.wait(lambda: probe("switch"), "queue_switch"))
+
+
+class Desk(booking.Desk):
+    def __init__(self, gui, q, locale):
+        super().__init__(gui, q["series"], locale, 8)
+        self.q = q
+        self.visits = clinic.Desk(gui, q["prefix"], locale)
+
+    def active_booking(self):
+        return visible_booking(self.probe("form"))
+
+    def active_visit(self):
+        if not self.visits.probe("opened") or self.visits.probe("modal"):
+            return None
+        view = self.visits.probe("form")
+        ids = view["visits"] if view else []
+        return ids[0] if len(ids) == 1 else None
+
+    def _booking(self, perform):
+        for action in (
+            clinic.wait(lambda: self.probe("search"), "queue_filter"),
+            {"type": "press", "key": "Control+a"},
+            {"type": "type", "text": self.q["booking"]},
+            _NEXT,
+        ):
+            perform(action)
+        single = booking.Desk(self.gui, self.series, self.locale, 1)
+        _open(clinic.wait(lambda: single.probe("rows"), "queue_one_booking"), perform, single.probe)
+        clinic.wait(lambda: self.active_booking() == self.q["booking"], "queue_booking_form")
+        return self.active_booking()
+
+    def _evaluations(self, perform):
+        self.visits._menu(perform, "Evaluations")
+        time.sleep(0.5)
+        if action := self.visits.probe("all"):
+            perform(action)
+        self.visits._search(perform, 'Code: "' + self.q["prefix"] + '%"')
+        rows = clinic.wait(lambda: self.visits.probe("rows"), "queue_encounter_list")
+        _open([{**r, "action": r["click"]} for r in rows], perform, self.visits.probe)
+        return {r["visit"]: r for r in rows}
+
+    def _administrative(self, perform):
+        current = lambda: _codes(self.visits.probe("form")["display"])
+        if not current():
+            perform(clinic.wait(lambda: self.gui.script(_ADMIN), "queue_administrative"))
+        values = clinic.wait(current, "queue_appointment_ref")
+        if len(values) != 1:
+            raise EpisodeError("queue_ref_ambiguous")
+        return next(iter(values))
+
+    def read_link(self, perform):
+        booking_id = self._booking(perform)
+        if not booking_id:
+            raise EpisodeError("queue_booking_observation")
+        reports = self._evaluations(perform)
+        seen = set()
+        for i in range(6):
+            if i:
+                perform(clinic.wait(lambda: self.probe("next"), "queue_next"))
+
+            def arrived():
+                code = self.active_visit()
+                return code if code in reports and code not in seen else None
+
+            code = clinic.wait(arrived, "queue_encounter_form")
+            seen.add(code)
+            record = {}
+            clinic.observe(record, reports[code]["display"], self.locale, data.VITAL, tree=True)
+            clinic.observe(record, self.visits.probe("form")["display"], self.locale, data.VITAL)
+            back = self._administrative(perform)
+            if back != booking_id:
+                continue
+            view = self.visits.probe("form")
+            clinic.observe(record, view["display"], self.locale, data.VITAL)
+            if "patient" not in record:
+                link = view.get("link")
+                if not link:
+                    raise EpisodeError("queue_patient_control")
+                self.visits._linked(perform, link, record)
+            missing = [k for k in ("patient", "day", "time", "done") if k not in record]
+            if missing:
+                raise EpisodeError("queue_missing_" + "_".join(missing))
+            if record["done"] is not False or self.active_visit() != code:
+                raise EpisodeError("queue_not_current")
+            return dict(
+                booking=booking_id,
+                queue="checked_in",
+                patient=record["patient"],
+                visit=code,
+                state="open",
+                started=record["day"] + " " + record["time"],
+                backlink=back,
+            )
+        raise EpisodeError("queue_no_link")

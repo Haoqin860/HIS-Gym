@@ -830,12 +830,13 @@ _VITAL_FILTER = (
 const [stage, key] = arguments;
 if (!/^\/app\/vital-signs(\/view\/list)?\/?$/i.test(location.pathname)) return null;
 const labels = {
-    temperature:/^temperature(?: \([^)]*\))?$/i,
+    temperature:/^(?:body )?temperature(?: \([^)]*\))?$/i,
     respiratory_rate:/^respiratory rate(?: \([^)]*\))?$/i,
     systolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?systolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i,
     diastolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?diastolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i
 };
 const matches = text => labels[key].test(text.replace(/_/g," ").replace(/\s+/g," ")
+    .replace(/\s+\(?vital signs\)?$/i, "")
     .replace(/\((systolic|diastolic)\)/i,"$1").trim());
 function unique(selector, ok=()=>true) {
     const nodes = [...document.querySelectorAll(selector)].filter(e => click(e) && ok(e));
@@ -845,7 +846,12 @@ if (stage === "open") {
     const button = unique("button.filter-button, .filter-selector > button, button.filter-selector");
     return click(button) || click(unique("button", b => /^filters?$/i.test(b.innerText.trim())));
 }
-if (stage === "result") {
+const badge = () => unique("button.filter-button", el =>
+    visible(el) && /^filters\s+1$/i.test(el.innerText.trim().replace(/\s+/g," ")) &&
+    [...el.querySelectorAll(".filter-label")].filter(node=>box(node) &&
+        node.innerText.trim()==="1" && click(node)).length===1
+);
+if (stage === "result" || stage === "result_state") {
     // Require both the applied condition and the actual visible document ID.
     const chips = [...document.querySelectorAll(".filter-tag, .filter-pill, .filter-area .btn-group, .filter-button, .filter-tag button, .filter-area .filter-label")];
     const applied = chips.some(el => {
@@ -854,11 +860,21 @@ if (stage === "result") {
         return m && matches(m[1]);
     });
     const rows = [...document.querySelectorAll(".list-row")].filter(box);
-    if (!applied || rows.length !== 1) return null;
-    const value = token(rows[0],patterns.visit);
-    if (!value || ![...rows[0].querySelectorAll("a[href]")].some(
-        a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value)) return null;
-    return {value,applied:true};
+    const value = rows.length===1 && token(rows[0], patterns.visit);
+    const target = value && [...rows[0].querySelectorAll("a[href]")].some(
+        a => click(a) && a.pathname.replace(/\/$/,"") === "/app/vital-signs/" + value);
+    const counted=badge();
+    const anyTag=chips.some(el=>el.matches(".filter-tag,.filter-pill") && box(el));
+    if (stage==="result_state") return {badge:!!counted, chip:!!applied, tag:anyTag,
+        empty:!rows.length, single:rows.length===1, multiple:rows.length>1, code:!!value, link:!!target};
+    if (!target) return null;
+    if (applied) return {value,applied:true};
+    // Desk renders a counter rather than a full chip on the standard
+    // List page. Require the *applied* single filter, a unique visible
+    // result and an independent inspection of the reopened filter.
+    if (!anyTag && counted && ![...document.querySelectorAll(".filter-popover")].some(box))
+        return {value,reopen:click(counted)};
+    return null;
 }
 // Desk versions differ in their filter editor wrappers. Locate the open
 // popover by its visible controls, never a search box on the underlying list.
@@ -875,26 +891,51 @@ for (let root=anchor?.parentElement; root && root!==document.body; root=root.par
     if ((root.matches(editSelector) || (apply && add && root.contains(apply) && root.contains(add))) &&
             [...root.querySelectorAll(inputs)].some(eligible)) { editor=root; break; }
 }
-const explicit = unique(".fieldname-select input, .filter-field input, .filter-fieldname input, .filter-edit-area .fieldname input, .filter-field select, .filter-edit-area select.fieldname", eligible);
+// Frappe renders two autocomplete inputs for the default Link filter.
+// The .filter-field control holds a *value*, even when it has its own list.
+const namedFields = [...document.querySelectorAll(
+    ".fieldname-select-area input, .fieldname-select-area select, .fieldname-select input, " +
+    ".filter-fieldname input, .filter-edit-area .fieldname input, .filter-edit-area select.fieldname"
+)].filter(eligible);
+if (namedFields.length>1) return null;
+const explicit=namedFields[0];
 if (!editor && explicit) editor = explicit.closest(editSelector);
 const controls = editor ? [...editor.querySelectorAll(inputs)].filter(eligible) : [];
-// One fresh condition. The first control precedes its operator and value.
-const field = explicit || controls[0];
+const other=el=>el.closest(".filter-field, .filter-value, .condition, .filter-condition, .value");
+const fallback=controls.filter(el=>!other(el) && el.tagName==="INPUT");
+// Do not type into a native value selector or a different open filter.
+const field=explicit || (fallback.length===1 ? fallback[0] : null);
 if (stage === "field" || stage === "added") {
     if (field) return {focus:click(field),select:field.tagName==="SELECT"};
     if (stage === "field" && add) return {add:click(add)};
     return null;
 }
 if (stage === "focused") return !!field && field === document.activeElement;
-if (stage === "suggestion") {
-    const option = unique(".awesomplete li, [role=option], .autocomplete-list li",
-        el => matches(el.innerText) || matches(el.innerText.split("\n")[0]) &&
-        /^vital signs$/i.test(el.innerText.split("\n").slice(1).join(" ").trim()));
-    return click(option);
+if (stage === "suggestion" || stage === "diagnostic") {
+    // Filter menus may be moved to a floating list. The native item has a
+    // visible <p> child. Duplicate li/role selectors must not be counted twice.
+    const items = [...new Set([...document.querySelectorAll(
+        ".awesomplete li, .filter-field-select, [role=option], .autocomplete-list li"
+    )].map(e=>e.closest("li.filter-field-select, li[role=option]") || e))].filter(e=>click(e));
+    const local=field?.closest(".awesomplete");
+    const own=items.filter(e=>!e.closest(".filter-field,.filter-value") &&
+        (!e.closest(".awesomplete") || e.closest(".awesomplete")===local));
+    const options = own.filter(e=>visible(e) && matches(e.innerText));
+    if (stage === "diagnostic") {
+        const text=field?.value||"";
+        return {field:!!field, focused:!!field && document.activeElement===field,
+            autocomplete:!!field?.closest(".awesomplete"), typed:matches(text),
+            named:!!explicit, options:!!own.length, match:!!options.length, ambiguous:options.length>1,
+            narrow:own.some(e=>!visible(e)), blood:own.some(e=>visible(e) && /pressure/i.test(e.innerText)),
+            form:!!editor, operator:controls.some(e=>e!==field && e.tagName==="SELECT")};
+    }
+    if (options.length===1) return click(options[0]);
+    return null;
 }
 const selects = controls.filter(e=>e!==field && e.tagName==="SELECT");
 const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition") || selects[0];
-const value = unique(".filter-value select, .filter-edit-area .value select") || selects.find(e=>e!==op);
+const value = unique(".filter-field select, .filter-value select, .filter-edit-area .value select", eligible) ||
+    selects.find(e=>e!==op);
 const shown = el => el && visible(el) && el.selectedOptions.length === 1
     ? el.selectedOptions[0].text.trim().toLowerCase() : "";
 const label = field?.tagName === "SELECT" ? shown(field) : field?.value;
@@ -905,6 +946,12 @@ if (stage === "selected_field") {
 if (!label || !matches(label)) return null;
 if (stage === "operator") return click(op);
 if (shown(op) !== "is") return null;
+if (stage === "review") {
+    if (!badge() || !explicit || !apply || !editor || !editor.contains(field) ||
+        !editor.contains(op) || !editor.contains(value) || shown(value)!=="not set")
+        return null;
+    return {applied:true};
+}
 if (stage === "unset") return shown(value) === "not set" ? {selected:true} : click(value);
 if (stage === "apply" && shown(value) === "not set")
     return click(apply);
@@ -1040,18 +1087,26 @@ class Desk:
         raise shared._Diagnostic("clinic_navigation_" + key)
 
     def confirm_empty(self, key, reason, visit):
-        """Use a transient native list filter, without saving or touching the document."""
+        """Require the exact visible filter and matching document after applying it."""
         label = {
             "temperature": "Temperature",
-            "respiratory_rate": "Respiratory",
-            "systolic_bp": "Systolic",
-            "diastolic_bp": "Diastolic",
+            "respiratory_rate": "Respiratory rate",
+            "systolic_bp": "Blood Pressure (systolic)",
+            "diastolic_bp": "Blood Pressure (diastolic)",
         }[key]
 
         def probe(stage):
-            return self.stable(
-                key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key
-            )
+            try:
+                return self.stable(key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key)
+            except shared._Diagnostic:
+                # Surface flags only. Never emit a label, value, key or screenshot.
+                mode = "result_state" if stage == "result" else "diagnostic"
+                data = self.browser.evaluate(_VITAL_FILTER, mode, key) or {}
+                flags = ("field","focused","autocomplete","typed","named","options","match",
+                         "ambiguous","narrow","blood","form","operator","badge","tag",
+                         "empty","single","multiple","code","link","chip")
+                suffix = "_".join(k for k in flags if data.get(k) is True)
+                raise shared._Diagnostic("clinic_filter_" + stage + "_" + (suffix or "none")) from None
 
         def press(name):
             return {"action": {"type": "press", "key": name}}
@@ -1099,6 +1154,10 @@ class Desk:
             yield press("Enter")
         yield {"action": probe("apply")}
         result = probe("result")
+        if "reopen" in result:
+            check(result.get("value") == visit, "clinic_vital_null_unconfirmed")
+            yield {"action": result["reopen"]}
+            result["applied"] = probe("review").get("applied")
         check(
             result.get("applied") is True and result.get("value") == visit,
             "clinic_vital_null_unconfirmed",

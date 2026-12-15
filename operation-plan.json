@@ -1,9 +1,7 @@
 {
-  "family": "encounters",
+  "family": "queues",
   "selectors": [
-    "encounters:gnuhealth-p01-link",
-    "encounters:gnuhealth-p01-volume",
-    "encounters:marley-p01-link",
-    "encounters:marley-p01-volume"
+    "queues:gnuhealth-p01-locate",
+    "queues:marley-p01-locate"
   ]
 }
