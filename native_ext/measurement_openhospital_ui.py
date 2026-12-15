@@ -198,7 +198,11 @@ class Visible:
         for attempt in range(2):
             self._tap(perform, window, control)
             perform({"type": "press", "key": "Ctrl+a"})
-            perform({"type": "type", "text": text})
+            # XInput sends a whole string as back-to-back key events. Keep
+            # each calendar character in a separate audited GUI action so
+            # that Swing's date filter can process its events between keys.
+            for part in text if name == "day" else (text,):
+                perform({"type": "type", "text": part})
             if name == "note":
                 # Tab would insert a character into this multiline editor.
                 self._tap(perform, window, field(frame, "day"))
@@ -252,7 +256,9 @@ class Visible:
             elif not peers[0].value:
                 gate = "empty"
             elif name == "day" and not date_style(peers[0].value):
-                gate = "format"
+                # Classify the visible input without saving any field value.
+                width = len(peers[0].value)
+                gate = "format_short" if width < 10 else "format_long" if width > 10 else "format"
             elif name == "time" and not re.fullmatch("[0-9]{1,2}:[0-9]{2}", peers[0].value):
                 gate = "format"
             elif displayed(now, name, value):

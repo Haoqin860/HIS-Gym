@@ -229,7 +229,8 @@ class Operator(unittest.TestCase):
             lead = start if before else start + stable
             exercise(lead + missing + stable + stable)
             self.assertEqual(actions.count(("click", day.x, day.y)), 2)
-            self.assertEqual(actions.count({"type": "type", "text": target.value}), 2)
+            parts = [a["text"] for a in actions if isinstance(a, dict) and a["type"] == "type"]
+            self.assertEqual(parts, list(target.value) * 2)
             self.assertEqual(actions.count({"type": "press", "key": "Tab"}), 1 if before else 2)
         with self.assertRaisesRegex(self.error, "measurement_readback_day_empty"):
             exercise(start + stable + missing + stable + missing)
@@ -247,6 +248,11 @@ class Operator(unittest.TestCase):
             with self.assertRaises(self.error):
                 exercise(start + stable + frames)
             self.assertEqual(actions.count(("click", day.x, day.y)), 1)
+        for text, suffix in (("14/03/", "short"), ("14/03/2025x", "long")):
+            with self.assertRaisesRegex(self.error, "measurement_preblur_day_format_" + suffix):
+                exercise(start + [[replace(day, value=text), clock]] * 8)
+            self.assertEqual(actions.count(("click", day.x, day.y)), 1)
+            self.assertNotIn({"type": "press", "key": "Tab"}, actions)
         with self.assertRaisesRegex(self.error, "measurement_day_changed_on_open"):
             exercise([[day, clock], [target, clock]])
         self.assertEqual(actions, [])
