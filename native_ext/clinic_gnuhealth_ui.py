@@ -354,31 +354,44 @@ class Desk:
         raise EpisodeError(f"clinic_gnu_master_selection_{position}_{reason}")
 
     def _open_checked_master(self, perform, pair, initial, key):
-        """Prefer Switch View. If hidden, activate only the selected, visible PUID."""
-        for _ in range(8):
-            control = self.probe("switch")
-            if control:
-                perform(control)
-                return
-            time.sleep(.15)
-        # Sao can hold a selection without exposing the toolbar. A row
-        # activation may repaint or open a form on the first click.
-        for _ in range(2):
+        """Rebind the selected PUID before Switch or the native two-click action."""
+        def target(*, prior=None):
             current = pair(transition=True)
             if current is None:
                 if self.probe("opened"):
-                    return
+                    return None
                 raise EpisodeError("clinic_gnu_master_open_no_list")
             if current.keys() != initial.keys() or key not in current:
                 raise EpisodeError("clinic_gnu_master_queue_changed")
             rows = {k: m for k, (m, _) in current.items()}
             checked = "checked" if all(m.get("box") for m in rows.values()) else "selected"
-            if {k for k, m in rows.items() if m[checked]} != {key}:
+            selected = {k for k, m in rows.items() if m[checked]}
+            cell = rows[key].get("puid_click") or rows[key]["click"]
+            # Sao's first click on a selected row clears its checkbox. Only
+            # complete the second click on the very same visible PUID, at
+            # the same hit point, with no competing selection. A subsequent
+            # form must independently show this identifier and its DoB.
+            if selected != {key} and not (prior is not None and not selected and cell == prior):
                 raise EpisodeError("clinic_gnu_master_open_selection")
-            perform(rows[key].get("puid_click") or rows[key]["click"])
-            if self.probe("opened"):
+            return cell
+
+        for _ in range(8):
+            control = self.probe("switch")
+            if control:
+                if target() is not None:
+                    perform(control)
                 return
-        wait(lambda: self.probe("opened"), "master_open_no_switch")
+            time.sleep(.15)
+        first = target()
+        if first is None:
+            return
+        perform(first)
+        if self.probe("opened"):
+            return
+        second = target(prior=first)
+        if second is not None:
+            perform(second)
+            wait(lambda: self.probe("opened"), "master_open_no_switch")
 
     def _return_to_masters(self, perform, name):
         for _ in range(5):
