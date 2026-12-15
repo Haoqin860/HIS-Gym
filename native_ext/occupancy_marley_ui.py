@@ -94,7 +94,15 @@ if(phase==="focus"){
  return box&&!box.readOnly&&!box.disabled?click(box):null;
 }
 if(phase==="suggestion"){
- const el=all(card,".awesomplete li,li[role=option]").filter(row=>click(row)&&token(row,unitCode)===desired);
+ const link=input(card,"service_unit");
+ if(!link||link.value.trim()!==desired)return null;
+ const root=link.closest("[data-fieldname=service_unit]");
+ // Frappe's autocomplete renders a div with an option role on some installations.
+ // A description may repeat a different bed. Use only the visible leading label.
+ const el=all(root,".awesomplete li,[role=option]").filter(row=>{
+   const title=row.querySelector("strong")||row;
+   return click(row)&&token(title,unitCode)===desired&&text(title)===desired;
+ });
  return el.length===1?click(el[0]):null;
 }
 if(phase==="commit"){

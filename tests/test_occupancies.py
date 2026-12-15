@@ -191,6 +191,41 @@ class Native(unittest.TestCase):
                     self.data._changed(table, cols + ["bad field"], events.query(t, 2), None)
 
     @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "Local Chromium")
+    def test_choose_only_a_unique_visible_service_unit(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                wanted, other = "W121314-BABC123", "W121314-BABC124"
+
+                def pick(opts, value=wanted, extra=""):
+                    page.set_content(
+                        '<div class="form-layout">Inpatient Record</div>'
+                        '<div class="modal"><div class="modal-title">Admit Patient</div>'
+                        f'<div data-fieldname="service_unit"><div class="awesomplete"><input value="{value}">'
+                        f"{opts}</div></div>{extra}</div>"
+                    )
+                    return page.evaluate(
+                        "([src,key])=>new Function(src)(location.pathname,'suggestion',key,false)",
+                        [self.ui._TOOLS, wanted],
+                    )
+
+                row = f'<div role="option"><p><strong>{wanted}</strong><br>Service Unit</p></div>'
+                decoy = f'<div role="option"><p><strong>{other}</strong><br>{wanted}</p></div>'
+                self.assertEqual(pick(decoy + row)["type"], "click")
+                self.assertEqual(pick(f"<li>{wanted}</li>")["type"], "click")
+                self.assertIsNone(pick(row + row))
+                self.assertIsNone(pick(decoy))
+                self.assertIsNone(pick(row, value=other))
+                self.assertIsNone(pick("<div hidden>" + row + "</div>"))
+                self.assertIsNone(pick(decoy, extra=row))
+                self.assertIsNone(pick(row.replace(wanted, wanted + " XX")))
+            finally:
+                browser.close()
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "Local Chromium")
     def test_ui(self):
         from playwright.sync_api import sync_playwright
 
