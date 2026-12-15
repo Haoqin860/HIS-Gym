@@ -1,6 +1,10 @@
 {
   "family": "encounters",
   "selectors": [
-    "encounters:gnuhealth-p01-link"
+    "encounters:gnuhealth-p02-link",
+    "encounters:gnuhealth-p03-link",
+    "encounters:gnuhealth-p04-link",
+    "encounters:gnuhealth-p05-link",
+    "encounters:gnuhealth-p06-link"
   ]
 }
