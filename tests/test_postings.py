@@ -431,7 +431,7 @@ class Native(unittest.TestCase):
                 self.assertIsNone(probe("field", "line", "batch_no"))
                 page.evaluate("""()=>{
                  const row=document.querySelector(".form-in-grid");
-                 row.outerHTML='<div data-fieldname="items"><div class="grid-row grid-row-open">'+row.outerHTML+'</div></div>';
+                 row.outerHTML='<div data-fieldname="items" class="grid-body-parent"><div class="grid-body"><div class="grid-row grid-row-open">'+row.outerHTML+'</div></div></div>';
                  document.querySelector(".form-in-grid").insertAdjacentHTML("afterbegin",
                    '<div class="grid-form-heading"><span class="grid-form-row-index">1</span><button class="grid-collapse-row">Collapse</button></div>');
                  document.body.insertAdjacentHTML("beforeend",'<div class="modal-backdrop grid-form" id=freeze style="height:1px"></div>');
@@ -440,6 +440,15 @@ class Native(unittest.TestCase):
                 self.assertIsNone(probe("submit"))
                 self.assertIsNone(probe("field", "header", "stock_entry_type"))
                 self.assertEqual(probe("collapse")["type"], "click")
+                heading = page.locator(".grid-form-heading")
+                heading.evaluate("e=>e.style.position='relative'")
+                heading.evaluate("e=>e.style.top='-800px'")
+                self.assertEqual(probe("collapse")["type"], "scroll")
+                self.assertEqual(probe("field", "line", "batch_no")["value"], "B54321")
+                self.assertEqual(
+                    probe("probe", "field", "batch_no"), "draft_row_detail_shade_control_input_hit"
+                )
+                heading.evaluate("e=>e.style.top='0px'")
                 self.assertEqual(probe("field", "line", "batch_no")["value"], "B54321")
                 page.locator("#freeze").evaluate("e=>e.innerText='Loading'")
                 self.assertIsNone(probe("field", "line", "batch_no"))

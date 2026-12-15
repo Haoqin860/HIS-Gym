@@ -76,6 +76,17 @@ if(mode==="probe"){
        return ["rights",subject,verb,dialogs.length===1?"single":"several",draft?"draft":"other",
                /\bnot permitted\b/i.test(text)?"denied":"alert"].join("_");
    }
+   if (draft&&(field||which==="expand"||which==="collapse")&&!dialogs.length) {
+      const grid=all(document,".grid-row-open").filter(box);
+      const row=grid.length===1?grid[0].querySelector(".form-in-grid"):null;
+      const nodes=field&&row?all(row,"[data-fieldname='"+field+"']").filter(box):[];
+      const inputs=nodes.flatMap(n=>all(n,"input:not([type=hidden]),.control-value,.like-disabled-input,select").filter(box));
+      const hit=inputs.find(e=>click(e));
+      return ["draft",grid.length===1?"row":grid.length?"several":"closed",row?"detail":"plain",
+        layers.length===1&&layers[0].matches("#freeze.modal-backdrop.grid-form")?"shade":overlay?"overlay":"clear",
+        nodes.length?"control":"absent",inputs.length?"input":"blank",
+        hit?(hit.scrollWidth>hit.clientWidth+2?"clip":"hit"):"out"].join("_");
+   }
    return [draft?"draft":"",submitted?"posted":"",dialogs.length?"dialog":"",
        /permi|authori|denied/i.test(text)?"rights":"","",
        /account|fiscal|frozen/i.test(text)?"finance":"",
@@ -115,7 +126,17 @@ if(overlay||expanded.length){
     if(!draft||layers.length!==1||!layers[0].matches("#freeze.modal-backdrop.grid-form")||
        txt(layers[0])||!box(focused))return null;
     const index=all(focused,".grid-form-heading .grid-form-row-index").filter(box);
-    if(index.length!==1 || txt(index[0])!=="1" || !click(index[0]))return null;
+    if(index.length!==1 || all(form,"[data-fieldname=items] .grid-body .grid-row").filter(box).length!==1)
+        return null;
+    // The only item's header can scroll out of view after the ordinal
+    // was observed. Recheck that ordinal before collapsing the same row.
+    if(mode==="expand"||mode==="collapse"){
+        if(!click(index[0])){
+            const reveal=scroll(box(index[0]));
+            return mode==="expand"?reveal:reveal?.action;
+        }
+        if(txt(index[0])!=="1")return null;
+    }
     if(mode==="collapse"){
        const targets=all(focused,".grid-form-heading button.grid-collapse-row").filter(live);
        return targets.length===1?click(targets[0]):null;
@@ -176,11 +197,25 @@ class Desk(ward.Desk):
         try:
             return self.stable("stock_" + (field or mode), _VIEW, mode, self.query["order"], which, field)
         except shared._Diagnostic:
-            hints = self.browser.evaluate(_VIEW, "probe", self.query["order"])
+            hints = self.browser.evaluate(_VIEW, "probe", self.query["order"], mode, field)
             if not isinstance(hints, str) or not set(hints.split("_")) <= {
                 "draft",
                 "posted",
                 "dialog",
+                "row",
+                "closed",
+                "detail",
+                "plain",
+                "shade",
+                "overlay",
+                "clear",
+                "control",
+                "absent",
+                "input",
+                "blank",
+                "clip",
+                "hit",
+                "out",
                 "rights",
                 "type",
                 "config",
@@ -275,7 +310,13 @@ class Desk(ward.Desk):
                 )
             else:
                 check(value == expected, "posting_line_" + key)
-        yield {"action": self.probe("collapse")}
+        for _ in range(9):
+            action = self.probe("collapse")
+            yield {"action": action}
+            if action["type"] == "click":
+                break
+        else:
+            raise shared._Diagnostic("posting_grid_collapse")
         check(self.probe("ready") == {"ready": True}, "posting_draft_review")
         yield {"reviewed": True}
         yield {"action": self.probe("submit")}
