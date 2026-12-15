@@ -149,6 +149,37 @@ class Readers(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_editor_focus_never_counts_as_a_credential(self):
+        from types import SimpleNamespace
+
+        from native_ext import intake_openhospital as oh
+
+        seen = []
+        reader = object.__new__(oh.Reader)
+        reader._tax_action = seen.append
+        reader._tax_clicked = False
+        reader.xinput = SimpleNamespace(window_origin=lambda title: (15, 17))
+        reader._editor = lambda: False
+        self.assertIsNone(reader._parse_credential(["focus 23 35"]))
+        self.assertFalse(seen)
+        reader._editor = lambda: True
+        for _ in range(3):
+            self.assertIsNone(reader._parse_credential(["focus 23 35"]))
+        self.assertEqual(seen, [dict(type="click", x=38, y=52)])
+        for status in ["label", "row", "column", "absent", "disabled", "offset", "occluded", "format"]:
+            self.assertIsNone(reader._parse_credential([status]))
+            self.assertEqual(reader._tax_gate, status)
+        for lines in [
+            ["TX1234567", "TX1234567"],
+            ["focus -1 5"],
+            ["TX1234567 extra"],
+            ["TX1234567", "disabled"],
+        ]:
+            with self.assertRaises(oh.EpisodeError):
+                reader._parse_credential(lines)
+        self.assertEqual(reader._parse_credential(["TX1234567"]), "TX1234567")
+        self.assertEqual(len(seen), 1)
+
     def test_registered_document_independently_verified(self):
         import zipfile
         from tempfile import TemporaryDirectory

@@ -115,25 +115,51 @@ class Reader(base.Reader):
             time.sleep(0.04)
         try:
             value = reply.read_text(encoding="ascii").splitlines()
-            if not value:
-                return None
-            if len(value) != 1 or not re.fullmatch("TX[0-9]{7}", value[0]):
-                raise EpisodeError("intake_ambiguous_display")
-            return value[0]
+            return self._parse_credential(value)
         finally:
             reply.unlink(missing_ok=True)
 
+    def _parse_credential(self, lines):
+        if not lines:
+            self._tax_gate = "no_label"
+            return None
+        if len(lines) != 1:
+            raise EpisodeError("oh_intake_ambiguous_display")
+        token = lines[0]
+        if re.fullmatch(r"TX[0-9]{7}", token):
+            return token
+        if token in {"label", "row", "column", "absent", "disabled", "offset", "occluded", "format"}:
+            self._tax_gate = token
+            return None
+        focus = re.fullmatch(r"focus ([1-9][0-9]{0,3}) ([1-9][0-9]{0,3})", token)
+        if not focus:
+            raise EpisodeError("oh_intake_observer_format")
+        self._tax_gate = "inactive"
+        # Verify the active native tree and X11 peer again. Only a normal reference
+        # click can focus the editor. Neither the observer nor the model gets a shortcut.
+        if not self._tax_clicked and self._editor():
+            x, y = self.xinput.window_origin("Edit Patient")
+            self._tax_clicked = True
+            self._tax_action({"type": "click", "x": x + int(focus[1]), "y": y + int(focus[2])})
+        return None
+
     def _visible_profile(self):
         profile = super()._visible_profile()
+        self._tax_gate = "no_response"
+        self._tax_clicked = False
         value = self._wait(self._credential, "intake_visible_tax", seconds=6, required=False)
         if not value:
-            raise EpisodeError("intake_visible_tax")
+            raise EpisodeError("oh_intake_tax_" + self._tax_gate)
         self.seen.append(dict(code=str(profile["code"]), credential=value))
         return profile
 
     def reference(self, perform):
         self.seen = []
-        shown = super().reference(perform)
+        self._tax_action = perform
+        try:
+            shown = super().reference(perform)
+        finally:
+            self._tax_action = None
         require(
             sorted(x["code"] for x in shown) == sorted(y["code"] for y in self.seen), "intake_display_pair"
         )
