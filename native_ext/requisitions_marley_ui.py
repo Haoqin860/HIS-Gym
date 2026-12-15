@@ -26,7 +26,7 @@ if(phase==="issue"){
  const s=modals.map(text).join(" ");
  return [modals.length?/permission|authori|denied/i.test(s)?"denied":"dialog":"plain",
   /code value|code system/i.test(s)?"code":/template/i.test(s)?"test":/service request/i.test(s)?"order":"other",
-  list?(rows.length===4?"four":"list"):all(".form-layout").some(box)?"form":"else",
+  list?(rows.length===4?"four":rows.length===0?"zero":rows.length<4?"short":"extra"):all(".form-layout").some(box)?"form":"else",
   all(".filter-button,.filter-pill,.filter-field,.filter-x-button").some(box)?"filter":"default"].join("_")
 }
 if(modals.length===1){
@@ -40,7 +40,12 @@ if(modals.length===1){
 }
 if(modals.length||all("#freeze,.modal-backdrop,.grid-row-open").some(box))return null;
 if(phase==="queue"){
- if(!list||rows.length!==4)return null;
+ if(!list)return null;
+ if(rows.length!==4){
+    const clear=all(".filter-x-button,.filter-section .clear-filters,.filter-section button,.filter-area button").find(e=>
+       click(e)&&!e.disabled&&(e.matches(".filter-x-button,.clear-filters")||/^clear (?:all )?filters?$/i.test(text(e))));
+    return clear?{clear:click(clear)}:null
+ }
  const entries=[];
  for(const row of rows){
     const a=all("a[href]",row).find(e=>click(e)&&e.origin===location.origin&&
@@ -126,7 +131,7 @@ class Desk(ward.Desk):
         except shared._Diagnostic:
             hint = self.browser.evaluate(_VIEW, "issue", path, key)
             if not re.fullmatch(
-                r"(?:plain|denied|dialog)_(?:code|test|order|other)_(?:form|list|else|four)_(?:default|filter)",
+                r"(?:plain|denied|dialog)_(?:code|test|order|other)_(?:form|zero|short|extra|else|four)_(?:default|filter)",
                 hint or "",
             ):
                 hint = "unknown"
@@ -138,8 +143,19 @@ class Desk(ward.Desk):
         self.steps = self.reference()
 
     def probe(self, phase, path=None, key=None):
-        for _ in range(4):
+        cleared = False
+        for _ in range(6):
             step = self.view(phase, path, key)
+            if "clear" in step:
+                if cleared:
+                    hint = self.browser.evaluate(_VIEW, "issue", path, key)
+                    tag = next(
+                        (k for k in ("zero", "short", "extra") if "_" + k + "_" in (hint or "")), "list"
+                    )
+                    raise shared._Diagnostic("requisition_filter_" + tag)
+                yield dict(action=step["clear"])
+                cleared = True
+                continue
             if "notice" not in step:
                 return step
             yield dict(action=step["notice"])

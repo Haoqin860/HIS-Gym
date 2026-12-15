@@ -131,6 +131,11 @@ class Inputs(unittest.TestCase):
                 tab = browser.new_page()
                 ctx = "/app/service-request/B123456abcdef12"
                 tab.route("**/*", lambda r: r.fulfill(content_type="text/html", body="<body></body>"))
+                tab.goto("http://request.test/app/service-request")
+                tab.set_content('<button class="filter-x-button">Reset</button>')
+                self.assertEqual(
+                    tab.evaluate("s=>new Function(s)('queue')", ui._VIEW)["clear"]["type"], "click"
+                )
                 tab.goto("http://request.test" + ctx)
                 tab.set_content(
                     '<div class="form-layout"><div class="frappe-control" data-fieldname="quantity"><input hidden value="3"><div class="control-value">1</div></div></div>'
