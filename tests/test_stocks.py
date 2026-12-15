@@ -259,6 +259,7 @@ class Desk(unittest.TestCase):
                     self.assertEqual(self.driver.REVIEWER, self.m.ROLE)
                 for change in (
                     "UPDATE tabBin SET actual_qty=actual_qty+1",
+                    'UPDATE "tabStock Entry Type" SET purpose="Material Transfer"',
                     'UPDATE "tabStock Entry Detail" SET transfer_qty=transfer_qty+1',
                     'UPDATE "tabStock Entry" SET docstatus=2',
                     'UPDATE "tabStock Ledger Entry" SET is_cancelled=1',

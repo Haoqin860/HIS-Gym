@@ -54,14 +54,15 @@ def _seed(frappe, demo):
     company = frappe.db.get_value("Company", {}, "name")
     group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
     check(company and group and frappe.db.exists("UOM", UNIT), "stock_master")
-    check(
-        all(frappe.db.get_value("Stock Entry Type", v, "purpose") == v for v in KINDS.values()), "stock_kinds"
-    )
 
     def put(model, key, **fields):
         check(not frappe.db.exists(model, key), "stock_key_collision")
         frappe.get_doc(dict(doctype=model, name=key, **fields)).db_insert()
 
+    # Use new, non-standard names scoped to this disposable station. The
+    # business purpose still comes from the native Stock Entry Type record.
+    for purpose in KINDS.values():
+        put("Stock Entry Type", "Main " + purpose, purpose=purpose, is_standard=0)
     edge = frappe.db.sql("select coalesce(max(rgt),0) from tabWarehouse")[0][0]
     put(
         "Warehouse",
@@ -98,7 +99,7 @@ def _seed(frappe, demo):
             naming_series="MAT-STE-.YYYY.-",
             company=company,
             purpose=kind,
-            stock_entry_type=kind,
+            stock_entry_type="Main " + kind,
             posting_date=day,
             posting_time=clock,
             set_posting_time=1,
@@ -292,6 +293,7 @@ def _source():
         TIME_FORMAT(s.posting_time,'%H:%i:%s') AS stamp,CAST(s.qty_after_transaction AS SIGNED) AS remaining
       FROM `tabStock Ledger Entry` s JOIN `tabStock Entry` v ON v.name=s.voucher_no AND v.company=s.company
       JOIN `tabStock Entry Detail` d ON d.parent=v.name AND d.name=s.voucher_detail_no AND d.item_code=s.item_code
+      JOIN `tabStock Entry Type` k ON k.name=v.stock_entry_type AND k.purpose=v.purpose AND k.is_standard=0
       JOIN tabItem i ON i.name=d.item_code AND i.item_code=i.name
       JOIN tabWarehouse w ON w.name=s.warehouse AND w.company=s.company
       WHERE w.name='MAIN' AND w.warehouse_name='MAIN' AND w.disabled=0 AND w.is_group=0 AND i.disabled=0
@@ -302,7 +304,7 @@ def _source():
         AND s.actual_qty=TRUNCATE(s.actual_qty,0) AND s.qty_after_transaction=TRUNCATE(s.qty_after_transaction,0)
         AND d.conversion_factor=1 AND d.transfer_qty=d.qty AND d.qty=ABS(s.actual_qty)
         AND s.stock_uom='Nos' AND s.stock_uom=i.stock_uom AND d.uom=s.stock_uom AND d.stock_uom=d.uom
-        AND v.purpose=v.stock_entry_type AND (SELECT COUNT(*) FROM `tabStock Entry Detail` a WHERE a.parent=v.name)=1
+        AND v.stock_entry_type IN ('Main Material Issue','Main Material Receipt') AND (SELECT COUNT(*) FROM `tabStock Entry Detail` a WHERE a.parent=v.name)=1
         AND ((s.actual_qty>0 AND d.t_warehouse=w.name AND v.to_warehouse=w.name AND COALESCE(d.s_warehouse,'')=''
             AND COALESCE(v.from_warehouse,'')='' AND v.purpose='Material Receipt')
          OR (s.actual_qty<0 AND d.s_warehouse=w.name AND v.from_warehouse=w.name AND COALESCE(d.t_warehouse,'')=''
