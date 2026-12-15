@@ -13,6 +13,13 @@ _ACTION = (
     booking._VIEW.split('if(mode==="rows"){')[0]
     + r"""
 if (filter) return null;
+if(mode==="state"){
+    const labels={"Confirmed":"confirmed","Checked in":"checkin","Cancelled by patient":"patient",
+        "Cancelled by Health Center":"center","Done":"done","No show":"noshow","Free":"free"};
+    const fields=all('select[name="state"],.selection select',root).filter(e=>target(e)&&labels[read(e)]);
+    if(fields.length!==1)return {state:"unreadable",focused:false};
+    return {state:labels[read(fields[0])],focused:document.activeElement===fields[0]};
+}
 if (mode==="selector") {
     const states=all("select",root).filter(e=>target(e)&&read(e)==="Confirmed");
     return states.length===1 ? target(states[0]) : null;
@@ -120,11 +127,21 @@ class Desk(booking.Desk):
         if negative:
             return True
         perform(_wait(lambda: self.gui.script(_ACTION, "selector"), "cancel_selector", 5))
-        # The native unsorted list has Checked in and Done between Confirmed
-        # and Cancelled by patient. No Save until the label is verified.
-        for _ in range(3):
+        # Dismiss Firefox's open popup, keep the native field focused and
+        # check the visible selection after each keyboard action. No option
+        # list or hidden values are read, and a different label is never saved.
+        perform(dict(type="press", key="Escape"))
+        for _ in range(8):
+            match = self.gui.script(_ACTION, "state")
+            if not match or not match["focused"]:
+                raise EpisodeError("cancel_unfocused")
+            if match["state"] == "patient":
+                break
+            if match["state"] in ("center", "noshow", "free"):
+                raise EpisodeError("cancel_passed_target")
             perform(dict(type="press", key="ArrowDown"))
-        perform(dict(type="press", key="Enter"))
+        else:
+            raise EpisodeError("cancel_unchanged")
         perform(dict(type="press", key="Tab"))
         _wait(lambda: self.matches(q, "Cancelled by patient"), "cancel_selection", 5)
         perform(_wait(lambda: self.gui.script(_ACTION, "save"), "cancel_save", 5))

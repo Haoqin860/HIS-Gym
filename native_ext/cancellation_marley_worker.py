@@ -106,6 +106,62 @@ def _trace_sql(columns, target):
     ]
 
 
+def damage(original, current, seen_ok):
+    # Return only controlled categories. Inspection never changes the verdict.
+    missing = set(original) ^ set(current)
+    if missing:
+        return "scope"
+    changed = {k for k in original if original[k] != current[k]}
+    if TABLE in changed:
+        fields = set()
+        if len(original[TABLE]) != len(current[TABLE]):
+            return "cardinality"
+        for left, right in zip(original[TABLE], current[TABLE], strict=True):
+            fields.update(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+        for key, label in (
+            ("name", "identity"),
+            ("status", "other_status"),
+            ("patient", "patient"),
+            ("practitioner", "doctor"),
+            ("appointment_datetime", "time"),
+            ("appointment_time", "clock"),
+            ("title", "title"),
+            ("modified", "other_write"),
+            ("_comments", "comments"),
+            ("_assign", "assign"),
+            ("_liked_by", "likes"),
+            ("_user_tags", "tags"),
+            ("invoiced", "invoice"),
+            ("event", "event"),
+        ):
+            if key in fields:
+                return label
+        return "appointment"
+    for key, label in (
+        ("tabPatient", "patient_table"),
+        ("tabHealthcare Practitioner", "doctor_table"),
+        ("tabEvent", "calendar"),
+        ("tabFee Validity", "fee"),
+        ("tabPatient Encounter", "visit"),
+        ("tabCustomer", "customer"),
+        ("tabMedical Department", "department"),
+        ("tabUser", "user"),
+        ("tabUser Permission", "access"),
+        ("tabDocShare", "share"),
+        ("tabEmail Queue", "mail"),
+        ("tabSMS Log", "sms"),
+        ("tabHas Role", "membership"),
+        ("tabSales Invoice", "billing"),
+        ("tabService Request", "request"),
+        ("tabProcedure Prescription", "procedure"),
+    ):
+        if key in changed:
+            return label
+    if changed:
+        return "other"
+    return "none" if seen_ok else "seen"
+
+
 def verdict(authorized, preserved, opened, mutations, target_exists, cancelled, free):
     transition = mutations == [[1]]
     return dict(
@@ -218,7 +274,8 @@ class Oracle(booking.Oracle):
         )
         check(count == "3", "cancel_audit_lost")
         mutations = self.fetch("SELECT HEX(JSON_ARRAY(permitted)) FROM cancel_observations")
-        integrity = self.protected() == self.before and self.seen_ok()
+        current_state, seen_ok = self.protected(), self.seen_ok()
+        integrity = current_state == self.before and seen_ok
         key = self.quote(self.query["booking"])
         status = self.rows(TABLE, ["status", "modified_by"], "name=" + key)
         released = self.sql(f"""SELECT COUNT(*) FROM `{TABLE}` b JOIN `{TABLE}` peer
@@ -239,6 +296,7 @@ class Oracle(booking.Oracle):
             role=authorized,
             read_only=not mutations and status and status[0][0] == "Confirmed",
             preserved=integrity,
+            cause=damage(self.before, current_state, seen_ok),
             facts=dict(
                 facts,
                 tables=len(self.before),

@@ -89,6 +89,7 @@ class Reader(ward.Reader):
             raise EpisodeError("cancel_marley_preflight") from None
 
     def reference(self, perform, negative):
+        self.reference_mode = True
         acted = opened = False
         for _ in range(100):
             step = self._call("next")
@@ -106,4 +107,17 @@ class Reader(ward.Reader):
         raise EpisodeError("cancel_navigation_limit")
 
     def verify(self):
-        return self._call("verify")["facts"]
+        data = self._call("verify")
+        if getattr(self, "reference_mode", False) and data["facts"]["preserved"] is not True:
+            label = data.get("cause", "other")
+            if (
+                label
+                not in (
+                    "scope cardinality identity other_status patient doctor time clock title other_write comments "
+                    "assign likes tags invoice event appointment patient_table doctor_table calendar fee visit customer department user "
+                    "access share mail sms membership billing request procedure seen"
+                ).split()
+            ):
+                label = "other"
+            raise EpisodeError("cancel_changed_" + label)
+        return data["facts"]

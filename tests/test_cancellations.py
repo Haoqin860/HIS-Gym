@@ -99,6 +99,15 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.g, cls.m, cls.runner = g, m, runner
 
+    def test_diagnostics_are_categories_only(self):
+        m = self.m
+        before = {m.TABLE: [{"name": "private", "patient": "value"}], "tabEvent": "a"}
+        self.assertEqual(m.damage(before, before, False), "seen")
+        self.assertEqual(m.damage(before, dict(before, tabEvent="not public"), True), "calendar")
+        after = deepcopy(before)
+        after[m.TABLE][0]["patient"] = "redacted"
+        self.assertEqual(m.damage(before, after, True), "patient")
+
     def test_all_bindings_and_inputs(self):
         from native_ext import operations as op
 
