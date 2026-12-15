@@ -1,6 +1,11 @@
 {
-  "family": "movements",
+  "family": "directory",
   "selectors": [
-    "movements:marley-p01-history"
+    "directory:gnuhealth-p01-directory",
+    "directory:gnuhealth-p01-units",
+    "directory:gnuhealth-p01-rules",
+    "directory:marley-p01-directory",
+    "directory:marley-p01-units",
+    "directory:marley-p01-rules"
   ]
 }

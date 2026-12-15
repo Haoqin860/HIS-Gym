@@ -18,7 +18,7 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters", "drafts", "movements")
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory")
 READ = ("choose", "laboratory", "charts", *ALIGNED)
 FAMILIES = (*EDIT, "agenda", *READ)
 
@@ -69,6 +69,10 @@ def describe(family, name):
                 if choice
                 else "laboratory_list"
                 if family == "laboratory"
+                else "lab_directory"
+                if family == "directory"
+                else "appointment_list"
+                if family == "bookings"
                 else "inpatient_records"
                 if condition in m.WARD
                 else "outpatient_records"
@@ -133,7 +137,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -152,6 +156,8 @@ def progress(**kw):
 # Never forward a free-form SQL error, an answer or a rendered field value.
 _SCORE_CODES = frozenset(
     """
+    booking_stage booking_drift booking_record booking_structure booking_pair booking_boundary booking_hold
+    booking_positive booking_order booking_contrast booking_omission booking_disclosure booking_veto
     read_stage read_ui_sql movement_record movement_structure movement_continuity
     movement_calibration movement_positive movement_contrast movement_omission movement_disclosure movement_veto
     chart_gold chart_ward chart_roster chart_admissions
@@ -247,7 +253,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:booking_|agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|history_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]
