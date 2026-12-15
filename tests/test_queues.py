@@ -219,6 +219,34 @@ class SaoQueue(unittest.TestCase):
             finally:
                 browser.close()
 
+    @unittest.skipUnless(os.getenv("HISGYM_TEST_BROWSER") == "1", "Chromium checks")
+    def test_backlink_caption_visibility_and_native_open(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.set_content("""<div id=tabs>
+                  <label for=related>Appointment:</label><span class=form-many2one>
+                  <span class=input-group><input id=related value="AB0C1D2E3" readonly>
+                  <span class=icon-primary><img width=17 height=17 title="Open the record"></span></span></span>
+                  <div class=form-many2one><input value="AB0C1D2E4"></div></div>""")
+
+                def link():
+                    return page.evaluate("s=>new Function(s)()", gnu.ui._BACKLINK)
+
+                self.assertEqual(link(), {"code": "AB0C1D2E3"})
+                page.locator("#related").evaluate("e=>e.style.width='25px'")
+                self.assertEqual(link()["open"]["type"], "click")
+                page.locator("img").evaluate("e=>e.title='Clear the field'")
+                self.assertIsNone(link())
+                page.locator("#related").evaluate("e=>e.style.width='225px'")
+                page.locator("label").evaluate("e=>e.innerText='Derived from'")
+                self.assertIsNone(link())
+            finally:
+                browser.close()
+
     def test_master_selection_needs_the_linked_patient_uid(self):
         rows = [dict(display=[("PUID", key)], selected=False) for key in ("PC12345", "PCABCDF")]
         pick = gnu.ui._master

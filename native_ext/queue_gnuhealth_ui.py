@@ -124,6 +124,54 @@ return {state, owns:!!point(document.activeElement), key:ids.length===1?point(id
 """
 
 
+_BACKLINK = r"""
+const root=document.querySelector('#tabs');
+if(!root||document.querySelector('.modal.in,.modal.show'))return null;
+const all=(s,r=root)=>Array.from(r.querySelectorAll(s));
+const rect=e=>{
+ if(!e)return null;
+ const b=e.getBoundingClientRect();
+ if(!b.width||!b.height||b.top<0||b.bottom>innerHeight||b.left<0||b.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement){
+   const s=getComputedStyle(n);
+   if(s.visibility!=='visible'||+s.opacity===0||s.display==='none')return null;
+ }
+ const over=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+ return e.contains(over)||(over?.contains(e)&&getComputedStyle(e).pointerEvents==='none')?b:null;
+};
+const caps=all("label,.form-label").filter(e=>rect(e)&&/^appointment\s*:?$/i.test(e.innerText.trim()));
+const inputs=all(".form-many2one input:not([type=hidden])").filter(e=>rect(e)&&
+   !e.closest('.treeview,.filter-box,.dropdown-menu'));
+const links=inputs.filter(e=>caps.some(label=>{
+   if((label.htmlFor&&label.htmlFor===e.id)||(label.id&&label.id===e.getAttribute("aria-labelledby")))
+       return true;
+   const a=rect(label),b=rect(e);
+   return Math.abs(a.top+a.bottom-b.top-b.bottom)<32&&a.right<=b.left&&b.left-a.right<76;
+}));
+const issue=tag=>arguments[0]==="reason"?tag:null;
+if(caps.length!==1)return issue(caps.length?"multi":"nocaption");
+if(links.length!==1)return issue(links.length?"ambiguous":inputs.length?"unlinked":"noeditor");
+const el=links[0],r=rect(el),style=getComputedStyle(el);
+const canvas=document.createElement("canvas").getContext("2d");
+canvas.font=style.font;
+const x=r.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
+const w=canvas.measureText(el.value).width;
+const fits=el.scrollLeft===0&&el.scrollWidth<=el.clientWidth+2&&x+w<=r.right-parseFloat(style.paddingRight);
+if(fits&&/^A[A-F0-9]{8}$/.test(el.value)&&
+    Array.from({length:9},(_,i)=>document.elementFromPoint(x+w*(i+.5)/9,r.y+r.height/2)).every(h=>
+        el.contains(h)||(h?.contains(el)&&style.pointerEvents==="none")))return {code:el.value};
+const group=el.closest(".input-group");
+if(!group)return issue("nogroup");
+const icons=all(".icon-primary img",group).filter(e=>rect(e)&&
+  !e.closest(".disabled,[aria-disabled=true]")&&[e.title,e.alt,e.getAttribute("data-original-title")]
+    .some(s=>/^open(?: the record)?$/i.test((s||"").trim())));
+if(icons.length===1){
+  const b=rect(icons[0]);return {open:{type:"click",x:Math.floor(b.x+b.width/2),y:Math.floor(b.y+b.height/2)}};
+}
+return issue(fits?"noid":"clipped");
+"""
+
+
 def _codes(display):
     return {value.strip() for _, value in display if _ADMIT.fullmatch(value.strip())}
 
@@ -235,8 +283,7 @@ class Desk(booking.Desk):
         clinic.wait(lambda: self.active_booking() == self.q["booking"], "queue_booking_form")
         return self.active_booking()
 
-    def _linked(self, perform, link, record):
-        path = []
+    def _modal_actions(self, perform, path):
 
         def action(step):
             if step == {"type": "press", "key": "Escape"}:
@@ -277,8 +324,12 @@ class Desk(booking.Desk):
                     raise EpisodeError("queue_patient_footer")
             perform(step)
 
+        return action
+
+    def _linked(self, perform, link, record):
+        path = []
         try:
-            self.visits._linked(action, link, record)
+            self.visits._linked(self._modal_actions(perform, path), link, record)
         except EpisodeError as exc:
             if str(exc) == "clinic_gnu_dismiss":
                 status = self.gui.script(_FOCUS)
@@ -340,13 +391,43 @@ class Desk(booking.Desk):
         return {r["visit"]: index[r["visit"]] for r in related}, patient["patient"]
 
     def _administrative(self, perform):
-        current = lambda: _codes(self.visits.probe("form")["display"])
-        if not current():
+        visit = clinic.wait(self.active_visit, "queue_current_visit")
+        if not self.gui.script(_BACKLINK):
             perform(clinic.wait(lambda: self.gui.script(_ADMIN), "queue_administrative"))
-        values = clinic.wait(current, "queue_appointment_ref")
-        if len(values) != 1:
-            raise EpisodeError("queue_ref_ambiguous")
-        return next(iter(values))
+        try:
+            step = clinic.wait(lambda: self.gui.script(_BACKLINK), "queue_appointment_ref")
+        except EpisodeError:
+            why = self.gui.script(_BACKLINK, "reason")
+            if why not in {
+                "multi",
+                "nocaption",
+                "ambiguous",
+                "unlinked",
+                "noeditor",
+                "nogroup",
+                "noid",
+                "clipped",
+            }:
+                why = "unstable"
+            raise EpisodeError("queue_backlink_" + why) from None
+        if "code" in step:
+            return step["code"]
+        perform(step["open"])
+
+        def related():
+            modal = self.visits.probe("modal")
+            if not modal or modal["depth"] != 1:
+                return None
+            keys = _codes(modal["display"])
+            if len(keys) > 1:
+                raise EpisodeError("queue_ref_ambiguous")
+            return next(iter(keys), None)
+
+        key = clinic.wait(related, "queue_linked_id")
+        self._modal_actions(perform, [])({"type": "press", "key": "Escape"})
+        if clinic.wait(self.active_visit, "queue_returned_visit") != visit:
+            raise EpisodeError("queue_link_changed")
+        return key
 
     def read_link(self, perform):
         booking_id = self._booking(perform)
