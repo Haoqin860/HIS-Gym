@@ -1,11 +1,20 @@
 {
   "family": "directory",
   "selectors": [
-    "directory:gnuhealth-p01-directory",
-    "directory:gnuhealth-p01-units",
-    "directory:gnuhealth-p01-rules",
-    "directory:marley-p01-directory",
-    "directory:marley-p01-units",
-    "directory:marley-p01-rules"
+    "directory:gnuhealth-p02-directory",
+    "directory:gnuhealth-p02-units",
+    "directory:gnuhealth-p02-rules",
+    "directory:gnuhealth-p03-directory",
+    "directory:gnuhealth-p03-units",
+    "directory:gnuhealth-p03-rules",
+    "directory:gnuhealth-p04-directory",
+    "directory:gnuhealth-p04-units",
+    "directory:gnuhealth-p04-rules",
+    "directory:gnuhealth-p05-directory",
+    "directory:gnuhealth-p05-units",
+    "directory:gnuhealth-p05-rules",
+    "directory:gnuhealth-p06-directory",
+    "directory:gnuhealth-p06-units",
+    "directory:gnuhealth-p06-rules"
   ]
 }
