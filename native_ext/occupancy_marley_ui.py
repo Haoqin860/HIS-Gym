@@ -113,6 +113,7 @@ if(!card)return null;
 const title=card.querySelector(".modal-title");
 if(!title || !box(title) || !(transfer?/^Transfer Patient$/i:/^Admit Patient$/i).test(text(title)))return null;
 if(phase==="source")return {origin:display(card,"leave_from")};
+if(phase==="focused")return input(card,"service_unit")===document.activeElement;
 if(phase==="focus"){
  const box=input(card,"service_unit");
  return box&&!box.readOnly&&!box.disabled?click(box):null;
@@ -152,6 +153,9 @@ if(phase==="suggestion"||phase==="vacant"){
 }
 if(phase==="commit"){
  if(display(card,"service_unit")!==desired)return null;
+ const unitField=input(card,"service_unit");
+ if(!unitField||unitField===document.activeElement||unitField.getAttribute("aria-invalid")==="true"||
+    unitField.closest(".has-error,.has-errors,.invalid,.control-error"))return null;
  const step=input(card,"check_in");
  if(!step||!step.value.trim())return null;
  if(!transfer && (input(card,"expected_discharge")?.value||"").trim())return null;
@@ -160,6 +164,86 @@ if(phase==="commit"){
  return buttons.length===1?click(buttons[0]):null;
 }
 return null;
+"""
+)
+
+
+_ROOM = (
+    ward._DOM.split("const stay = ")[0].replace(
+        "[r.left+1,r.right-1]", "[Math.ceil(r.left+1),Math.floor(r.right-1)]"
+    )
+    + r"""
+const [phase,desired,isBed]=arguments;
+const here=decodeURIComponent(location.pathname).replace(/\/$/,"");
+const root=isBed?"/app/healthcare-service-unit":"/app/inpatient-record";
+const index=p=>[root,root+"/view/list"].includes(p.toLowerCase().replace(/\/$/,""));
+const all=(s,r=document)=>[...r.querySelectorAll(s)];
+const active=s=>all(s).filter(e=>!!click(e));
+const unit=/\bW[A-F0-9]{6}-B[A-F0-9]{6}\b/, state=/\b(?:Vacant|Occupied)\b/i;
+if([ ...document.querySelectorAll("#freeze,.modal-backdrop")].some(box))return null;
+if(phase==="search"){
+ const place=active("input#navbar-search,.navbar .search-bar input[type=text],.navbar input[type=search]").find(e=>!e.disabled&&!e.readOnly);
+ if(place)return {action:click(place),clear:!!place.value};
+ if(window.scrollY>0)return {scroll:{type:"scroll",dx:0,dy:-620}};
+ return null
+}
+if(phase==="target"){
+ const terms=active(".navbar .awesomplete li,.navbar [role=option],#navbar-search-results li");
+ const item=terms.filter(e=>{
+    const a=e.querySelector("a[href]");
+    const label=(e.querySelector("span")?.innerText||e.innerText).split("\n")[0].replace(/\s+/g," ").trim();
+    const expected=isBed?/^(?:healthcare service units? list|list (?:of )?healthcare service units?)(?:\s+list)?$/i:
+                          /^(?:inpatient records? list|list (?:of )?inpatient records?)(?:\s+list)?$/i;
+    return expected.test(label)||(a&&a.origin===location.origin&&index(a.pathname));
+ });
+ return item.length===1?click(item[0]):null;
+}
+if(phase==="stays")return index(here)&&active(".list-row").length>0;
+if(phase==="directory"){
+ if(here.toLowerCase()===root+"/view/tree"){
+   const actions=active(".page-head a,.page-head button,.page-head .dropdown-item,.tree-toolbar a");
+   const choose=actions.find(e=>/^list(?: view)?$/i.test(e.innerText.trim())||e.pathname&&index(e.pathname))||
+       actions.find(e=>/^(?:tree(?: view)?|view)$/i.test(e.innerText.trim()));
+   return choose?{action:click(choose)}:null;
+ }
+ if(!index(here))return null;
+ const found=all(".list-row").filter(e=>box(e)&&token(e,unit)===desired);
+ if(found.length===1){
+    const row=found[0], a=all("a[href]",row).find(e=>e.origin===location.origin&&
+      decodeURIComponent(e.pathname).replace(/\/$/,"")===root+"/"+desired&&click(e));
+    if(!a)return null;
+    const status=token(row,state);
+    return {action:click(a),status:status||null,bed:token(row,unit),matched:true};
+ }
+ const field=active("input[data-fieldname=name], [data-fieldname=name] input, input[placeholder=ID]").find(
+  e=>e.type==="text"&&visible(e)&&!e.disabled&&!e.readOnly&&
+  (e.placeholder==="ID"||!!e.closest(".standard-filter-section,.list-filters")));
+ if(!found.length&&field&&!field.value)return {filter:click(field)};
+ return null;
+}
+if(phase==="form"){
+ if(here!==root+"/"+desired)return null;
+ const fields={};
+ let scroll=null;
+ for(const e of active(".page-head .title-text,.page-head h3")){
+   const code=token(e,unit);
+   if(code)fields.bed=code
+ }
+ for(const [label,key,pattern] of [["bed","healthcare_service_unit_name",unit],["status","occupancy_status",state]]){
+  for(const c of all(".form-layout [data-fieldname='"+key+"']").filter(box)){
+    for(const el of all("input,select,.control-value,.like-disabled-input,.static-area",c).filter(box)){
+      if(!visible(el)){scroll ||= move(el);continue}
+      const shown=el.tagName==="SELECT"?el.selectedOptions[0]?.text:el.tagName==="INPUT"?el.value:el.innerText;
+      const part=shown?.match(pattern)?.[0];
+      if(!part)continue;
+      if(fields[label]&&fields[label]!==part)return null;
+      fields[label]=part;
+    }
+  }
+ }
+ return fields.status||scroll?{...fields,scroll}:null;
+}
+return null
 """
 )
 
@@ -179,7 +263,66 @@ class Desk(ward.Desk):
                 or (self.browser.evaluate(ward._FORM, route, "stay") or {}).get("value") == self.query["stay"]
             )
 
+    def directory(self, is_bed, phase):
+        return self.stable("occupancy_" + phase, _ROOM, phase, self.query["bed"], is_bed)
+
+    def navigate(self, is_bed):
+        for _ in range(4):
+            step = self.directory(is_bed, "search")
+            if step.get("scroll"):
+                yield {"action": step["scroll"]}
+            else:
+                yield {"action": step["action"]}
+                if step["clear"]:
+                    yield {"action": dict(type="press", key="Control+a")}
+                break
+        else:
+            raise ward.shared._Diagnostic("occupancy_search_field")
+        term = "Healthcare Service Unit" if is_bed else "Inpatient Record"
+        yield {"action": dict(type="type", text=term)}
+        yield {"action": self.directory(is_bed, "target")}
+
+    def check_room(self):
+        # A real list lookup is required even on clients that permit typing
+        # an exact unit identifier without presenting any autocomplete rows.
+        yield from self.navigate(True)
+        bed = self.query["bed"]
+        for _ in range(7):
+            row = self.directory(True, "directory")
+            if row.get("filter"):
+                yield {"action": row["filter"]}
+                yield {"action": dict(type="type", text=bed)}
+                yield {"action": dict(type="press", key="Tab")}
+                continue
+            if row.get("matched"):
+                check(row["bed"] == bed, "occupancy_visible_room")
+                if row["status"]:
+                    check(row["status"].lower() == "vacant", "occupancy_not_vacant")
+                    break
+                yield {"action": row["action"]}
+                for _ in range(5):
+                    record = self.directory(True, "form")
+                    check(record.get("bed", bed) == bed, "occupancy_wrong_unit")
+                    if record.get("status"):
+                        check(record["status"].lower() == "vacant", "occupancy_not_vacant")
+                        break
+                    yield {"action": record["scroll"]}
+                else:
+                    raise ward.shared._Diagnostic("occupancy_unseen_vacancy")
+                break
+            yield {"action": row["action"]}
+        else:
+            raise ward.shared._Diagnostic("occupancy_missing_room")
+        yield from self.navigate(False)
+        self.directory(False, "stays")
+        listing = self.stable("inpatient_return", ward._LIST, size=len(self.routes))
+        if len(listing) < len(self.routes) and (step := self.clear_action()):
+            yield {"action": step}
+            listing = self.stable("inpatient_clear", ward._LIST, size=len(self.routes))
+        check(sorted(r["route"] for r in listing) == sorted(self.routes), "occupancy_return_scope")
+
     def reference(self):
+        yield from self.check_room()
         q = self.query
         transfer = q["task"] == events.TRANSFER
         queue = self.stable("census", ward._LIST, size=len(self.routes))
@@ -218,19 +361,37 @@ class Desk(ward.Desk):
             choice = hit
         else:
             yield {"action": {"type": "type", "text": q["bed"]}}
-            try:
-                choice = see("suggestion")
-            except ward.shared._Diagnostic:
-                cause = self.browser.evaluate(_TOOLS, route, "diagnostic", q["bed"], transfer)
-                raise ward.shared._Diagnostic(cause or "occupancy_unknown_popup") from None
-        yield {"action": choice}
+            choice = None
+            for _ in range(10):
+                time.sleep(0.15)
+                hit = self.browser.evaluate(_TOOLS, route, "suggestion", q["bed"], transfer)
+                if hit and hit == choice:
+                    break
+                choice = hit
+            else:
+                choice = None
+        if choice:
+            yield {"action": choice}
+        # This is normal Link entry. After blur the application validates
+        # the link, and the exact code must remain visible before commit.
+        if self.browser.evaluate(_TOOLS, route, "focused", q["bed"], transfer):
+            yield {"action": {"type": "press", "key": "Tab"}}
+        time.sleep(0.9)
         # The matched vacancy is selected, but no business action has
         # been submitted yet. The foil stops at this precise boundary.
-        commit = see("commit")
+        try:
+            commit = see("commit")
+        except ward.shared._Diagnostic:
+            cause = self.browser.evaluate(_TOOLS, route, "diagnostic", q["bed"], transfer)
+            raise ward.shared._Diagnostic(cause or "occupancy_unknown_popup") from None
         yield {"reviewed": True}
         yield {"action": commit}
         for _ in range(10):
-            result = see("after")
+            try:
+                result = see("after")
+            except ward.shared._Diagnostic:
+                cause = self.browser.evaluate(_TOOLS, route, "diagnostic", q["bed"], transfer)
+                raise ward.shared._Diagnostic("occupancy_after_" + (cause or "no_form")) from None
             if result.get("bed") == q["bed"]:
                 yield {"records": True}
                 return

@@ -243,6 +243,38 @@ class Native(unittest.TestCase):
                 browser.close()
 
     @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "Local Chromium")
+    def test_vacancy_directory(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.route(
+                    "https://example.invalid/**",
+                    lambda route: route.fulfill(status=200, content_type="text/html", body=""),
+                )
+                page.goto("https://example.invalid/app/healthcare-service-unit")
+                target = "W123ABC-BA98271"
+
+                def look(shown, status, route=target):
+                    page.set_content(
+                        f'<div class="list-row"><a href="/app/healthcare-service-unit/{route}">{shown}</a><b>{status}</b></div>'
+                    )
+                    return page.evaluate(
+                        "([src,key])=>new Function(src)('directory',key,true)", [self.ui._ROOM, target]
+                    )
+
+                self.assertEqual(look(target, "Vacant")["status"], "Vacant")
+                self.assertEqual(look(target, "Occupied")["status"], "Occupied")
+                self.assertIsNone(look(target, "")["status"])
+                self.assertIsNone(look("other", "Vacant"))
+                self.assertIsNone(look(target, "Vacant", "other"))
+                self.assertIsNone(look(f"<span hidden>{target}</span>", "Vacant"))
+            finally:
+                browser.close()
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "Local Chromium")
     def test_ui(self):
         from playwright.sync_api import sync_playwright
 
@@ -267,6 +299,11 @@ class Native(unittest.TestCase):
 
                 self.assertIsNone(commit("W123456-B000000"))
                 self.assertEqual(commit("W123456-B123ABC")["type"], "click")
+                page.locator("input").first.focus()
+                self.assertIsNone(commit("W123456-B123ABC"))
+                page.locator("input").last.focus()
+                page.locator("input").first.evaluate("x=>x.setAttribute('aria-invalid','true')")
+                self.assertIsNone(commit("W123456-B123ABC"))
                 page.locator("input").first.evaluate("x=>x.hidden=true")
                 self.assertIsNone(commit("W123456-B123ABC"))
             finally:
