@@ -751,6 +751,13 @@ class SelectVitalField(unittest.TestCase):
             self.assertEqual(first["type"], "click")
             self.assertLess(first["y"], probe("suggestion", "diastolic_bp")["y"])
             self.assertIsNone(probe("suggestion", "temperature"))
+            page.set_content(form.replace("Blood Pressure (systolic)", "Body Temperature"))
+            self.assertEqual(probe("suggestion", "temperature")["type"], "click")
+            self.assertIsNone(probe("suggestion", "systolic_bp"))
+            page.locator("li").first.evaluate("e=>e.innerText='Ambient Temperature'")
+            self.assertIsNone(probe("suggestion", "temperature"))
+            page.set_content(form)
+            page.locator("input").focus()
             page.locator("li").first.evaluate("e=>e.after(e.cloneNode(true))")
             self.assertTrue(probe("diagnostic")["ambiguous"])
             self.assertIsNone(probe("suggestion"))
@@ -758,6 +765,9 @@ class SelectVitalField(unittest.TestCase):
             self.assertIsNotNone(probe("suggestion"))
             chip = '<div class="filter-tag">Blood Pressure (systolic) Is Not Set</div>'
             row = '<div class="list-row"><a href="/app/vital-signs/M1234567">M1234567</a></div>'
+            page.set_content(chip.replace("Blood Pressure (systolic)", "Body Temperature") + row)
+            self.assertEqual(probe("result", "temperature"), {"value": "M1234567", "applied": True})
+            self.assertIsNone(probe("result", "diastolic_bp"))
             page.set_content(chip + row)
             self.assertEqual(probe("result"), {"value": "M1234567", "applied": True})
             self.assertIsNone(probe("result", "diastolic_bp"))

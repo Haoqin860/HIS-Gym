@@ -830,7 +830,7 @@ _VITAL_FILTER = (
 const [stage, key] = arguments;
 if (!/^\/app\/vital-signs(\/view\/list)?\/?$/i.test(location.pathname)) return null;
 const labels = {
-    temperature:/^temperature(?: \([^)]*\))?$/i,
+    temperature:/^(?:body )?temperature(?: \([^)]*\))?$/i,
     respiratory_rate:/^respiratory rate(?: \([^)]*\))?$/i,
     systolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?systolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i,
     diastolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?diastolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i
