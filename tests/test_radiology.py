@@ -84,6 +84,24 @@ class Reader(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.driver, cls.ui = driver, ui
 
+    def test_preparation_opens_only_an_unfiltered_native_list(self):
+        from pilot.runner import EpisodeError
+
+        home = "http://127.0.0.1:21163/#" + self.ui.DB
+        for count, resource in ((5, self.driver.REQUEST), (4, self.driver.RESULT)):
+            self.assertEqual(self.ui.queue_bookmark(home, count), home + "/model/" + resource)
+        for invalid in (
+            home.replace("127.0.0.1", "test.invalid"),
+            home + "/model/other",
+            home + ";context=x",
+            None,
+        ):
+            with self.assertRaises(EpisodeError):
+                self.ui.queue_bookmark(invalid, 4)
+        for count in (True, 4.0, 3, 6):
+            with self.assertRaises(EpisodeError):
+                self.ui.queue_bookmark(home, count)
+
     def test_sql_witness(self):
         for p in e.PROFILES:
             self.assertEqual(r.reader("gnuhealth", e.REPORT), self.driver)

@@ -3,6 +3,7 @@
 import re
 import time
 
+from pilot.gnuhealth import DB
 from pilot.runner import EpisodeError
 
 from . import household_gnuhealth_ui as household
@@ -151,6 +152,26 @@ def select(rows, q, request):
     return chosen
 
 
+PREPARATION = "sao-queue-bookmark-v1"
+
+
+def queue_bookmark(home, expected):
+    """Sao user-facing permalink to an unfiltered read-only list before handoff.
+
+    The role's native read rights are verified before browser startup. This is
+    the same loopback browser. No patient, order, domain, query, or context
+    can be passed to the bookmark.
+    """
+    if type(home) is not str or not re.fullmatch(
+        r"http://127\.0\.0\.1:[1-9][0-9]{0,4}/#" + re.escape(DB), home
+    ):
+        raise EpisodeError("imaging_home")
+    if type(expected) is not int or expected not in (4, 5):
+        raise EpisodeError("imaging_population")
+    name = "request" if expected == 5 else "result"
+    return home + "/model/gnuhealth.imaging.test." + name
+
+
 class Desk(base.Desk):
     def probe(self, mode):
         return self.gui.script(_VIEW, mode, self.series, self.expected)
@@ -168,16 +189,11 @@ class Desk(base.Desk):
             raise EpisodeError("imaging_" + mode + "_" + hint) from None
 
     def open_list(self):
-        request = self.expected == 5
         send = self.gui.act
-        send(self.gui.click_on("#global-search-entry"))
-        send(dict(type="press", key="Control+a"))
-        send(dict(type="type", text="Medical Imaging Requests" if request else "Medical Imaging Results"))
-        send(self.key("menu"))
+        home = self.gui.command("GET", "/url")
+        link = queue_bookmark(home, self.expected)
+        self.gui.command("POST", "/url", {"url": link})
         time.sleep(0.6)
-        if request:
-            send(self.key("all"))
-            time.sleep(0.55)
         send(self.key("search"))
         send(dict(type="press", key="Control+a"))
         send(dict(type="type", text="Order: " + self.series))

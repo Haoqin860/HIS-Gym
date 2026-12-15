@@ -233,7 +233,7 @@ class Reader(base.Reader):
             _TABLES <= set(self.tables) and self._sql("SELECT count(*) FROM ir_session") == "0",
             "imaging_scope",
         )
-        self.initial = fingerprint([self.initial, VERSION, BASIS, self._witness])
+        self.initial = fingerprint([self.initial, VERSION, ui.PREPARATION, BASIS, self._witness])
 
     def reference(self, perform):
         require(self.screen is not None, "imaging_session")
