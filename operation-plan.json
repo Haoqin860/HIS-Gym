@@ -1,7 +1,10 @@
 {
   "family": "registrations",
   "selectors": [
-    "registrations:gnuhealth-p01-patients",
-    "registrations:marley-p01-patients"
+    "registrations:gnuhealth-p02-patients",
+    "registrations:gnuhealth-p03-patients",
+    "registrations:gnuhealth-p04-patients",
+    "registrations:gnuhealth-p05-patients",
+    "registrations:gnuhealth-p06-patients"
   ]
 }
