@@ -1,6 +1,10 @@
 {
   "family": "registrations",
   "selectors": [
-    "registrations:marley-p01-patients"
+    "registrations:marley-p02-patients",
+    "registrations:marley-p03-patients",
+    "registrations:marley-p04-patients",
+    "registrations:marley-p05-patients",
+    "registrations:marley-p06-patients"
   ]
 }
