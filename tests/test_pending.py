@@ -329,6 +329,36 @@ class Native(unittest.TestCase):
             try:
                 page = browser.new_page()
 
+                path = "/app/service-request/M" + "a" * 16
+                page.route(
+                    "https://example.test/**",
+                    lambda r: r.fulfill(
+                        content_type="text/html", body="<div class='form-layout'>current request</div>"
+                    ),
+                )
+                page.goto("https://example.test" + path)
+
+                def navigation(direction="next", url=path):
+                    return page.evaluate(
+                        "([s,p,d])=>new Function(s)('adjacent','order',p,d)", [self.ui._VIEW, url, direction]
+                    )
+
+                for way, char in (("next", "."), ("previous", ",")):
+                    self.assertEqual(
+                        navigation(way), {"action": {"type": "press", "key": "Control+Shift+" + char}}
+                    )
+                self.assertIsNone(navigation("other"))
+                self.assertIsNone(navigation(url=path + "b"))
+                page.set_content(
+                    "<div class='form-layout'>current request</div><div class='modal'>forbidden</div>"
+                )
+                self.assertIsNone(navigation())
+                page.set_content(
+                    "<div class='form-layout'>current request</div><div class='page-head'>"
+                    "<button title='Next Document' class='next-doc'>next</button></div>"
+                )
+                self.assertEqual(navigation()["action"]["type"], "click")
+
                 def try_close(msg, phase="list"):
                     page.set_content(
                         '<div class="modal"><div class="modal-header"><button aria-label="Close">X</button></div>'

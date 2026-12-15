@@ -184,7 +184,13 @@ if(phase==="adjacent"){
  const dir=field==="previous"?"prev":"next";
  const candidates=all(".page-head button."+dir+"-doc").filter(e=>!e.disabled&&click(e)&&
   (e.title||e.getAttribute("data-original-title")||e.getAttribute("aria-label")||"").toLowerCase()===field+" document");
- return candidates.length===1?{action:click(candidates[0])}:null;
+ if(candidates.length===1)return {action:click(candidates[0])};
+ // The icon group is optional. Desk registers the same next/previous
+ // shortcuts on an existing form even when navigation icons are off.
+ // Send physical punctuation keys, never a route or a scripted action.
+ if(candidates.length===0 && doc==="order" && ["next","previous"].includes(field))
+   return {action:{type:"press",key:field==="next"?"Control+Shift+.":"Control+Shift+,"}};
+ return null;
 }
 if(phase==="back"){
  const a=all("#navbar-breadcrumbs a[href],.breadcrumb a[href], .page-head a[href],.navbar a[href]").find(e=>{
