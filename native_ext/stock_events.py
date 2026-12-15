@@ -10,7 +10,10 @@ import json
 from datetime import date, timedelta
 from hashlib import sha256
 
-VERSION = "stock-ledger-v1"
+VERSION = "stock-ledger-v2"
+# Keep the same candidate cases, quantities and document IDs. Both
+# products use a five-character item code, the narrower native width.
+_SEED = "stock-ledger-v1"
 SOURCE, PERIOD = TASKS = ("UT-F3AC00B72E51", "UT-2732EBB59FEB")
 ROLE = "inventory_reader"
 START = "stock_movements"
@@ -34,7 +37,7 @@ def _first(profile):
 
 
 def _key(profile, kind, index):
-    return kind + seal([VERSION, profile, kind, index])[: 3 if kind == "S" else 5].upper()
+    return kind + seal([_SEED, profile, kind, index])[: 3 if kind == "S" else 4].upper()
 
 
 def scope(profile):
@@ -51,7 +54,7 @@ def events(profile):
     date0 = _first(profile)
 
     def amount(i, n, low):
-        return int(seal([VERSION, "units", profile, i])[:8], 16) % n + low
+        return int(seal([_SEED, "units", profile, i])[:8], 16) % n + low
 
     result = []
     entries = [

@@ -495,7 +495,7 @@ const seen=[],stats={view:top().some(menu),option:top().some(report),list:path==
     id:doc>=0,qty:qty>=0,item:item>=0,day:day>=0,store:store>=0};
 for(const row of body){
     const cells=find(row,".dt-cell");
-    const code=visible(cells[item],/^K[A-F0-9]{5}$/);
+    const code=visible(cells[item],/^K[A-F0-9]{4}$/);
     const ref=visible(cells[doc],/^S[A-F0-9]{3}$/);
     const when=visible(cells[day],/^\d{4}-\d\d-\d\d$/);
     const amount=visible(cells[qty],/^-?[1-9][0-9]{0,3}(?:[.]0+)?$/);

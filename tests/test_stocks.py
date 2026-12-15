@@ -57,6 +57,8 @@ class Accounting(unittest.TestCase):
     def test_coverage_and_scope(self):
         entries = [r for p in range(1, 7) for r in e.events(p)]
         self.assertEqual(len({r["document"] for r in entries}), len(entries))
+        self.assertTrue(all(len(r["item"]) == 5 for r in entries))
+        self.assertEqual(len({r["item"] for r in entries}), 12)
         for p in range(1, 7):
             events = e.events(p)
             for i, r in enumerate(events):
@@ -302,7 +304,7 @@ class Desk(unittest.TestCase):
                     + row(["Voucher No", "Item Code", "Qty Change", "Posting Date", "Warehouse"])
                     + "</div>"
                     + '<div class="dt-scrollable"><div class="dt-row">'
-                    + row(["S100", "K010AB", "-4.000", "2025-05-05", "MAIN"])
+                    + row(["S100", "K010A", "-4.000", "2025-05-05", "MAIN"])
                     + "</div></div>"
                 )
 
@@ -311,7 +313,7 @@ class Desk(unittest.TestCase):
 
                 self.assertEqual(
                     read(),
-                    [dict(document="S100", day="2025-05-05", item="K010AB", quantity=4, direction="issue")],
+                    [dict(document="S100", day="2025-05-05", item="K010A", quantity=4, direction="issue")],
                 )
                 qty = page.locator(".dt-row .dt-cell").nth(2)
                 qty.evaluate("e=>e.innerText='-4.001'")

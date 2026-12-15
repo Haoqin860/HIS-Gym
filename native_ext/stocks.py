@@ -39,7 +39,7 @@ def _valid(k, v):
     if k == "store":
         return v == "MAIN"
     if k in ("prior", "document", "item"):
-        return bool(re.fullmatch("K[A-F0-9]{5}" if k == "item" else "S[A-F0-9]{3}", v))
+        return bool(re.fullmatch("K[A-F0-9]{4}" if k == "item" else "S[A-F0-9]{3}", v))
     return k in ("through", "day", "start") and bool(re.fullmatch("2025-[01][0-9]-[0-3][0-9]", v))
 
 

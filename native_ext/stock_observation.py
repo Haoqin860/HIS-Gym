@@ -18,7 +18,7 @@ def read(query, rows):
             and type(row["quantity"]) is int
             and row["quantity"] > 0
             and row["direction"] in ("receive", "issue")
-            and re.fullmatch("K[A-F0-9]{5}", row["item"])
+            and re.fullmatch("K[A-F0-9]{4}", row["item"])
             and re.fullmatch("S[A-F0-9]{3}", row["document"])
             and date.fromisoformat(row["day"]).isoformat() == row["day"]
             and query["first"] <= row["day"] <= query["last"]
