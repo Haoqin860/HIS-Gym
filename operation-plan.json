@@ -1,9 +1,20 @@
 {
   "family": "completions",
   "selectors": [
-    "completions:gnuhealth-p01-result",
-    "completions:gnuhealth-p01-ledger",
-    "completions:marley-p01-result",
-    "completions:marley-p01-ledger"
+    "completions:gnuhealth-p02-result",
+    "completions:gnuhealth-p02-ledger",
+    "completions:gnuhealth-p03-result",
+    "completions:gnuhealth-p03-ledger",
+    "completions:gnuhealth-p04-result",
+    "completions:gnuhealth-p04-ledger",
+    "completions:gnuhealth-p05-result",
+    "completions:gnuhealth-p05-ledger",
+    "completions:gnuhealth-p06-result",
+    "completions:gnuhealth-p06-ledger",
+    "completions:marley-p02-result",
+    "completions:marley-p03-result",
+    "completions:marley-p04-result",
+    "completions:marley-p05-result",
+    "completions:marley-p06-result"
   ]
 }
