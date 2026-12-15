@@ -1,10 +1,6 @@
 {
-  "family": "movements",
+  "family": "admissionchecks",
   "selectors": [
-    "movements:gnuhealth-p02-history",
-    "movements:gnuhealth-p03-history",
-    "movements:gnuhealth-p04-history",
-    "movements:gnuhealth-p05-history",
-    "movements:gnuhealth-p06-history"
+    "admissionchecks:gnuhealth-p01-stay"
   ]
 }
