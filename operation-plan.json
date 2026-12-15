@@ -1,0 +1,8 @@
+{
+  "family": "choose",
+  "selectors": [
+    "choose:gnuhealth-p01-c01",
+    "choose:marley-p01-c01",
+    "choose:openhospital-p01-c01"
+  ]
+}
