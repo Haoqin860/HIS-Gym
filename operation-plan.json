@@ -1,7 +1,15 @@
 {
   "family": "postings",
   "selectors": [
-    "postings:marley-p01-transfer",
-    "postings:marley-p01-receipt"
+    "postings:marley-p02-transfer",
+    "postings:marley-p02-receipt",
+    "postings:marley-p03-transfer",
+    "postings:marley-p03-receipt",
+    "postings:marley-p04-transfer",
+    "postings:marley-p04-receipt",
+    "postings:marley-p05-transfer",
+    "postings:marley-p05-receipt",
+    "postings:marley-p06-transfer",
+    "postings:marley-p06-receipt"
   ]
 }
