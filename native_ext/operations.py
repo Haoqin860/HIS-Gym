@@ -18,7 +18,7 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "pending", "reports", "confirmations")
+ALIGNED = ("inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations")
 TRANSITIONS = ("confirmations","cancellations","reschedules","postings")
 READ = ("choose", "laboratory", "charts", *(f for f in ALIGNED if f not in TRANSITIONS))
 AUDITED = (*READ, *TRANSITIONS)
@@ -72,7 +72,7 @@ def describe(family, name):
                 else "laboratory_list"
                 if family == "laboratory"
                 else "lab_reports"
-                if family == "completions"
+                if family in ("completions","accessions")
                 else "lab_directory"
                 if family == "directory"
                 else "resource_directory"
@@ -181,6 +181,7 @@ _SCORE_CODES = frozenset(
     confirm_effect_authorized confirm_effect_preserved confirm_effect_scope_safe confirm_effect_transition
     confirm_handoff confirm_controls confirm_episode confirm_verifier confirm_reference confirm_terminal confirm_replay
     report_contrast report_components report_identity report_header report_modified
+    origin_scope origin_results origin_contrast origin_frames origin_frame origin_order_frame origin_regrade
     shortfall_control shortfall_frames shortfall_frame shortfall_log shortfall_list shortfall_menu
     shortfall_view shortfall_records shortfall_links shortfall_missing shortfall_recheck
     pending_control pending_field pending_form pending_frames pending_frame pending_frame_drift

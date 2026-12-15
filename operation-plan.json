@@ -1,6 +1,6 @@
 {
-  "family": "shortfalls",
+  "family": "accessions",
   "selectors": [
-    "shortfalls:gnuhealth-p01-missing"
+    "accessions:gnuhealth-p01-origin"
   ]
 }
