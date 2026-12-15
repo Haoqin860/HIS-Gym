@@ -161,6 +161,37 @@ class Reader(ward.Reader):
                             bool_or(name LIKE 'calendar.%'),
                             bool_or(name !~ '^(gnuhealth|party|calendar)[.]')
                         FROM broad""").split("|")
+                    if hits == ["f", "t", "f", "f", "f"]:
+                        # Do not infer which clinical resource was hit. Distinguish
+                        # rows in scope from unrelated modules or wizard contexts.
+                        affected = self._sql("""WITH broad AS (
+                            SELECT m.model AS name FROM ir_model_access a JOIN ir_model m ON a.model=m.id
+                            WHERE a.active AND a."group" IS NULL AND m.model LIKE 'gnuhealth.%'
+                              AND (a.perm_create OR a.perm_write OR a.perm_delete))
+                            SELECT bool_or(name LIKE 'gnuhealth.appointment%'),
+                                bool_or(name IN ('gnuhealth.patient','gnuhealth.healthprofessional',
+                                    'gnuhealth.institution','gnuhealth.specialty','gnuhealth.healthprofessional.specialty')),
+                                bool_or(name LIKE 'gnuhealth.lab%'),bool_or(name LIKE 'gnuhealth.patient.%'),
+                                bool_or(name LIKE 'gnuhealth.inpatient%'),
+                                bool_or(to_regclass('public.'||quote_ident(replace(name,'.','_'))) IS NOT NULL),
+                                bool_or(name LIKE '%.start' OR name LIKE '%.end' OR name LIKE '%.result'),
+                                bool_or(name LIKE 'gnuhealth.healthprofessional%')
+                            FROM broad""").split("|")
+                        if len(affected) == 8 and all(v in ("t", "f") for v in affected):
+                            kinds = (
+                                "schedule",
+                                "related",
+                                "lab",
+                                "chart",
+                                "ward",
+                                "table",
+                                "wizard",
+                                "provider",
+                            )
+                            self._booking_gate += "_clinical_" + (
+                                "_".join(k for k, v in zip(kinds, affected) if v == "t") or "misc"
+                            )
+                            return False
                     if len(hits) == 5 and all(v in ("t", "f") for v in hits):
                         labels = ("appointment", "clinical", "party", "calendar", "misc")
                         self._booking_gate += "_" + "_".join(k for k, v in zip(labels, hits) if v == "t")

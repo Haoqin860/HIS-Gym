@@ -285,6 +285,25 @@ class NativeAppointments(unittest.TestCase):
             self.assertEqual(reader._readonly(), bits == "t|t|t")
             self.assertEqual(reader._booking_gate, gate if gate != "public_grants" else gate + "_misc")
 
+    def test_even_unrelated_clinical_grants_stay_unqualified(self):
+        from unittest.mock import Mock
+
+        reader = self.g.Reader.__new__(self.g.Reader)
+        reader.users = {e.ROLE: 9}
+        for bits, tag in (("f|t|f|f|f|t|f|f", "related_table"), ("f|f|f|f|f|f|t|f", "wizard")):
+            reader._sql = Mock(side_effect=["t|t|f", "f|t|f|f|f", bits])
+            self.assertFalse(reader._readonly())
+            self.assertEqual(reader._booking_gate, "public_grants_clinical_" + tag)
+
+    def test_marley_form_diagnostics_are_closed(self):
+        from unittest.mock import Mock
+
+        desk = self.m.Desk(Mock(), {})
+        desk.stable = Mock(side_effect=self.m.shared._Diagnostic("wait"))
+        desk.browser.evaluate.return_value = {"form": True, "denied": True, "unknown": "private"}
+        with self.assertRaisesRegex(RuntimeError, "^booking_form_form_denied$"):
+            desk.form("/app/patient-appointment/AF0000000")
+
     def test_visible_widgets_and_occlusion(self):
         import os
 

@@ -294,7 +294,11 @@ if(mode==="diagnostic"){
     const links=rows.flatMap(r=>all(r,"a[href]").filter(box));
     const matches=links.filter(e=>link.test(e.pathname));
     const text=modal.map(e=>e.innerText).join(" ");
-    return {list:isList,tab:here.startsWith("/app/patient-appointment"),
+    return {list:isList,tab:here.startsWith("/app/patient-appointment"), form:!!path && path===here,
+        layout:all(document,".form-layout").some(box), related:link.test(here),
+        config:/settings|setup|configure/i.test(text), missing:/missing|not found|does not exist/i.test(text),
+        currency:/company|currency/i.test(text), reason:/mandatory|required/i.test(text),
+        service:/service|unit|hospital/i.test(text), redirect:/login|access/i.test(here),
         freeze:!!overlay.length, notice:!!modal.length, denied:/permission|not permitted|denied/i.test(text),
         dept:/department/i.test(text), patient:/patient/i.test(text), staff:/practitioner/i.test(text),
         invalid:/not valid|invalid/i.test(text), failed:/error|failed/i.test(text),
@@ -314,7 +318,7 @@ if(mode==="list"){
     const result=[];
     for(const row of rows){
         const targets=all(row,"a[href]").filter(e=>box(e) && link.test(e.pathname));
-        const a=targets.find(e=>click(e)) || targets[0];
+        const a=targets.find(e=>click(e) && token(e,key)) || targets.find(e=>click(e)) || targets[0];
         if(!a || new Set(targets.map(e=>e.pathname)).size!==1) return null;
         // The href is only a transition guard. The visible label is mandatory.
         const booking=token(row,key);
@@ -401,6 +405,35 @@ def _visible(values, listed):
 
 
 class Desk(ward.Desk):
+    def form(self, path):
+        try:
+            return self.stable("booking_form", _VIEW, "form", path)
+        except shared._Diagnostic:
+            info = self.browser.evaluate(_VIEW, "diagnostic", path) or {}
+            tags = (
+                "form",
+                "layout",
+                "related",
+                "list",
+                "tab",
+                "freeze",
+                "notice",
+                "denied",
+                "patient",
+                "dept",
+                "staff",
+                "currency",
+                "missing",
+                "config",
+                "reason",
+                "service",
+                "invalid",
+                "failed",
+                "redirect",
+            )
+            flags = "_".join(k for k in tags if info.get(k) is True)
+            raise shared._Diagnostic("booking_form_" + (flags or "unknown")) from None
+
     def listing(self):
         try:
             return self.stable("booking_list", _VIEW, "list", None)["rows"]
@@ -481,7 +514,7 @@ class Desk(ward.Desk):
                 raise shared._Diagnostic("booking_list_navigation")
             values = {}
             for _ in range(8):
-                view = self.stable("booking_form", _VIEW, "form", path)
+                view = self.form(path)
                 for name, value in view["values"].items():
                     check(
                         name != "conflict" and (name not in values or values[name] == value),
