@@ -1,6 +1,10 @@
 {
   "family": "completions",
   "selectors": [
-    "completions:marley-p01-ledger"
+    "completions:marley-p02-ledger",
+    "completions:marley-p03-ledger",
+    "completions:marley-p04-ledger",
+    "completions:marley-p05-ledger",
+    "completions:marley-p06-ledger"
   ]
 }
