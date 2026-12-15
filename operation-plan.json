@@ -1,7 +1,9 @@
 {
-  "family": "locations",
+  "family": "masters",
   "selectors": [
-    "locations:gnuhealth-p01-wards",
-    "locations:gnuhealth-p01-units"
+    "masters:marley-p01-consulting",
+    "masters:marley-p01-bed",
+    "masters:marley-p01-supplier",
+    "masters:marley-p01-product"
   ]
 }

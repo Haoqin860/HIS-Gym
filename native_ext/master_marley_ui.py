@@ -1,0 +1,377 @@
+"""Read only foreground Frappe widgets. A URL may guard a transition, never supply an answer."""
+
+import re
+
+if __package__:
+    from . import ward_marley_worker as ward
+else:
+    import ward_marley_worker as ward
+
+shared, check = ward.shared, ward.check
+
+BASE = {
+    "bed": "healthcare-service-unit",
+    "consulting": "healthcare-service-unit",
+    "supplier": "supplier",
+    "product": "medication",
+}
+
+_VIEW = (
+    shared._DOM
+    + r"""
+const [phase,base,prefix,key,arg,index]=arguments;
+const all=(s,root=document)=>Array.from(root.querySelectorAll(s));
+const txt=e=>(e.innerText||"").trim();
+const path=decodeURIComponent(location.pathname).replace(/\/$/,"");
+const list=path===base||path===base+"/view/list";
+const dialogs=all(".modal,[role=dialog]").filter(box);
+const overlays=all("#freeze,.modal-backdrop").filter(box);
+const opened=all(".grid-row-open").filter(box);
+const forms=all(".form-layout").filter(e=>box(e)&&!e.closest(".form-in-grid,.modal"));
+const form=forms[0];
+const scoped=opened.length===1&&opened[0].closest("[data-fieldname=linked_items]")&&
+   opened[0].querySelector(".form-in-grid");
+const grid=box(scoped)&&overlays.length===1&&overlays[0].matches("#freeze.modal-backdrop.grid-form")&&
+   !txt(overlays[0])?scoped:null;
+function visible(e) {
+ const b=box(e);if(!b||b.top<0||b.left<0||b.bottom>innerHeight||b.right>innerWidth||
+    (e.clientWidth&&e.scrollWidth>e.clientWidth+2)||e.scrollLeft)return false;
+ return [.1,.5,.9].every(f=>{
+     const h=document.elementFromPoint(b.left+b.width*f,b.top+b.height/2);
+     if(!h)return false;
+     if(e.contains(h))return true;
+     return getComputedStyle(e).pointerEvents==="none"&&h.contains(e);
+ });
+}
+function reveal(e) {
+ const r=box(e);if(!r)return null;
+ const dy=Math.max(-475,Math.min(475,Math.round(r.y+r.height/2-innerHeight*.52)));
+ return Math.abs(dy)>20?{action:{type:"scroll",dx:0,dy}}:null;
+}
+function extract(e) {
+ if(!visible(e))return null;
+ if(e.tagName==="SELECT")return e.selectedOptions[0]?.innerText.trim();
+ if(e.tagName==="INPUT")return e.type==="checkbox"?Number(e.checked):e.value.trim();
+ return txt(e);
+}
+function tokens(root){
+ if(!root)return [];
+ const out=[];
+ const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ while(walk.nextNode()){
+    const n=walk.currentNode, p=n.parentElement, t=n.data.trim();
+    if(!t||!box(p)||!t.includes(prefix))continue;
+    const range=new Range();range.selectNodeContents(n);
+    const r=range.getBoundingClientRect();
+    if(!r.width||!r.height||r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)continue;
+    if([r.left+1,r.left+r.width/2,r.right-1].every(x=>p.contains(document.elementFromPoint(x,r.y+r.height/2))))out.push(t);
+ }
+ return [...new Set(out)];
+}
+const rows=all(".list-row").filter(box);
+const ordered=grid||form;
+const selector="[data-fieldname='"+(arg||"")+"']";
+const widgets=ordered?all(selector,ordered).filter(e=>e.matches(".frappe-control,.form-group")&&
+   (grid||!e.closest(".grid-row"))):[];
+const controls=c=>all("input:not([type=hidden]),select,.control-value,.like-disabled-input",c).filter(box);
+if(phase==="state"){
+ const strings=dialogs.map(txt).join(" ");
+ const shown=widgets.filter(box);
+ const enabled=shown.flatMap(controls);
+ const flags=[list?"list":/\/view\/tree/.test(path)?"tree":form?"form":"other",
+     dialogs.length?/permi|authori/i.test(strings)?"denied":"dialog":
+     grid?"grid":overlays.length?"overlay":"plain",
+     rows.length?rows.some(r=>tokens(r).some(s=>s.includes(key)))?"target":"rows":"empty",
+     !widgets.length?"absent":!shown.length?"hidden":!enabled.length?"blank":
+          enabled.some(visible)?"painted":"clip"];
+ return flags.join("_");
+}
+if(dialogs.length||((overlays.length||opened.length)&&!grid))return null;
+if(phase==="screen"){
+ if(list&&rows.length&&rows.some(r=>click(r)))return {ready:true};
+ return null;
+}
+if(phase==="row"){
+ if(!list||grid)return null;
+ const chosen=rows.filter(r=>tokens(r).some(t=>t===key||t.startsWith(key+" - ")));
+ if(chosen.length!==1)return null;
+ const links=all("a[href]",chosen[0]).filter(a=>click(a)&&decodeURIComponent(a.pathname).startsWith(base+"/"));
+ if(!links.length)return null;
+ const routes=new Set(links.map(a=>decodeURIComponent(a.pathname).replace(/\/$/,"")));
+ if(routes.size!==1)return null;
+ return {action:click(links[0]),path:[...routes][0],titles:tokens(chosen[0])};
+}
+if(phase==="search"){
+ if(!list||grid)return null;
+ const input=all('input[data-fieldname=name], [data-fieldname=name] input, input[placeholder=ID]')
+  .find(e=>visible(e)&&!e.disabled&&!e.readOnly&&e.type==="text"&&
+      (e.placeholder==="ID"||e.closest(".standard-filter-section,.list-filters")));
+ if(input&&click(input)&&!input.value)return {action:click(input)};
+}
+if(phase==="clear"&&list){
+ const btn=all(".clear-filters, .filter-x-button, .filter-area .remove-filter, button").find(
+  e=>!e.disabled&&click(e)&&(/^(clear filters?|clear all filters?)$/i.test(txt(e))||
+    (e.matches(".clear-filters")&&e.closest(".filter-section"))));
+ return btn?{action:click(btn)}:null;
+}
+if(path!==key||list||!form)return null;
+if(phase==="back"){
+  const link=all("#navbar-breadcrumbs a[href],.breadcrumb a[href]").find(e=>
+    (e.pathname===base||e.pathname===base+"/view/list")&&click(e));
+  return link?{action:click(link)}:null;
+}
+if(phase==="heading"){
+ const blocks=all(".page-head,.form-sidebar,.breadcrumb,#navbar-breadcrumbs,.form-dashboard-section").filter(box);
+ const labels=[...new Set(blocks.flatMap(tokens))];
+ return labels.length?{labels}:null;
+}
+if(phase==="expand"){
+ const details=all("[data-fieldname=linked_items] .grid-body .grid-row",form).filter(box);
+ if(details.length!==2)return null;
+ const row=details[index];
+ if(grid){
+   if(!row||!row.contains(grid))return null;
+   const label=grid.querySelector(".grid-form-heading .grid-form-row-index");
+   return label&&extract(label)===String(index+1)?{opened:true}:reveal(label);
+ }
+ const open=row?.querySelector(".btn-open-row");
+ return click(open)?{action:click(open)}:reveal(open||row);
+}
+if(phase==="collapse"){
+ if(!grid)return null;
+ const label=grid.querySelector(".grid-form-heading .grid-form-row-index");
+ if(!label||extract(label)!==String(index+1))return reveal(label);
+ const b=all(".grid-form-heading button.grid-collapse-row",grid).find(e=>click(e)&&!e.disabled);
+ if(b)return {action:click(b)};
+ if(!label.closest("a,button,.row-actions,input,.dropdown-menu,[role=button]")&&click(label))return {action:click(label)};
+ return null;
+}
+if(!["field","link"].includes(phase)||!!grid!==(index!==null&&index!==undefined))return null;
+let move;
+for(const c of widgets){
+  const tab=c.closest(".tab-pane");
+  if(tab&&!box(tab)){
+    const link=all('a.nav-link,[role=tab]').find(e=>!!tab.id&&click(e)&&
+      (e.hash==="#"+tab.id||e.getAttribute("data-target")==="#"+tab.id||e.getAttribute("aria-controls")===tab.id));
+    if(link)return {action:click(link)};
+  }
+  const section=c.closest(".form-section"),head=section?.querySelector(".section-head.collapsed");
+  if(head&&click(head))return {action:click(head)};
+  if(!box(c)){move ||= reveal(head);continue;}
+  if(phase==="link"){
+     const anchors=all("a[href]",c).filter(e=>box(e)&&e.pathname.startsWith(base+"/"));
+     for(const a of anchors){
+       if(visible(a)&&click(a)&&txt(a))return {action:click(a),value:txt(a),path:decodeURIComponent(a.pathname).replace(/\/$/,"")};
+       move ||= reveal(a);
+     }
+     continue;
+  }
+  for(const e of controls(c)){
+    const v=extract(e);
+    if(v!==null&&v!==""&&v!==undefined)return {value:v};
+    if(!visible(e))move ||= reveal(e);
+  }
+}
+return move||null;
+"""
+)
+
+
+def flag(value):
+    if value == "Yes" or value == "1" or type(value) is int and value == 1:
+        return 1
+    if value == "No" or value == "0" or type(value) is int and value == 0:
+        return 0
+    raise shared._Diagnostic("directory_flag")
+
+
+def number(value):
+    check(type(value) is str and re.fullmatch(r"(?:0|[1-9][0-9]{0,3})(?:\.0+)?", value), "directory_number")
+    return int(value.split(".")[0])
+
+
+def native_key(texts, label):
+    hits = {x for x in texts if x.startswith(label + " - ") and len(x) > len(label) + 3}
+    check(len(hits) == 1, "directory_visible_key")
+    return hits.pop()
+
+
+class Desk(ward.Desk):
+    def __init__(self, browser, query):
+        super().__init__(browser, query)
+        self.target = query["target"]
+        self.base = "/app/" + BASE[query["kind"]]
+        self.prefix = query["prefix"]
+
+    def probe(self, phase, path=None, field=None, index=None, *, base=None):
+        args = (base or self.base, self.prefix, path or self.target, field, index)
+        try:
+            return self.stable("directory", _VIEW, phase, *args)
+        except shared._Diagnostic:
+            reason = self.browser.evaluate(_VIEW, "state", *args)
+            if not isinstance(reason, str) or not re.fullmatch(
+                r"(list|tree|form|other)_(denied|dialog|grid|overlay|plain)_(target|rows|empty)_(absent|hidden|blank|painted|clip)",
+                reason,
+            ):
+                reason = "unknown"
+            raise shared._Diagnostic(
+                "dir_" + phase + "_" + (field or self.query["kind"]) + "_" + reason
+            ) from None
+
+    def open(self):
+        self.browser.open(self.base + "/view/list")
+        self.probe("screen")
+        self.steps = self.reference()
+
+    def field(self, path, name, index=None):
+        for _ in range(10):
+            step = self.probe("field", path, name, index)
+            if "value" in step:
+                return step["value"]
+            yield step
+        raise shared._Diagnostic("directory_scroll_" + name)
+
+    def link(self, path, name, base):
+        for _ in range(9):
+            step = self.probe("link", path, name, base="/app/" + base)
+            yield dict(action=step["action"])
+            if "value" in step:
+                return step
+        raise shared._Diagnostic("directory_link_" + name)
+
+    def select(self):
+        args = (self.base, self.prefix, self.target, None, None)
+        if not self.browser.evaluate(_VIEW, "row", *args):
+            reset = self.browser.evaluate(_VIEW, "clear", *args)
+            if reset:
+                yield reset
+            if not self.browser.evaluate(_VIEW, "row", *args):
+                search = self.browser.evaluate(_VIEW, "search", *args)
+                if search:
+                    yield search
+                    yield {"action": {"type": "type", "text": self.target}}
+                    yield {"action": {"type": "press", "key": "Enter"}}
+        row = self.probe("row")
+        yield {"action": row["action"]}
+        return row
+
+    def entry(self, row, label):
+        names = row["titles"]
+        if not any(x.startswith(label + " - ") for x in names):
+            names = names + self.probe("heading", row["path"])["labels"]
+        return native_key(names, label)
+
+    def products(self, path):
+        products = []
+        for i in range(2):
+            for _ in range(9):
+                step = self.probe("expand", path, None, i)
+                if step.get("opened"):
+                    break
+                yield step
+            else:
+                raise shared._Diagnostic("directory_grid_expand")
+            code = yield from self.field(path, "item_code", i)
+            unit = yield from self.field(path, "stock_uom", i)
+            products.append(dict(code=code, unit=unit))
+            for _ in range(9):
+                step = self.probe("collapse", path, None, i)
+                yield step
+                if step["action"]["type"] == "click":
+                    break
+            else:
+                raise shared._Diagnostic("directory_grid_close")
+        return products
+
+    def reference(self):
+        row = yield from self.select()
+        path = row["path"]
+        kind = self.query["kind"]
+
+        def field(k):
+            return self.field(path, k)
+
+        if kind == "product":
+            definition = yield from field("generic_name")
+            check(definition == self.target, "directory_definition")
+            record = dict(
+                definition=definition,
+                code=(yield from field("national_drug_code")),
+                category=(yield from field("medication_class")),
+                strength=number((yield from field("strength"))),
+                unit=(yield from field("strength_uom")),
+                disabled=flag((yield from field("disabled"))),
+                products=(yield from self.products(path)),
+            )
+        elif kind == "supplier":
+            supplier = next((x for x in row["titles"] if x == self.target), None)
+            check(supplier is not None, "directory_supplier_key")
+            name = yield from field("supplier_name")
+            category = yield from field("supplier_type")
+            disabled = flag((yield from field("disabled")))
+            group = yield from self.link(path, "supplier_group", "supplier-group")
+            label = yield from self.field(group["path"], "supplier_group_name")
+            record = dict(
+                supplier=supplier,
+                name=name,
+                category=category,
+                group=group["value"],
+                group_name=label,
+                enabled=not disabled,
+            )
+        else:
+            label = yield from field("healthcare_service_unit_name")
+            check(label == self.target, "directory_unit_name")
+            code = self.entry(row, label)
+            if kind == "bed":
+                company = yield from field("company")
+                status = yield from field("occupancy_status")
+                branch = yield from self.link(
+                    path, "parent_healthcare_service_unit", "healthcare-service-unit"
+                )
+                parent = branch["value"]
+                parent_label = yield from self.field(branch["path"], "healthcare_service_unit_name")
+                yield self.probe("back", branch["path"])
+                restored = yield from self.select()
+                check(
+                    restored["path"] == path and (yield from field("healthcare_service_unit_name")) == label,
+                    "directory_bed_return",
+                )
+                check(native_key([parent], parent_label) == parent, "directory_parent")
+                unit = yield from self.link(path, "service_unit_type", "healthcare-service-unit-type")
+                unit_name = yield from self.field(unit["path"], "service_unit_type")
+                check(unit_name == unit["value"], "directory_type_link")
+                item = yield from self.link(unit["path"], "item", "item")
+                item_code = yield from self.field(item["path"], "item_code")
+                item_label = yield from self.field(item["path"], "item_name")
+                check(item_code == item["value"], "directory_item_link")
+                record = dict(
+                    bed=code,
+                    number=label,
+                    company=company,
+                    ward=parent,
+                    ward_name=parent_label,
+                    unit_type=unit_name,
+                    service=item_code,
+                    service_name=item_label,
+                    status=status,
+                )
+            elif kind == "consulting":
+                unit = yield from field("service_unit_type")
+                appointments = flag((yield from field("allow_appointments")))
+                overlap = flag((yield from field("overlap_appointments")))
+                inpatient = flag((yield from field("inpatient_occupancy")))
+                saved = number((yield from field("service_unit_capacity")))
+                record = dict(
+                    resource=code,
+                    label=label,
+                    type=unit,
+                    appointments=appointments,
+                    concurrent=overlap,
+                    inpatient=inpatient,
+                    stored_capacity=saved,
+                    overlap_limit=saved if overlap else None,
+                )
+            else:
+                raise shared._Diagnostic("directory_kind")
+        yield dict(records=record)
