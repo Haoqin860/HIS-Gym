@@ -217,6 +217,48 @@ def damage(original, current, seen_ok):
         ):
             if key in fields:
                 return label
+        tags = {
+            "creation": "created",
+            "docstatus": "submitted",
+            "idx": "ordinal",
+            "owner": "owner",
+            "position_in_queue": "position",
+            "patient_name": "fullname",
+            "patient_sex": "sex",
+            "patient_age": "age",
+            "appointment_for": "for",
+            "appointment_type": "kind",
+            "duration": "duration",
+            "appointment_date": "date",
+            "appointment_based_on_check_in": "arrival",
+            "practitioner_name": "clinician",
+            "company": "company",
+            "department": "dept",
+            "service_unit": "unit",
+            "notes": "notes",
+            "billing_item": "bill",
+            "add_video_conferencing": "video",
+            "google_meet_link": "link",
+            "service_request": "referral",
+            "naming_series": "series",
+            "reminded": "reminder",
+            "paid_amount": "paid",
+            "mode_of_payment": "payment",
+            "reference_doctype": "doctype",
+            "reference_docname": "document",
+            "_version": "version",
+            "therapy_plan": "plan",
+            "therapy_type": "therapy",
+            "procedure_template": "template",
+            "referring_practitioner": "referrer",
+            "ref_sales_invoice": "sales",
+            "inpatient_record": "stay",
+            "procedure_prescription": "order",
+        }
+        # No column names, values or arbitrary text leave this worker.
+        names = sorted({tags.get(column, "misc") for column in fields})
+        if 1 <= len(names) <= 6:
+            return "fields_" + "_".join(names)
         return "appointment"
     for key, label in (
         ("tabPatient", "patient_table"),

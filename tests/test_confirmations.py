@@ -131,6 +131,14 @@ class Desk(unittest.TestCase):
         for k in ("Scheduled", "appointment_datetime", "patient", "with ", "appointment_type"):
             self.assertIn(k, w._source())
 
+    def test_unmodeled_changes_still_fail_and_hide_values(self):
+        w = self.w
+        before = {w.TABLE: [{"paid_amount": None, "reminded": None, "private_code": None}]}
+        after = {w.TABLE: [{"paid_amount": "0.00", "reminded": "0", "private_code": "nonpublic"}]}
+        self.assertEqual(w.damage(before, after, True), "fields_misc_paid_reminder")
+        self.assertEqual(w.damage(before, before, True), "none")
+        self.assertEqual(w.damage(before, before, False), "seen")
+
     def test_display_ties_patient_doctor_and_clock_to_target(self):
         w = self.w
         for p in range(1, 7):

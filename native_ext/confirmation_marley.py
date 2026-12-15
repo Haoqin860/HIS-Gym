@@ -110,6 +110,17 @@ class Reader(ward.Reader):
         data = self._call("verify")
         if getattr(self, "reference_mode", False) and data["facts"]["preserved"] is not True:
             label = data.get("cause", "other")
+            categories = set(
+                (
+                    "created submitted ordinal owner position fullname sex age for kind duration date "
+                    "arrival clinician company dept unit notes bill video link referral series reminder paid payment "
+                    "doctype document version plan therapy template referrer sales stay order misc"
+                ).split()
+            )
+            if type(label) is str and label.startswith("fields_"):
+                parts = label.split("_")[1:]
+                if 1 <= len(parts) <= 6 and sorted(set(parts)) == parts and set(parts) <= categories:
+                    raise EpisodeError("confirm_changed_" + label)
             if (
                 label
                 not in (
