@@ -6,6 +6,67 @@ from datetime import datetime
 
 from pilot.runner import EpisodeError
 
+_READONLY_CLOSE = r"""
+const dialogs=[...document.querySelectorAll(".modal.in,.modal.show")].filter(d=>d.getClientRects().length);
+const topDialog=dialogs.at(-1);
+if(!topDialog?.matches(".window-form.modal"))return null;
+const hit=e=>{
+ const b=e.getBoundingClientRect();
+ if(!b.width||!b.height||b.left<0||b.top<0||b.bottom>innerHeight||b.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement){
+    const s=getComputedStyle(n);
+    if(s.visibility!=="visible"||+s.opacity===0||s.display==="none")return null;
+ }
+ const x=Math.floor(b.left+b.width/2),y=Math.floor(b.top+b.height/2);
+ if([.15,.5,.85].some(f=>!e.contains(document.elementFromPoint(b.x+f*b.width,y))))return null;
+ return {type:"click",x,y};
+};
+const buttons=[...topDialog.querySelectorAll("form.modal-content>.modal-footer>:is(button,input[type=submit])")]
+ .filter(b=>b.closest(".modal")===topDialog&&hit(b));
+if(!buttons.length){
+ const off=[...topDialog.querySelectorAll('form.modal-content>.modal-footer')]
+  .filter(e=>e.getClientRects().length&&e.closest(".modal")===topDialog&&
+   e.getBoundingClientRect().bottom>=innerHeight-5);
+ if(off.length===1 && topDialog.scrollHeight>topDialog.scrollTop+topDialog.clientHeight+1){
+    const r=off[0].getBoundingClientRect(), y=Math.floor(innerHeight*.55);
+    for(const f of [.025,.975,.5]){
+      const x=Math.floor(r.left+r.width*f), h=document.elementFromPoint(x,y);
+      if(h && topDialog.contains(h)&&!h.closest('.treeview,textarea,select')){
+        return {type:"move",x,y};
+      }
+    }
+ }
+}
+if(buttons.length!==1)return null;
+const b=buttons[0],labels=[b.title,b.getAttribute("aria-label"),b.getAttribute("data-original-title")];
+if(!b.matches("button.btn-primary[type=submit]")||b.disabled||b.matches(".disabled,[aria-disabled=true]")||
+    b.innerText.trim()!=="Close"||![b.title,labels[2]].includes("Close")||
+    labels.some(s=>s&&s.trim()!=="Close"))return null;
+return hit(b);
+"""
+
+
+_FOCUS = r"""
+const dialog=[...document.querySelectorAll(".modal.in,.modal.show")].filter(e=>e.getClientRects().length).at(-1);
+if(!dialog?.matches(".window-form.modal"))return {state:"other"};
+const own=e=>!!e&&e.closest('.modal')===dialog;
+const point=e=>{
+ if(!own(e))return null;
+ const r=e.getBoundingClientRect(),x=Math.floor(r.x+r.width*.5),y=Math.floor(r.y+r.height*.5);
+ if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth)return null;
+ for(let n=e;n;n=n.parentElement)if(getComputedStyle(n).visibility!=="visible"||+getComputedStyle(n).opacity===0)return null;
+ return e.contains(document.elementFromPoint(x,y))?{type:"click",x,y}:null;
+};
+const buttons=[...dialog.querySelectorAll('.modal-footer button')].filter(own);
+const visible=buttons.filter(point);
+const state=visible.some(b=>/^Close$/i.test(b.innerText.trim()))?"close":
+   visible.length?"buttons":buttons.length?"off":"none";
+const ids=[...dialog.querySelectorAll('input[readonly]')].filter(e=>own(e)&&!e.disabled&&
+   e.matches(':not([type=hidden]):not([type=password])')&&!e.closest('a,button,.treeview,.modal-footer')&&
+   point(e)&&!e.scrollLeft&&e.scrollWidth<=e.clientWidth+2&&/^HBR[1-6]-P[12]$/.test(e.value.trim()));
+return {state, owns:!!point(document.activeElement), key:ids.length===1?point(ids[0]):null};
+"""
+
 
 def wait(fn, code, seconds=6):
     end = time.monotonic() + seconds
@@ -96,17 +157,41 @@ class Desk:
             time.sleep(0.25)
         else:
             raise EpisodeError("gnu_plan_puid_scroll")
-        for _ in range(3):
-            if self.probe("focused"):
+        self.dismiss(perform)
+        return ident
+
+    def dismiss(self, perform):
+        # The related record is read-only. Never send a submit or an Escape
+        # into the underlying medication form to work around a lost focus.
+        path = []
+        for _ in range(5):
+            if not self.probe("owned"):
+                raise EpisodeError("gnu_plan_window_changed")
+            option = self.gui.script(_READONLY_CLOSE)
+            if not option:
+                for i in range(4):
+                    focus = self.gui.script(_FOCUS)
+                    path.append(focus["state"])
+                    if focus.get("owns"):
+                        break
+                    if i == 3 or focus["state"] == "other":
+                        raise EpisodeError("gnu_plan_no_focus_" + "_".join(path))
+                    point = focus.get("key") if not i else None
+                    perform(point or dict(type="press", key="Tab"))
+                    time.sleep(0.22)
+                    if not self.probe("owned"):
+                        raise EpisodeError("gnu_plan_focus_changed")
+                perform(dict(type="press", key="Escape"))
                 break
-            perform(dict(type="press", key="Tab"))
-            time.sleep(0.18)
-        if not self.probe("focused"):
-            raise EpisodeError("gnu_plan_no_focus")
-        perform(dict(type="press", key="Escape"))
+            perform(option)
+            if option["type"] == "click":
+                break
+            perform(dict(type="scroll", dx=0, dy=355))
+            time.sleep(0.32)
+        else:
+            raise EpisodeError("gnu_plan_patient_footer")
         wait(lambda: not self.probe("modal"), "dismiss")
         time.sleep(0.35)
-        return ident
 
     def read(self, perform, q):
         first = self.key("rows")
@@ -203,10 +288,10 @@ function tab(root,name){
  const links=all("a[role=tab]",root).filter(e=>target(e)&&read(e).trim()===name&&!e.closest("li.active"));
  return links.length===1?target(links[0]):null;
 }
-if(mode==="master"||mode==="focused"){
+if(mode==="master"||mode==="owned"){
  const dialog=modals[0];
  if(modals.length!==1||!dialog.matches(".window-form"))return null;
- if(mode==="focused")return dialog.contains(document.activeElement);
+ if(mode==="owned")return true;
  const hits=all("input:not([type=hidden])",dialog).map(read).filter(t=>t===series+"-P1"||t===series+"-P2");
  const body=all(".modal-body,.panel-body,.modal-dialog",dialog).filter(boxed)
     .find(e=>e.scrollHeight>e.clientHeight+8);

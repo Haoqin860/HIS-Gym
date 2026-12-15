@@ -171,3 +171,26 @@ class PatientCourses(unittest.TestCase):
                 with self.assertRaises(Reached):
                     desk.read(actions.append, e.query(e.PLAN, 1))
                 self.assertEqual(actions, goal)
+
+    def test_dismiss_only_our_readonly_dialog(self):
+        from unittest.mock import Mock, patch
+
+        ui = self.m.ui
+        primary = dict(type="click", x=300, y=760)
+        key = dict(type="click", x=102, y=115)
+        for button in (primary, None):
+            desk = ui.Desk(Mock(), "HBR1", "%Y-%m-%d", 3)
+            actions = []
+            desk.probe = lambda how: how == "owned"
+            desk.gui.script.side_effect = [
+                button,
+                dict(state="off", key=key, owns=False),
+                dict(state="off", owns=True),
+            ]
+            with patch.object(ui.time, "sleep"):
+                desk.dismiss(actions.append)
+            self.assertEqual(actions, [primary] if button else [key, dict(type="press", key="Escape")])
+        desk.gui.script.side_effect = [None, dict(state="other")]
+        with self.assertRaisesRegex(ui.EpisodeError, "no_focus_other"):
+            desk.dismiss(actions.append)
+        self.assertEqual(len(actions), 2)
