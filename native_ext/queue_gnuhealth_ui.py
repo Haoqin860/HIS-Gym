@@ -298,7 +298,10 @@ class Desk(booking.Desk):
                 "queue_booking_patient",
             )
             self._linked(perform, link, patient)
-        if "patient" not in patient or self.active_booking() != self.q["booking"]:
+        # The modal class is cleared before its fading backdrop disappears.
+        # Reacquire the visible form, then bind it to the same queue record.
+        current = clinic.wait(self.active_booking, "queue_booking_restore")
+        if "patient" not in patient or current != self.q["booking"]:
             raise EpisodeError("queue_booking_changed")
         self.visits._menu(perform, "Evaluations")
         time.sleep(0.5)
@@ -379,7 +382,8 @@ class Desk(booking.Desk):
                 raise EpisodeError("queue_missing_" + "_".join(missing))
             if record["patient"] != who:
                 raise EpisodeError("queue_wrong_master")
-            if record["done"] is not False or self.active_visit() != code:
+            current = clinic.wait(self.active_visit, "queue_visit_restore")
+            if record["done"] is not False or current != code:
                 raise EpisodeError("queue_not_current")
             return dict(
                 booking=booking_id,
