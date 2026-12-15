@@ -45,8 +45,24 @@ class Reader(ward.Reader):
     def instruction(self):
         return events.instruction(self.task, self.profile)
 
+    def reference(self, perform):
+        self._reference_record = super().reference(perform)
+        return self._reference_record
+
+    def verify(self):
+        # The script has ended. Name the failed check, never return a field
+        # value to the reference policy. The common full equality test still runs.
+        result = super().verify()
+        visible = getattr(self, "_reference_record", None)
+        if visible is not None and self.task == events.SUPPLIER:
+            for field in ("supplier", "name", "category", "group", "group_name", "enabled"):
+                if visible.get(field) != result["records"].get(field):
+                    raise EpisodeError("marley_directory_mismatch_" + field)
+        return result
+
     def reset(self):
         self.close()
+        self._reference_record = None
         try:
             ward.bootstrap.marley._check_work_directory(self.root, self.work)
             self.scratch = tempfile.TemporaryDirectory(prefix="master-reader-", dir=self.work)

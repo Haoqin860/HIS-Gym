@@ -276,3 +276,63 @@ class MasterVerification(unittest.TestCase):
                 self.assertIn("denied", probe("state", path, "disabled"))
             finally:
                 b.close()
+
+    def test_id_cell_filter_and_reopened_zero_are_evidence_separately(self):
+        import os
+
+        if not os.getenv("HISGYM_TEST_BROWSER"):
+            self.skipTest("Chromium opt in")
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                base = "/app/healthcare-service-unit"
+                label = "ROOM-012"
+                path = base + "/private-url-is-not-the-id"
+                page.route(
+                    "**/*",
+                    lambda route: route.fulfill(
+                        content_type="text/html",
+                        body=f"""
+                <header class=list-row-head><div class=list-row-col>Title</div><div class=list-row-col>ID</div></header>
+                <div class=list-row><div class=list-row-col><a href="{path}">{label}</a></div>
+                <div class=list-row-col style="width:25px;white-space:nowrap;overflow:hidden">
+                <a class=filterable data-filter="forbidden">{label} - XX</a></div></div>
+                <div class=standard-filter-section><input placeholder=ID style="width:250px"></div>
+                <div class=filter-selector><button class=filter-button>Filters <span class=filter-label>1</span></button></div>
+                <div class=fieldname-select-area><input value="Inpatient Occupancy"></div>
+                <div class=condition><select><option>Equals</option><option>Not Equals</option></select></div>
+                <div class=filter-field><select><option>No</option><option>Yes</option></select></div>
+                <button>Apply</button>""",
+                    ),
+                )
+                page.goto("http://localhost" + base + "/view/list")
+
+                def probe(phase, field="inpatient_occupancy"):
+                    return page.evaluate(
+                        "([s,...args])=>new Function(s)(...args)",
+                        [self.ui._VIEW, phase, base, "ROOM-", label, field, None],
+                    )
+
+                row = probe("row")
+                self.assertEqual(row["titles"], [label])
+                self.assertEqual(row["cell"]["type"], "click")
+                self.assertFalse(row["editor"])
+                page.locator("input[placeholder=ID]").fill(label + " - HQ")
+                self.assertEqual(probe("row")["editor"], label + " - HQ")
+                self.assertTrue(probe("filterreview")["confirmed"])
+                self.assertIsNone(probe("filterreview", "service_unit_capacity"))
+                page.locator(".condition select").select_option("Not Equals")
+                self.assertIsNone(probe("filterreview"))
+                page.locator(".condition select").select_option("Equals")
+                page.locator(".filter-field select").select_option("Yes")
+                self.assertIsNone(probe("filterreview"))
+                page.locator(".filter-field").evaluate("e=>e.innerHTML='<input value=0>'")
+                page.locator(".fieldname-select-area input").fill("Service Unit Capacity")
+                self.assertTrue(probe("filterreview", "service_unit_capacity")["confirmed"])
+                page.locator(".filter-label").evaluate("e=>e.textContent='2'")
+                self.assertIsNone(probe("filterreview", "service_unit_capacity"))
+            finally:
+                browser.close()

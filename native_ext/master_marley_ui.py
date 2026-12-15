@@ -91,6 +91,58 @@ if(phase==="screen"){
  if(list&&rows.length&&rows.some(r=>click(r)))return {ready:true};
  return null;
 }
+if(phase.startsWith("filter")){
+ if(!list||grid||base!=="/app/healthcare-service-unit")return null;
+ const labels={inpatient_occupancy:"Inpatient Occupancy",service_unit_capacity:"Service Unit Capacity"};
+ const label=labels[arg], numeric=arg==="service_unit_capacity";
+ if(!label)return null;
+ const same=s=>s.trim().replace(/_/g," ").replace(/\s+/g," ")
+      .replace(/\s+\(?healthcare service unit\)?$/i,"").toLowerCase()===label.toLowerCase();
+ const unique=(s,ok=()=>true)=>{
+   const a=all(s).filter(e=>click(e)&&!e.disabled&&!e.readOnly&&ok(e));
+   return a.length===1?a[0]:null;
+ };
+ const button=unique(".filter-selector button.filter-button");
+ const count=button&&all(".filter-label",button).filter(e=>box(e)&&txt(e)==="1").length===1;
+ if(phase==="filterbegin"){
+   const clear=unique(".filter-selector button.filter-x-button");
+   if(clear)return {clear:click(clear)};
+ }
+ if(phase==="filteropen"||phase==="filterbegin"){
+   return button&&!count&&/^filters?$/i.test(txt(button))?{action:click(button)}:null;
+ }
+ if(phase==="filterresult")return count&&/^filters?\s+1$/i.test(txt(button))?{action:click(button)}:null;
+ const add=unique("button,a",e=>/^\+?\s*add (a )?filter$/i.test(txt(e)));
+ const apply=unique("button",e=>/^apply( filters?)?$/i.test(txt(e)));
+ const field=unique(".fieldname-select-area input, .fieldname-select input, .filter-fieldname input, .filter-edit-area .fieldname input");
+ if(phase==="filterfield"||phase==="filteradded"){
+   if(field)return {focus:click(field)};
+   return add&&phase==="filterfield"?{add:click(add)}:null;
+ }
+ if(!field)return null;
+ if(phase==="filterfocus")return document.activeElement===field?{ready:true}:null;
+ if(phase==="filteroption"){
+   const local=field.closest(".awesomplete");
+   const choice=unique(".awesomplete li, [role=option]",e=>visible(e)&&same(txt(e))&&
+       !e.closest(".filter-field,.filter-value")&&(!e.closest(".awesomplete")||local===e.closest(".awesomplete")));
+   return choice?{action:click(choice)}:null;
+ }
+ if(!same(field.value))return null;
+ const op=unique(".condition select,.filter-condition select,.filter-edit-area select.condition");
+ const val=unique(".filter-field select,.filter-field input, .filter-value select,.filter-value input");
+ if(!op||!val)return null;
+ const shown=e=>e.selectedOptions?.length===1&&visible(e)?e.selectedOptions[0].text.trim():"";
+ const equals=/^(equals|=)$/i.test(shown(op));
+ if(phase==="filterop")return equals?{ok:true}:{action:click(op)};
+ if(!equals)return null;
+ const confirmed=numeric?val.tagName==="INPUT"&&visible(val)&&/^0(?:\.0+)?$/.test(val.value.trim()):
+   /^(?:No|0)$/i.test(shown(val));
+ if(phase==="filtervalue")return confirmed?{ok:true}:{action:click(val)};
+ if(!confirmed||!apply)return null;
+ if(phase==="filterapply")return {action:click(apply)};
+ if(phase==="filterreview"&&count)return {confirmed:true,action:click(apply)};
+ return null;
+}
 if(phase==="row"){
  if(!list||grid)return null;
  const chosen=rows.filter(r=>tokens(r).some(t=>t===key||t.startsWith(key+" - ")));
@@ -99,7 +151,30 @@ if(phase==="row"){
  if(!links.length)return null;
  const routes=new Set(links.map(a=>decodeURIComponent(a.pathname).replace(/\/$/,"")));
  if(routes.size!==1)return null;
- return {action:click(links[0]),path:[...routes][0],titles:tokens(chosen[0])};
+ const r=chosen[0], titles=tokens(r);
+ const identity={action:click(links[0]),path:[...routes][0],titles};
+ if(base!=="/app/healthcare-service-unit")return identity;
+ const idQuery=all('.standard-filter-section input[data-fieldname=name],.standard-filter-section [data-fieldname=name] input, .standard-filter-section input[placeholder=ID]').filter(e=>click(e)&&!e.disabled&&!e.readOnly);
+ const heads=all(".list-row-head").filter(box);
+ if(heads.length!==1)return {...identity,area:"header"};
+ const columns=all(".list-row-col",heads[0]).filter(box);
+ const hits=columns.map((e,i)=>/^ID$/i.test(txt(e))&&visible(e)?i:-1).filter(i=>i>=0);
+ const cells=all(".list-row-col",r).filter(box);
+ if(hits.length!==1||columns.length!==cells.length)return {...identity,area:hits.length?"count":"column"};
+ const c=cells[hits[0]];
+ const buttons=all(".filterable",c).map(e=>{
+    const a=box(e),b=box(c); if(!a||!b)return null;
+    const x=Math.max(a.left,b.left),y=Math.max(a.top,b.top);
+    const width=Math.min(a.right,b.right)-x,height=Math.min(a.bottom,b.bottom)-y;
+    return width>8&&height>5?click(e,{x,y,width,height}):null;
+ }).filter(Boolean);
+ const input=idQuery.length===1?idQuery[0]:null;
+ // Reading an ID from a column requires the entire text to be visible. When
+ // clipped, click the visibly headed filter cell and inspect the ID editor.
+ const x=input&&visible(input)?input.value:null;
+ const editor=x&&x.startsWith(key+" - ")?x:null;
+ return {...identity,cell:buttons.length===1?buttons[0]:null,
+   input:input&&input.value?click(input):null,editor,area:!input?"standard":!buttons.length?"cell":"ok"};
 }
 if(phase==="search"){
  if(!list||grid)return null;
@@ -114,7 +189,7 @@ if(phase==="clear"&&list){
     (e.matches(".clear-filters")&&e.closest(".filter-section"))));
  return btn?{action:click(btn)}:null;
 }
-if(path!==key||list||!form)return null;
+if(phase!=="searchbox"&&phase!=="pasted"&&(path!==key||list||!form))return null;
 if(phase==="back"){
   const link=all("#navbar-breadcrumbs a[href],.breadcrumb a[href]").find(e=>
     (e.pathname===base||e.pathname===base+"/view/list")&&click(e));
@@ -275,8 +350,36 @@ class Desk(ward.Desk):
                     yield {"action": {"type": "type", "text": self.target}}
                     yield {"action": {"type": "press", "key": "Enter"}}
         row = self.probe("row")
+        if self.query["kind"] in ("consulting", "bed") and not any(
+            k.startswith(self.target + " - ") for k in row["titles"]
+        ):
+            if row.get("editor"):
+                row["titles"].append(row["editor"])
+            elif row.get("cell"):
+                path = row["path"]
+                yield {"action": row["cell"]}
+                row = self.probe("row")
+                check(row["path"] == path, "marley_directory_id_changed")
+                visible = row.get("editor")
+                if not visible and row.get("input"):
+                    yield {"action": row["input"]}
+                    for key in ("Control+a", "Control+c", "Escape"):
+                        yield {"action": {"type": "press", "key": key}}
+                    visible = yield from self.pasted(path)
+                    row = self.probe("row")
+                    check(row["path"] == path, "marley_directory_id_changed")
+                if visible:
+                    row["titles"].append(native_key([visible], self.target))
         yield {"action": row["action"]}
         return row
+
+    def pasted(self, path):
+        yield self.probe("searchbox", path)
+        yield {"action": {"type": "press", "key": "Control+v"}}
+        visible = self.probe("pasted", path)["value"]
+        for key in ("Control+a", "Backspace", "Escape"):
+            yield {"action": {"type": "press", "key": key}}
+        return visible
 
     def entry(self, row, label):
         names = row["titles"]
@@ -287,16 +390,64 @@ class Desk(ward.Desk):
                 # A narrow Desk may clip the ID. Click the native Copy subtitle
                 # and verify its visible text in an initially empty navbar box.
                 # No clipboard, DOM attribute or URL is read for its contents.
-                check(heading.get("copy"), "marley_directory_no_copy_subtitle")
+                check(heading.get("copy"), "marley_directory_id_" + row.get("area", "unknown"))
                 yield {"action": heading["copy"]}
-                yield self.probe("searchbox", row["path"])
-                yield {"action": {"type": "press", "key": "Control+v"}}
-                visible = self.probe("pasted", row["path"])["value"]
-                yield {"action": {"type": "press", "key": "Control+a"}}
-                yield {"action": {"type": "press", "key": "Backspace"}}
-                yield {"action": {"type": "press", "key": "Escape"}}
-                names = [visible]
+                names = [(yield from self.pasted(row["path"]))]
         return native_key(names, label)
+
+    def confirm_zero(self, name, path):
+        # Filtering is a second visible observation. Hidden controls alone never
+        # count as zero. Reopen the one applied condition and check its value.
+        label = {
+            "inpatient_occupancy": "Inpatient Occupancy",
+            "service_unit_capacity": "Service Unit Capacity",
+        }[name]
+
+        def filter_step(phase):
+            return self.probe("filter" + phase, field=name)
+
+        def press(key):
+            return {"action": {"type": "press", "key": key}}
+
+        action = filter_step("begin")
+        if "clear" in action:
+            yield {"action": action["clear"]}
+            action = filter_step("open")
+        yield action
+        selector = filter_step("field")
+        if "add" in selector:
+            yield {"action": selector["add"]}
+            selector = filter_step("added")
+        yield {"action": selector["focus"]}
+        filter_step("focus")
+        yield press("Control+a")
+        yield {"action": {"type": "type", "text": label}}
+        yield filter_step("option")
+        op = filter_step("op")
+        if not op.get("ok"):
+            yield op
+            yield press("Home")
+            yield press("Enter")
+        control = filter_step("value")
+        if not control.get("ok"):
+            yield control
+            if name == "service_unit_capacity":
+                yield press("Control+a")
+                yield {"action": {"type": "type", "text": "0"}}
+                yield press("Tab")
+            else:
+                yield press("n")
+                yield press("Enter")
+        yield filter_step("apply")
+        reopen = filter_step("result")
+        check(self.probe("row")["path"] == path, "marley_directory_result_link")
+        yield reopen
+        applied = filter_step("review")
+        check(applied.get("confirmed"), "marley_directory_unconfirmed")
+        yield {"action": applied["action"]}
+        filter_step("result")
+        check(self.probe("row")["path"] == path, "marley_directory_review_link")
+        return 0
 
     def products(self, path):
         products = []
@@ -397,8 +548,14 @@ class Desk(ward.Desk):
                 unit = yield from field("service_unit_type")
                 appointments = flag((yield from field("allow_appointments")))
                 overlap = flag((yield from field("overlap_appointments")))
-                inpatient = flag((yield from field("inpatient_occupancy")))
-                saved = number((yield from field("service_unit_capacity")))
+                # Appointment units hide the inpatient switch. Non-overlapping
+                # units can also hide their stored capacity.
+                saved = number((yield from field("service_unit_capacity"))) if overlap else None
+                yield self.probe("back", path)
+                check(self.probe("row")["path"] == path, "marley_directory_unit_return")
+                inpatient = yield from self.confirm_zero("inpatient_occupancy", path)
+                if saved is None:
+                    saved = yield from self.confirm_zero("service_unit_capacity", path)
                 record = dict(
                     resource=code,
                     label=label,

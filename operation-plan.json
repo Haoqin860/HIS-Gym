@@ -3,7 +3,6 @@
   "selectors": [
     "masters:marley-p01-consulting",
     "masters:marley-p01-bed",
-    "masters:marley-p01-supplier",
-    "masters:marley-p01-product"
+    "masters:marley-p01-supplier"
   ]
 }
