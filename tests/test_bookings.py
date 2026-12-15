@@ -269,6 +269,22 @@ class NativeAppointments(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 oracle.check_display(times)
 
+    def test_permission_diagnostics_do_not_convert_a_failure_to_a_pass(self):
+        from unittest.mock import Mock
+
+        g = self.g
+        reader = g.Reader.__new__(g.Reader)
+        reader.users = {e.ROLE: 9}
+        for bits, gate in (
+            ("f|t|t", "attempts"),
+            ("t|f|t", "grants"),
+            ("t|t|f", "public_grants"),
+            ("t|t|t", "grant_pass"),
+        ):
+            reader._sql = Mock(return_value=bits)
+            self.assertEqual(reader._readonly(), bits == "t|t|t")
+            self.assertEqual(reader._booking_gate, gate)
+
     def test_visible_widgets_and_occlusion(self):
         import os
 
@@ -302,6 +318,21 @@ class NativeAppointments(unittest.TestCase):
                 page.locator("input").nth(1).evaluate("e=>e.style.opacity='0'")
                 self.assertNotIn("patient", read())
                 path = m.BASE + "/" + r["booking"]
+                page.goto("http://demo.local" + m.BASE + "/view/list")
+                page.set_content('<button class="filter-x-button">Clear</button>')
+                self.assertEqual(probe(m._VIEW, "list", None), {"rows": []})
+                page.set_content(
+                    f'<div class="list-row"><a href="{path}" style="display:none">secret</a>'
+                    f'<a href="{path}">{r["booking"]}</a></div>'
+                )
+                self.assertEqual(probe(m._VIEW, "list", None)["rows"][0]["booking"], r["booking"])
+                diag = probe(m._VIEW, "diagnostic", None)
+                self.assertTrue(diag["code"] and diag["hit"] and all(type(v) is bool for v in diag.values()))
+                page.evaluate(
+                    """()=>document.body.insertAdjacentHTML('afterbegin','<div role=dialog>stop</div>')"""
+                )
+                self.assertTrue(probe(m._VIEW, "diagnostic", None)["modal"])
+                self.assertIsNone(probe(m._VIEW, "list", None))
                 page.goto("http://demo.local" + path)
                 page.set_content(
                     f"<header class=page-head>{r['booking']}</header><section class=form-layout>"

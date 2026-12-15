@@ -7,6 +7,8 @@ import secrets
 import shutil
 from pathlib import Path
 
+from pilot.runner import EpisodeError
+
 from . import booking_events as events
 from . import booking_gnuhealth_ui as ui
 from . import booking_sql
@@ -132,8 +134,8 @@ class Reader(ward.Reader):
 
     def _readonly(self):
         uid = self.users[ROLE]
-        return (
-            self._sql(f"""WITH actor AS (
+        self._booking_gate = "grant_query"
+        checks = self._sql(f"""WITH actor AS (
             SELECT a.*,m.model AS alias FROM ir_model_access a JOIN ir_model m ON a.model=m.id
             WHERE a.active AND a."group" IN
                 (SELECT "group" FROM "res_user-res_group" WHERE "user"={uid}))
@@ -144,17 +146,23 @@ class Reader(ward.Reader):
                     WHERE a.active AND a."group" IS NULL AND m.model !~ '^(ir|res)[.]'
                     AND (a.perm_create OR a.perm_write OR a.perm_delete))
             FROM s017_attempts""")
-            == "t|t|t"
-        )
+        for value, label in zip(checks.split("|"), ("attempts", "grants", "public_grants"), strict=True):
+            if value != "t":
+                self._booking_gate = label
+                return False
+        self._booking_gate = "grant_pass"
+        return True
 
     def _records(self):
         prefix = events.series(self.profile)
         source = _source(prefix)
+        self._booking_gate = "projection"
         raw = json.loads(
             self._sql(f"""SELECT json_agg(x ORDER BY booking) FROM (
             SELECT id,booking,patient,doctor,stamp AS start,finishes AS "end",state FROM ({source}) t
         )x""")
         )
+        self._booking_gate = "cohort_size"
         n = len(events.events(self.profile))
         require(
             type(raw) is list
@@ -163,12 +171,16 @@ class Reader(ward.Reader):
             == str(n),
             "booking_full_sql",
         )
+        self._booking_gate = "clock_binding"
         self._witness = events.witness(self.profile, [{k: v for k, v in r.items() if k != "id"} for r in raw])
 
         def fetch(sql):
             return [row.split("|") for row in self._sql(sql).splitlines()]
 
-        return booking_sql.records(events.query(self.task, self.profile), source, fetch), raw
+        self._booking_gate = "answer_sql"
+        value = booking_sql.records(events.query(self.task, self.profile), source, fetch)
+        self._booking_gate = "guard_scope"
+        return value, raw
 
     def _serve(self, runtime, rows):
         config = self.service / "trytond.conf"
@@ -200,7 +212,13 @@ class Reader(ward.Reader):
         self.port = gh._wait(lambda: self._web_port(port), "booking_wsgi", 100)
 
     def reset(self):
-        super().reset()
+        self._booking_gate = None
+        try:
+            super().reset()
+        except EpisodeError as exc:
+            if str(exc) == "ward_binding" and self._booking_gate:
+                raise EpisodeError("booking_binding_" + self._booking_gate) from None
+            raise
         require("gnuhealth_appointment" in self.tables, "booking_guard")
         self.initial = fingerprint([self.initial, VERSION, BASIS, self._witness])
 

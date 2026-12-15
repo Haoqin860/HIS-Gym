@@ -285,19 +285,34 @@ const isList=/^\/app\/patient-appointment(?:\/view\/list)?$/.test(here);
 const key=/\bA[A-F0-9]{8}\b/;
 const active=/\b(?:Confirmed|Cancelled|Canceled)\b/i;
 const link=/^\/app\/patient-appointment\/A[A-F0-9]{8}\/?$/;
-if(all(document,".modal,[role=dialog]").some(box)) return null;
+const blocked = all(document,".modal,[role=dialog]").some(box);
+if(mode==="diagnostic"){
+    const buttons=all(document,".filter-x-button,.clear-filters").filter(e=>click(e));
+    const rows=all(document,".list-row").filter(box);
+    const links=rows.flatMap(r=>all(r,"a[href]").filter(box));
+    const matches=links.filter(e=>link.test(e.pathname));
+    return {list:isList,tab:here.startsWith("/app/patient-appointment"),
+        calendar:/\/calendar\b/i.test(here), modal:blocked, clear:buttons.length>0,
+        empty:all(document,".no-result,.no-results,.msg-box,.no-result-box").some(box),
+        rows:!!rows.length, ten:rows.length===10, anchor:!!links.length, code:!!matches.length,
+        hit:matches.some(e=>click(e)), ordinary:all(document,".list-view-container,.list-view").some(box)};
+}
+if(blocked) return null;
 if(mode==="list"){
     if(!isList) return null;
     const rows=all(document,".list-row").filter(box);
-    if(!rows.length && !all(document,".no-result,.list-view .no-results,.list-view .msg-box").some(box))
+    if(!rows.length && !all(document,".no-result,.list-view .no-results,.list-view .msg-box,.no-result-box").some(box)) {
+        if(all(document,".filter-x-button,.clear-filters").some(e=>click(e))) return {rows:[]};
         return null;
+    }
     const result=[];
     for(const row of rows){
-        const a=all(row,"a[href]").find(e=>box(e) && link.test(e.pathname));
-        if(!a) return null;
+        const targets=all(row,"a[href]").filter(e=>box(e) && link.test(e.pathname));
+        const a=targets.find(e=>click(e)) || targets[0];
+        if(!a || new Set(targets.map(e=>e.pathname)).size!==1) return null;
         // The href is only a transition guard. The visible label is mandatory.
         const booking=token(row,key);
-        const action=click(a) || move(a);
+        const action=click(a) || move(a) || move(row);
         if(!action) return null;
         result.push({route:a.pathname.replace(/\/$/,""),booking,action,status:token(row,active)});
     }
@@ -381,11 +396,39 @@ def _visible(values, listed):
 
 class Desk(ward.Desk):
     def listing(self):
-        return self.stable("booking_list", _VIEW, "list", None)["rows"]
+        try:
+            return self.stable("booking_list", _VIEW, "list", None)["rows"]
+        except shared._Diagnostic:
+            detail = self.browser.evaluate(_VIEW, "diagnostic", None) or {}
+            tags = (
+                "list",
+                "tab",
+                "calendar",
+                "modal",
+                "clear",
+                "empty",
+                "rows",
+                "ten",
+                "anchor",
+                "code",
+                "hit",
+                "ordinary",
+            )
+            flags = "_".join(k for k in tags if detail.get(k) is True)
+            raise shared._Diagnostic("booking_list_" + (flags or "unknown")) from None
 
     def open(self, size):
         self.browser.open(_ROUTE)
-        rows = self.queue(size)
+        try:
+            rows = self.queue(size)
+        except shared._Diagnostic:
+            # Native list route for desks that ignore the status query.
+            # Never dismiss an error or act on a modal behind the scenes.
+            info = self.browser.evaluate(_VIEW, "diagnostic", None) or {}
+            if info.get("modal") or not info.get("tab"):
+                raise
+            self.browser.open(BASE + "/view/list")
+            rows = self.queue(size)
         if len(rows) != size:
             clear = self.browser.evaluate(_VIEW, "reset", None)
             if clear:
