@@ -165,6 +165,15 @@ return {values:[...values],flags:[...flags],plan,stats,widen};
 
 
 class Reader(base.Reader):
+    def enter(self):
+        # Both policies and scripts start with the same desktop geometry.
+        super().enter()
+        self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
+        self._await("queue")
+        self.screen = base.dimensions(super().observe())
+        if self.screen[0] < 1900:
+            raise EpisodeError("gnu_narrow_desktop")
+
     def _form(self, perform, details, path):
         tried = set()
         flags = set()

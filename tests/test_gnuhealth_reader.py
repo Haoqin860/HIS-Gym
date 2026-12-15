@@ -27,7 +27,7 @@ def readback(seed):
     for i, row in enumerate(seed, 1):
         record = dict(row)
         enabled = record.pop("active")
-        result.append(dict(record, person=enabled, chart=enabled, contact=enabled,
+        result.append(dict(record, puid=row["code"], person=enabled, chart=enabled, contact=enabled,
                            party_id=i, chart_id=i+10, contact_id=i+20))
     return result
 
@@ -48,7 +48,7 @@ class GNUStationTest(unittest.TestCase):
 
     def test_strict_active_and_linkage(self):
         seed = reader().rows
-        for field, value in [("phone", None), ("party_id", 0), ("chart_id", 12),
+        for field, value in [("phone", None), ("puid", None), ("puid", "ZZ"), ("party_id", 0), ("chart_id", 12),
                              ("contact_id", 22), ("code", ""), ("name", ""), ("birthDate", "")]:
             raw = readback(seed)
             raw[0]["telephone" if field == "phone" else field] = value
@@ -129,6 +129,8 @@ class GNUStationTest(unittest.TestCase):
             self.assertEqual(r._readonly(), fields == "t|t|t")
         guards = g._install(r.rows)
         self.assertIn("BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE", guards)
+        self.assertIn("party_party(code,ref,name", guards)
+        self.assertIn("SELECT code,code,name", guards)
         self.assertIn("nextval('s017_attempts')", guards)
 
     def test_display_parsing(self):

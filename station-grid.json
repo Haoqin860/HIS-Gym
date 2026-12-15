@@ -1,7 +1,6 @@
 {
   "names": [
-    "index:gnuhealth-p01-c04",
-    "index:openhospital-p01-c04"
+    "index:gnuhealth-p01-c04"
   ],
   "reconcile": true
 }
