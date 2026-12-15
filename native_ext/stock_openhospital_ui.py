@@ -140,10 +140,29 @@ class Visible:
         # Keep focus transitions inside the visible stock window. A slow first
         # focus can leave the old date in place. Re-select that complete field
         # at most once. Never issue a filter for an unknown or partial range.
+        def geometry(c):
+            return c.window, c.x, c.y, c.width, c.height
+
+        old = filters(self._frame())
+        check(len(old) == 2, "filter_start")
+
+        def read_range():
+            cells = self._frame()
+            accepted = filters(cells)
+            accepted.extend(
+                c
+                for c in cells
+                if c.kind == "filter" and c.title in {"blank", "clipped", "partial"} and not c.text
+            )
+            options = [[c for c in accepted if geometry(c) == geometry(field)] for field in old]
+            if any(len(items) != 1 for items in options):
+                return []
+            return [items[0] for items in options]
+
         for i, value in enumerate(pair):
 
             def resolved():
-                fields = filters(self._frame())
+                fields = read_range()
                 if len(fields) == 2 and [f.text for f in fields[:i]] == pair[:i]:
                     return fields
 
@@ -158,7 +177,13 @@ class Visible:
                 check(fresh == fields and self._position(fresh[i], None) == click, "filter_moved")
                 perform(click)
                 perform({"type": "press", "key": "Ctrl+a"})
-                perform({"type": "type", "text": value})
+                parts = (
+                    [value]
+                    if not attempt or fields[i].kind == "field"
+                    else [value[:3], value[3:6], value[6:]]
+                )
+                for part in parts:
+                    perform({"type": "type", "text": part})
                 perform({"type": "press", "key": "Home"})
                 perform({"type": "press", "key": "Tab"})
 
@@ -168,10 +193,13 @@ class Visible:
 
                 if self._wait(changed, "stock_edit", seconds=2, required=False):
                     break
-                current = filters(self._frame())
+                current = read_range()
                 where = "from" if i == 0 else "through"
                 check(len(current) == 2, where + "_incomplete")
                 check([f.text for f in current[:i]] == pair[:i], where + "_other")
+                for j, field in enumerate(current):
+                    if field.kind == "filter" and (j != i or attempt):
+                        check(False, where + ("_other_" if j != i else "_") + field.title)
                 check(
                     attempt == 0,
                     where + "_unchanged" if current[i].text == fields[i].text else where + "_different",
