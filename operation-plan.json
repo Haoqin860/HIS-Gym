@@ -1,0 +1,17 @@
+{
+  "family": "contact",
+  "selectors": [
+    "contact_uniform:openhospital-p01",
+    "contact_uniform:marley-p01",
+    "contact_uniform:openhospital-p02",
+    "contact_uniform:marley-p02",
+    "contact_uniform:openhospital-p03",
+    "contact_uniform:marley-p03",
+    "contact_uniform:openhospital-p04",
+    "contact_uniform:marley-p04",
+    "contact_uniform:openhospital-p05",
+    "contact_uniform:marley-p05",
+    "contact_uniform:openhospital-p06",
+    "contact_uniform:marley-p06"
+  ]
+}
