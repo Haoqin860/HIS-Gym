@@ -1,9 +1,11 @@
 """Offline checks with synthetic SQLite rows and fake Swing controls only."""
 
 import base64
+import io
 import re
 import sqlite3
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -268,6 +270,8 @@ class OpenHospitalReader(unittest.TestCase):
     def test_reference_uses_only_visible_controls_and_checks_modal(self):
         r = reader()
         r._ready = True
+        r.session = Mock()
+        r.session.__truediv__ = Mock(return_value=Mock())
         pair = [component("code", str(i), i) for i in (8, 9)]
         win = oh.Component(identity.VIEW, "window", "Browser", 0, 0, 100, 100)
         browser = pair + [component("button", "Edit", 20), win]
@@ -284,15 +288,60 @@ class OpenHospitalReader(unittest.TestCase):
 
         def perform(action):
             actions.append(action)
-            r._view.return_value = editor if action["x"] == 25 else browser
+            r._view.return_value = editor if action["type"] == "click" and action["x"] == 25 else browser
 
         result = r.reference(perform)
         self.assertTrue(result == [{**row, "code": str(row["code"])} for row in visible])
-        self.assertEqual([a["x"] for a in actions], [13, 25, 72, 14, 25, 72])
-        self.assertEqual([a["y"] for a in actions], [19, 19, 58] * 2)
+        self.assertEqual([a["type"] for a in actions], ["move", "click", "move", "click", "click"] * 2)
+        self.assertEqual([a["x"] for a in actions], [13, 13, 25, 25, 72, 14, 14, 25, 25, 72])
+        self.assertEqual([a["y"] for a in actions], [19, 19, 19, 19, 58] * 2)
         r._visible_profile = Mock(return_value=visible[-1])
         with self.assertRaisesRegex(adapter.EpisodeError, "oh_wrong_modal"):
             r.reference(perform)
+
+    def test_moved_target_blocks_click(self):
+        r = reader()
+        r._browser_click = Mock(side_effect=[component("code", "x", x).click() for x in (3, 4)])
+        events = []
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_browser_moved$"):
+            r._activate(events.append, "code", "x")
+        self.assertEqual([x["type"] for x in events], ["move"])
+
+    def test_event_observer_jar_and_pin(self):
+        session = Mock()
+        stream, events = io.BytesIO(), Mock()
+        session.__truediv__ = Mock(side_effect=[stream, events])
+        self.assertIs(adapter._event_jar(session), stream)
+        events.touch.assert_called_once_with(mode=0o600, exist_ok=False)
+        with zipfile.ZipFile(stream) as jar:
+            content = jar.read("IndexEvents.class")
+            self.assertEqual(oh.digest(content), adapter._EVENT_CLASS_SHA)
+            self.assertEqual(int.from_bytes(content[6:8], "big"), 61)
+            self.assertIn(b"Premain-Class: IndexEvents", jar.read("META-INF/MANIFEST.MF"))
+            for method in (b"getValueAt", b"doClick", b"dispatchEvent", b"getPassword"):
+                self.assertNotIn(method, content)
+        with patch.object(adapter, "_EVENT_SOURCE_SHA", "0" * 64):
+            with self.assertRaisesRegex(adapter.EpisodeError, "oh_event_pin"):
+                adapter._event_jar(session)
+
+    def test_event_diagnostic_whitelist_and_editor_failure(self):
+        r = reader()
+        r.session = Mock()
+        event = Mock()
+        r.session.__truediv__ = Mock(return_value=event)
+        for data, category in [(b"selected\narmed\n", "_selected_armed"),
+                               (b"unselected\ndisarmed\n", "_unselected_disarmed"),
+                               (b"other\n", "_other"), (b"", "_no_releases"),
+                               (b"selected\nprivate", "_probe_unexpected"),
+                               (b"other\n" * 3, "_probe_unexpected")]:
+            event.read_bytes.return_value = data
+            self.assertEqual(r._event_diagnostic(), category)
+        r._wait = lambda probe, *args, **kw: probe()
+        r._view = Mock(return_value=[component("window", "browser")])
+        r._editor_failure = Mock(return_value="oh_editor_browser_only")
+        event.read_bytes.return_value = b"selected\narmed\n"
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_editor_browser_only_selected_armed$"):
+            r._visible_profile()
 
     def test_browser_click_checks_peer_and_stable_layout(self):
         r = reader()
@@ -393,6 +442,74 @@ class OpenHospitalReader(unittest.TestCase):
             sleep.assert_called_once()
             self.assertEqual([a.args for a in probe.call_args_list], [(proc.pid, 0)] * 2)
 
+    def test_scoped_reaper_and_pinned_agent_chain(self):
+        r = reader()
+        proc = Mock(pid=123)
+        proc.poll.return_value = 0
+        r.session = r.work / "openhospital-0000000000"
+        original = Path(oh.__file__).parent / "data/openhospital-swing-view.jar"
+        args = ["java", f"-javaagent:{original}={r.session}", "-cp", "test"]
+        def fake_launch(argv, name, **kw):
+            r.services.append((name, proc))
+        with patch.object(adapter, "_subreaper", return_value=False) as reap, \
+                patch.object(adapter, "_member", return_value=(5, b"S")), \
+                patch.object(adapter, "_event_jar", return_value="index-events.jar"), \
+                patch.object(Path, "read_text", return_value="PATIENTEXTENDED=no\n"), \
+                patch.object(Path, "write_text") as write, \
+                patch.object(oh.Adapter, "_service", side_effect=fake_launch) as launch, \
+                patch.object(oh.shutil, "rmtree"), patch.object(adapter.os.path, "lexists", return_value=False), \
+                patch.object(adapter, "_check_service") as check:
+            r._service(args, "swing")
+            write.assert_called_once_with("PATIENTEXTENDED=yes\n")
+            command = launch.call_args.args[0]
+            self.assertIn("openhospital_identity-swing-view.jar", command[1])
+            self.assertIn("-javaagent:index-events.jar=", command[2])
+            self.assertEqual(command[3:], ["-cp", "test"])
+            r.close()
+            check.assert_called_once_with(proc, 5)
+            self.assertEqual([c.args for c in reap.call_args_list], [(), (True,), (False,)])
+
+    def test_member_requires_uid_parent_session_and_group(self):
+        with patch.object(adapter.os, "getpid", return_value=9), \
+                patch.object(adapter.os, "geteuid", return_value=10), \
+                patch.object(Path, "stat", return_value=Mock(st_uid=10)) as stat, \
+                patch.object(Path, "read_bytes") as read:
+            for ids in (b"9 11 11", b"7 11 11", b"9 11 8", b"9 8 11"):
+                read.return_value = b"12 (weird ) name) S " + ids + b" 0" * 15 + b" 123"
+                expected = (123, b"S") if ids == b"9 11 11" else None
+                self.assertEqual(adapter._member(12, 11), expected)
+            stat.return_value.st_uid = 42
+            self.assertIsNone(adapter._member(12, 11))
+
+    def test_only_verified_adopted_children_reaped_or_signaled(self):
+        # Simulate unrelated, older, exited, reused and live children. All
+        # process and signal operations here are mocks, including pidfd close.
+        members = [None, (1, b"S"), (3, b"Z"), (4, b"S"), (5, b"S"), (6, b"S"), (6, b"S")]
+        with patch.object(Path, "read_bytes", return_value=b"11 12 13 14 15"), \
+                patch.object(adapter, "_member", side_effect=members), \
+                patch.object(adapter.os, "waitpid", return_value=(13, 0)) as wait, \
+                patch("builtins.print") as record, \
+                patch.object(adapter.os, "pidfd_open", create=True, side_effect=[70, 71]) as opened, \
+                patch.object(adapter.signal, "pidfd_send_signal", create=True) as send, \
+                patch.object(adapter.os, "close") as close:
+            adapter._drain_adopted(9, 2, escalate=True)
+            wait.assert_called_once_with(13, adapter.os.WNOHANG)
+            self.assertEqual([c.args for c in opened.call_args_list], [(14,), (15,)])
+            self.assertEqual([c.args for c in close.call_args_list], [(70,), (71,)])
+            send.assert_called_once_with(71, adapter.signal.SIGKILL)
+            record.assert_called_once_with("OH_ADOPTED", "reaped", 1, "signalled", 1, flush=True)
+
+    def test_reap_does_not_replace_group_check(self):
+        proc = Mock(pid=123)
+        proc.poll.return_value = 0
+        with patch.object(adapter, "_group_exists", side_effect=[True, True, True, False]) as group, \
+                patch.object(adapter, "_drain_adopted") as drain, \
+                patch.object(adapter.time, "monotonic", side_effect=[0, 0, 1.2]), \
+                patch.object(adapter.time, "sleep"):
+            adapter._check_service(proc, 7)
+            self.assertEqual(group.call_count, 4)
+            self.assertEqual([c.kwargs["escalate"] for c in drain.call_args_list], [False, True])
+
     def test_teardown_lingering_groups_never_pass(self):
         proc = Mock(pid=123)
         proc.poll.return_value = 0
@@ -491,3 +608,5 @@ class OpenHospitalReader(unittest.TestCase):
             self.assertEqual(r._editor_failure(), "oh_editor_browser_only_trace_null")
             handle.read.return_value = b"NullPointerException redacted\n at unrelated.init"
             self.assertEqual(r._editor_failure(), "oh_editor_browser_only")
+            handle.read.return_value = b"redacted\n at x.AdmittedPatientBrowser.reloadSelectedPatient"
+            self.assertEqual(r._editor_failure(), "oh_editor_browser_only_trace_reload")

@@ -47,7 +47,7 @@ def adapter_pin(product):
     if product == "marley":
         files.append(directory / "marley_worker.py")
     if product == "gnuhealth":
-        files.append(directory / "gnuhealth_server.py")
+        files.extend([directory / "gnuhealth_server.py",directory / "party.py"])
     return fingerprint({p.name: digest(p) for p in files})
 
 
@@ -87,7 +87,8 @@ def factory(name, reference=False, driver=None):
     """Only calibration binds a trusted GUI reader. Policies cannot request its values."""
     product, profile, pattern = parse(name)
     if driver is None:
-        driver = importlib.import_module(f".{product}", __package__).Reader
+        module = "party" if product == "gnuhealth" else product
+        driver = importlib.import_module(f".{module}", __package__).Reader
 
     class Station:
         case_id = f"{name}-{VERSION}"

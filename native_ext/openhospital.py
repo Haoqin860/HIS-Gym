@@ -7,10 +7,14 @@ disabled and soft-deleted, so this does not isolate the effect of PAT_ACTIVE.
 from __future__ import annotations
 
 import base64
+import ctypes
 import os
 import re
+import signal
 import subprocess
 import time
+import zipfile
+import zlib
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -37,6 +41,82 @@ _RECIPE = "S017-gui-v3-openhospital-4"
 _STAMP = "2026-01-01 00:00:00"
 
 
+# Passive AWT release diagnostics. Build IndexEvents.java with
+# javac --release 17 -g:none -proc:none (JDK 21). No input injection, text fields,
+# table contents, hidden application state or credentials enter this channel.
+_EVENT_SOURCE = r"""import java.awt.*;
+import java.awt.event.*;
+import java.nio.file.*;
+import javax.swing.*;
+
+public final class IndexEvents {
+    public static void premain(String directory) {
+        Path events = Path.of(directory, "index.events");
+        Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+            if (!(event instanceof MouseEvent mouse)
+                    || mouse.getID() != MouseEvent.MOUSE_RELEASED
+                    || mouse.getButton() != MouseEvent.BUTTON1) return;
+            Component c = mouse.getComponent();
+            Window w = SwingUtilities.getWindowAncestor(c);
+            if (w == null || !w.isShowing()
+                    || !w.getClass().getSimpleName().equals("AdmittedPatientBrowser")) return;
+            String category = "other";
+            if (c instanceof JTable table) {
+                int row = table.rowAtPoint(mouse.getPoint());
+                category = row >= 0 && table.getVisibleRect().contains(mouse.getPoint())
+                        && table.getSelectedRowCount() == 1 && table.isRowSelected(row)
+                        ? "selected" : "unselected";
+            } else if (c instanceof JButton button && "Edit".equals(button.getText())) {
+                ButtonModel model = button.getModel();
+                category = button.isEnabled() && model.isArmed() && model.isPressed()
+                        && button.getVisibleRect().contains(mouse.getPoint()) ? "armed" : "disarmed";
+            }
+            try {
+                Files.writeString(events, category + "\n", StandardOpenOption.APPEND);
+            } catch (java.io.IOException ignored) { /* No evidence. */ }
+        }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+}"""
+_EVENT_SOURCE_SHA = "aa57b69570885c7e5eade3d8f5b4a449771911def311a80fa6cc0cda530e05d6"
+_EVENT_CLASS_SHA = "a5e8be258bca52e4ddc97f94612fe4ec139a157cda6cca9b3a3c1d87c25acdd2"
+_EVENT_CLASS = (
+    b"eNq1Vtl3E1UY/12a9E7TC5SULaDIUiRtqXFfEkDbUqDYpoWWsok6zdzSoclMzExpUdz3fV+CC7jirkWNBUXhxQePf4rPHh8U/e5M"
+    b"AukCejzHnJOZO9/91t+33PvzmRM/AFiL0yHMQAVHQCCISoaaffp+PZbWrb2xrv59MuUyVK4xLdNdx1ARre/j0CYw9bg509qrIcQg"
+    b"TMuQo5fJ/dJynWoIzOSYJTAbNQxhT8Iy7diAmZaxbt0dZJhhDzAkoh2TtSV2TyXVd0zVkAghjFqOuQLzML/klj7ixnptOz1kku9z"
+    b"9kp3vRzQh9PuWdrcaFFZGWciTGgsFIhgEcNsL4T1ppPV3dSgNBiui05nvkyNJxFr3t7bphYdpuNKS+YSHBeRD2e5SvtB+L8aFcBS"
+    b"gWVYzlCrG8ZkBQwro/9oZLPKSh1DZBJjpz3sSI81hBW4VGAVogxBQqR9vZfMdkVvEGhU9Cqitwy7rm0papPAZYhRTonaameytkVq"
+    b"GOaXQ3eWTnm4AldyXCVwNa5hWKRYRmPOiKnyp57bXDNtuqZ0/Ixsp0qxR5qtlHRcm4JcFZ1Oa5kpX4DsXIfrOW4QiCNBeZq0T0GY"
+    b"Ts+grSx6Ae5Sxb1WYB1uZNBUKGndIR9qS2F4FeYRSXczWjhaBdajraT73D7DTJLvMTPZtEzqGVlWRuVlqmEjodRsZEzXlQZViUmR"
+    b"tOTsEUfmQuBoF9iMm6mn5B3Depq0zisvf7/jEvW7NHRSpmx3UOY4uortU0J0c6/en5YqS1sEtqLHD63bNlWGwuUZ8mgUWRLbBPqw"
+    b"nSFErjSXeGujk1lVSSSxU2AXdjPMIrV9pmOSta3eJJiQfkUip9OSDOzBrRy3CdwOvdTrE1jIxZRtubppOdOa3aXMpgQMVYm1CmiZ"
+    b"JllpbLVHWu1hVcFJDAjsBY2NmaZD5BIHQyDarhDbR0acIlFDmmIdtkrfHBbpnQCiX+sasqSgzTDJQgY5AUcln5MHvXLUow0L7MeI"
+    b"j3GnbUhSvLgIQ0mXr8rbTCiRAwJ3qvqkamyzVK6MahzE3Rz3CNyrNhacR5osm05zLuML3C/wQFFNd046jjSU8p0aHqba0BWXhkfJ"
+    b"McN0vK8wGB4XeAJPkoWMPiRbbSulU7O5g7RyKBMuoX9p9LzDtZzE8TTDwolDrysrra6sa9pWFZ7FcxzPC7yAFxmWTuTrIVOGnjPO"
+    b"8VPBN3d3tyVp7izv+CdmwvBlvMLxqsBryBfzdk5gAz0ojuqRnOlK31uGPdMO6PImH9RzPdR0koZO6XyZJrDpzxmO10tuEL29q200"
+    b"JT12jjfJk3Z17nmDlvwKtFImKZHZnMxQvU/q8BLgfXRapfVMv6HXFRnrLmdouEAU5eeHJz+TkEsNdepZbxxwvF/eeWUzu6bFtl3H"
+    b"zenZTukO2oZTgw9VK0+rdnYlPg7hDXwi8Dbe0fAZndIsRNQvQvgSYxzHBL7C15TGczGZ1n57SMY6vHDIhj6gp2isHyBkMuVfv5QD"
+    b"URTyXdpEJUBJreuw7aHhbGIqXucT7D2Qlf9t0zd5Ydn6qbutejrdQ3WXIEgKIXyLcY7jqudOMNRN4fa999twQwmG1/5/GKa5RpWO"
+    b"lguERKd9u0UXCu+8kw7HSbp+/CtXOX5kWHJhVhoBPjPdFd6gY1n9Kmhi0a2Tnm/R1xx6M3oHG74FG/MYqnAYR4rbDcSqxJY0BE6C"
+    b"76wIV/WMo7pjHHMaT2ABMBcXF3DJWPFeRdXry7EsGaiit9Z4GivyWNR4Cis6Vxewcg777QiqaVUfOIzAGC1WJ5vGcXk8EAn8hMWR"
+    b"QAHX5lGr3msKuCm8oYBNh4gx3BEPNp1GMo+NTaeQjFdGKkm2u4Dea7V52utoiFQWsMMn3ZInRfTZHziCcKRynlaAzEMLm0cRDA/F"
+    b"g0exg1Rl8thCqjJxHrYjvIA7yFIe69TSjWvqNZpHY0Q7jrsY8limVvep1QK19+BZU1r4IaX3kXiwIRI8gccAguqpnRXH8Axh9dJ2"
+    b"2oxXjhEuv7IZLIhDtHqX4EpCLPkDdDtZ8SdWcbzH6Zr1FzaiikNwLCa6T+TgnJgpR820/B2BM+gmqQzHQZ/AdnAcoomBD0hrmN6f"
+    b"U4qP4iP6f0Nin+I7oodo9T1+wClE/gag5Y9J"
+)
+
+
+def _event_jar(session):
+    content = zlib.decompress(base64.b64decode(_EVENT_CLASS, validate=True))
+    if oh.digest(content) != _EVENT_CLASS_SHA or oh.digest(_EVENT_SOURCE.encode()) != _EVENT_SOURCE_SHA:
+        raise EpisodeError("oh_event_pin")
+    jar = session / "index-events.jar"
+    (session / "index.events").touch(mode=0o600, exist_ok=False)
+    with zipfile.ZipFile(jar, "x") as archive:
+        archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nPremain-Class: IndexEvents\r\n\r\n")
+        archive.writestr("IndexEvents.class", content)
+    return jar
+
+
 # The pinned runner stores only the exception class if close() fails.
 class OpenHospitalCleanupError(EpisodeError):
     pass
@@ -56,6 +136,70 @@ class OpenHospitalGroupUnknown(OpenHospitalCleanupError):
 
 class OpenHospitalSessionRemaining(OpenHospitalCleanupError):
     pass
+
+
+def _subreaper(enable=None):
+    # Linux PR_GET_CHILD_SUBREAPER / PR_SET_CHILD_SUBREAPER. Scope this to
+    # the sequential reader process and restore its prior flag on close.
+    prctl = ctypes.CDLL(None).prctl
+    value = ctypes.c_int()
+    if enable is not None and prctl(36, int(enable), 0, 0, 0):
+        raise OpenHospitalGroupUnknown("oh_subreaper_set")
+    if prctl(37, ctypes.byref(value), 0, 0, 0) or (enable is not None and value.value != int(enable)):
+        raise OpenHospitalGroupUnknown("oh_subreaper_verify")
+    return bool(value.value)
+
+
+def _member(pid, group):
+    """Ownership proof for a pinned setsid service or its adopted direct child."""
+    directory = Path("/proc") / str(pid)
+    try:
+        if directory.stat().st_uid != os.geteuid():
+            return None
+        head, sep, tail = (directory / "stat").read_bytes().rpartition(b") ")
+        fields = tail.split()
+        # pid, ppid, pgrp, session, starttime (field 22). Never parse comm.
+        if (not sep or int(head.split(b" ", 1)[0]) != pid
+                or list(map(int, fields[1:4])) != [os.getpid(), group, group]):
+            return None
+        return int(fields[19]), fields[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    except (OSError, IndexError, ValueError):
+        raise OpenHospitalGroupUnknown("oh_child_stat") from None
+
+
+def _drain_adopted(group, started, *, escalate):
+    # There is no waitpid(-1), wildcard kill or shared service lookup. Only
+    # children reparented to us in the original setsid group are eligible.
+    try:
+        children = Path("/proc/thread-self/children").read_bytes().split()
+        reaped = signalled = 0
+        for token in children:
+            pid = int(token)
+            child = _member(pid, group)
+            if not child or child[0] < started or pid == group:
+                continue
+            if child[1] == b"Z":
+                reaped += os.waitpid(pid, os.WNOHANG)[0] == pid
+            elif escalate:
+                # The pinned closer already sent TERM. Bind escalation to one
+                # verified PID handle, rechecking membership after opening it.
+                try:
+                    fd = os.pidfd_open(pid)
+                    try:
+                        current = _member(pid, group)
+                        if current and current[0] == child[0] and current[1] != b"Z":
+                            signal.pidfd_send_signal(fd, signal.SIGKILL)
+                            signalled += 1
+                    finally:
+                        os.close(fd)
+                except ProcessLookupError:
+                    continue
+        if reaped or signalled:
+            print("OH_ADOPTED", "reaped", reaped, "signalled", signalled, flush=True)
+    except (OSError, AttributeError, ValueError):
+        raise OpenHospitalGroupUnknown("oh_child_reap") from None
 
 
 def _group_states(pgid, root=Path("/proc")):
@@ -91,7 +235,7 @@ def _group_exists(pgid):
     return True
 
 
-def _check_service(proc):
+def _check_service(proc, started=None):
     # Popen.wait in the pinned closer reaps only the direct child. An X11
     # helper or JVM subprocess may still be exiting in that private group.
     if proc.poll() is None:
@@ -99,6 +243,10 @@ def _check_service(proc):
     deadline = time.monotonic() + 3.0
     while _group_exists(proc.pid):
         remaining = deadline - time.monotonic()
+        if started is not None:
+            _drain_adopted(proc.pid, started, escalate=remaining <= 2.0)
+            if not _group_exists(proc.pid):
+                return
         if remaining <= 0:
             states = _group_states(proc.pid)
             if not _group_exists(proc.pid):
@@ -260,6 +408,24 @@ def _protected(fields, before, after):
     )
 
 
+def attached_service(owner, args, name, *, cwd=None, extra_fds=()):
+    """Start the caller's scoped view with the original launch settings.
+
+    Lab, ward and clinic workstations supply a product-specific passive observer.
+    They have no reason to switch to the extended patient editor.
+    """
+    if owner._prior_reaper is None:
+        owner._prior_reaper = _subreaper()
+        if not owner._prior_reaper:
+            _subreaper(True)
+    oh.Adapter._service(owner, args, name, cwd=cwd, extra_fds=extra_fds)
+    proc = owner.services[-1][1]
+    leader = _member(proc.pid, proc.pid)
+    if not leader:
+        raise EpisodeError("oh_service_ownership")
+    owner._leaders[proc] = leader[0]
+
+
 class Reader(identity.Adapter):
     def __init__(self, root: Path, work: Path, profile: int, pattern: int):
         super().__init__(root, work)
@@ -274,6 +440,25 @@ class Reader(identity.Adapter):
         self.case_id = f"{self.hospital}/{_RECIPE}-{pattern}"
         self._binding = None
         self._ready = False
+        self._leaders = {}
+        self._prior_reaper = None
+
+    def _service(self, args, name, *, cwd=None, extra_fds=()):
+        if self._prior_reaper is None:
+            self._prior_reaper = _subreaper()
+            if not self._prior_reaper:
+                _subreaper(True)
+        if name == "swing":
+            # The identity adapter still pins and installs its original view
+            # agent and extended form. Append only our passive event observer.
+            args = list(args)
+            args.insert(args.index("-cp"), f"-javaagent:{_event_jar(self.session)}={self.session}")
+        super()._service(args, name, cwd=cwd, extra_fds=extra_fds)
+        proc = self.services[-1][1]
+        leader = _member(proc.pid, proc.pid)
+        if not leader:
+            raise EpisodeError("oh_service_ownership")
+        self._leaders[proc] = leader[0]
 
     def _command(self, args, *, data=None, cwd=None, seconds=30):
         # The upstream command wrapper discards the MariaDB reason on failure.
@@ -455,6 +640,30 @@ class Reader(identity.Adapter):
             raise EpisodeError(gate)
         return action
 
+    def _activate(self, perform, kind, label):
+        # Let Swing process pointer entry and focus transitions before pressing.
+        # Both events are ordinary recorded actions, with fresh geometry between.
+        action = self._browser_click(kind, label)
+        perform(dict(action, type="move"))
+        if self._browser_click(kind, label) != action:
+            raise EpisodeError("oh_browser_moved")
+        perform(action)
+
+    def _event_diagnostic(self):
+        if self.session is None:
+            return ""
+        try:
+            data = (self.session / "index.events").read_bytes()
+        except OSError:
+            return "_probe_missing"
+        allowed = {b"selected", b"unselected", b"armed", b"disarmed", b"other"}
+        events = data.splitlines()
+        if not events:
+            return "_no_releases"
+        if len(events) > 2 or any(event not in allowed for event in events):
+            return "_probe_unexpected"
+        return "_" + b"_".join(events).decode("ascii")
+
     def _wait(self, probe, description, **options):
         # Never copy arbitrary observer output into a calibration gate.
         try:
@@ -508,6 +717,7 @@ class Reader(identity.Adapter):
     def _editor_failure(self):
         # Failure diagnostics only. Never use the JVM logs to drive GUI actions
         # or supply evidence for a profile. Return fixed categories, never text.
+        fallback = ""
         if self.session is not None:
             for relative in ("swing.log", "log/openhospital.log"):
                 try:
@@ -516,6 +726,12 @@ class Reader(identity.Adapter):
                         tail = log.read(65536)
                 except OSError:
                     continue
+                if b"AdmittedPatientBrowser.reloadSelectedPatient" in tail:
+                    fallback = "_trace_reload"
+                elif b"PatientInsertExtended.<init>" in tail and not fallback:
+                    fallback = "_trace_construct"
+                elif b'Exception in thread "AWT-EventQueue-' in tail and not fallback:
+                    fallback = "_trace_event"
                 for marker, reason in (
                     (b"NullPointerException", "null"),
                     (b"MissingResourceException", "resource"),
@@ -527,19 +743,31 @@ class Reader(identity.Adapter):
                     (b"ClassCastException", "cast"),
                     (b"DataAccessException", "data"),
                     (b"AccessDeniedException", "denied"),
+                    (b"OHServiceException", "service"),
+                    (b"UnsatisfiedLinkError", "link"),
+                    (b"NoClassDefFoundError", "dependency"),
+                    (b"ExceptionInInitializerError", "init"),
                     (b"SQLException", "sql"),
                 ):
                     if any(b"PatientInsertExtended." in block[:4096] or b"AdmittedPatientBrowser." in block[:4096]
                            for block in tail.split(marker)[1:]):
                         return self._editor_gate + "_trace_" + reason
-        return self._editor_gate
+        return self._editor_gate + fallback
 
     def _visible_profile(self):
         # The original P01 reader also waited for unrelated demographic fields.
         # Keep the same pinned read-only agent and require the exact three S017 fields.
         self._editor_gate = "oh_editor_no_window"
-        if not self._wait(self._editor, "oh_editor", seconds=8, required=False):
-            raise EpisodeError(self._editor_failure())
+        if not self._wait(self._editor, "oh_editor", seconds=25, required=False):
+            gate = self._editor_failure() + self._event_diagnostic()
+            if self._editor_gate == "oh_editor_no_window" and self.session is not None:
+                # The pinned worker samples the EDT independently of Swing timers.
+                status = self._startup_threads().partition(", EDT ")[2]
+                gate += "_edt_" + {"blocked": "blocked", "waiting": "waiting",
+                                   "running": "running", "database startup": "db",
+                                   "archive classpath I/O": "jar", "class loading": "loading",
+                                   "logging startup": "logging"}.get(status, "unknown")
+            raise EpisodeError(gate)
         request = self.session / "swing.profile.request"
         response = self.session / "swing.profile"
         gate = "oh_profile_no_response"
@@ -595,8 +823,10 @@ class Reader(identity.Adapter):
         observed = []
         for candidate in rows:
             self._browser_shifted = False
-            perform(self._browser_click("code", candidate.label))
-            perform(self._browser_click("button", "Edit"))
+            with _private_io("oh_event_io"):
+                (self.session / "index.events").write_bytes(b"")
+            self._activate(perform, "code", candidate.label)
+            self._activate(perform, "button", "Edit")
             with _private_io("oh_profile_io"):
                 profile = self._visible_profile()
             if str(profile["code"]) != candidate.label:
@@ -649,8 +879,20 @@ class Reader(identity.Adapter):
                 raise OpenHospitalCleanupError("oh_cleanup_handles")
             if session is not None and os.path.lexists(session):
                 raise OpenHospitalSessionRemaining("oh_cleanup_session")
-            for _, proc in services:
-                _check_service(proc)
+            failures = []
+            for name, proc in services:
+                try:
+                    _check_service(proc, getattr(self, "_leaders", {}).get(proc))
+                except OpenHospitalCleanupError as exc:
+                    failures.append(exc)
+                    if name in {"swing", "maria", "xvfb"}:
+                        print("OH_CLEANUP", name, type(exc).__name__, flush=True)
+            if failures:
+                raise failures[0]
         finally:
             self.staff_password = self.db_password = None
             self._before_login = self.baseline = self.initial = None
+            if getattr(self, "_prior_reaper", None) is not None:
+                prior, self._prior_reaper = self._prior_reaper, None
+                self._leaders.clear()
+                _subreaper(prior)
