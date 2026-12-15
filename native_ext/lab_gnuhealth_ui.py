@@ -12,7 +12,9 @@ _EVENTS = frozenset("""
     form open f2 patientDialog partyDialog codeRead widen horizontal vertical tab
     patientLabel patientName relation openDisabled focusable codeLabel codeClipped
     area areaClipped areaVisible resultText resultLabel resultTab identityTab otherTab
-    clipped inputText nested scrollable
+    clipped inputText nested scrollable sourceLabel sourcePatient sourceOther sourceGrouped sourceEmpty
+    sourceNarrow sourceInput sourceEditor sourceDisabled sourceOpen puidLabel puidBlank
+    puidNarrow puidShown patientPainted ambiguousLink
 """.split())
 
 
@@ -467,19 +469,72 @@ function fieldHit(el) {
     const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return !!h && (el.contains(h) || (h.contains(el) && getComputedStyle(el).pointerEvents==='none'));
 }
+// The report's Main Info page has a Source label, a type selector
+// showing Patient and a neighbouring *unlabelled* relation editor. In
+// this layout the name-only Source name column is not the patient key.
+function sourceEditor(container, inputs) {
+    const labels=all('label,.form-label,.control-label',container).filter(visible);
+    const sourceLabels=labels.filter(e=>/^source\s*:?$/i.test(e.innerText.trim()));
+    if (sourceLabels.length) show('sourceLabel');
+    const sameLine=(a,b)=>Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top) >=
+        Math.min(a.height,b.height)*.4;
+    const choices=all('select,.form-control-static,.select2-selection__rendered',container)
+        .filter(e=>visible(e) && !e.closest('.filter-box,.treeview'));
+    const selected=e=>(e.matches('select')?e.selectedOptions[0]?.text||'':e.innerText).trim();
+    const types=choices.filter(e=>{
+        if (!/^(patient|other)$/i.test(selected(e))) return false;
+        const b=e.getBoundingClientRect();
+        return /^source\s*:?$/i.test(labelFor(e)) || sourceLabels.some(label=>{
+            const l=label.getBoundingClientRect();
+            return sameLine(l,b) && l.right<=b.left+2 && b.left-l.right<180;
+        });
+    });
+    if (types.some(e=>/^other$/i.test(selected(e)))) {show('sourceOther');return false;}
+    if (types.length>1) {show('ambiguousLink');return false;}
+    if (!types.length) return null;
+    show('sourcePatient');
+    const source=types[0], r=source.getBoundingClientRect();
+    // Only follow a relation sharing a group with the source selector.
+    // A neighbouring Test type, Health Prof or Pathologist is never a
+    // plausible substitute for a missing Patient field.
+    for (let group=source.parentElement;group && group!==container;group=group.parentElement) {
+        const members=inputs.filter(e=>e!==source && group.contains(e) &&
+            !e.closest('.select2-container,.dropdown-menu'));
+        if (!members.length) continue;
+        if (members.length!==1 || labels.some(e=>group.contains(e) && !sourceLabels.includes(e)))
+            return null;
+        const el=members[0], b=el.getBoundingClientRect();
+        if (!sameLine(r,b) || b.left<r.right-2 || b.left-r.right>120) return null;
+        const label=labelFor(el);
+        if (label && !/^source\s*:?$/i.test(label) && !patientLabel.test(label)) return null;
+        show('sourceGrouped');
+        return el;
+    }
+    return null;
+}
 function related(container, depth) {
     if (depth>=2) return {};
     const candidates=[];
-    for (const el of all('input:not([type=hidden]):not([type=password])',container)) {
-        if (!fieldHit(el) || el.closest('.filter-box,.treeview,td[data-title]')) continue;
+    const inputs=all('input:not([type=hidden]):not([type=password])',container)
+        .filter(e=>fieldHit(e) && !e.closest('.filter-box,.treeview,.dropdown-menu') &&
+            !e.matches('[type=checkbox],[type=radio],[type=button],[type=submit]'));
+    const source=depth ? null : sourceEditor(container,inputs);
+    if (source===false) return {};
+    for (const el of inputs) {
         const label=labelFor(el);
-        const named=visible(el) && /\bCase\b/i.test(el.value) && /\bTwin\b/i.test(el.value);
+        const rendered=visible(el) ? el.value : line(el);
+        const named=rendered && /\bCase\b/i.test(rendered) && /\bTwin\b/i.test(rendered);
         if (named) show('patientName');
         // A clipped patient name is not evidence of identity. The adjacent
         // label can still locate its native Open button in the same editor.
         const labelled=patientLabel.test(label) && (depth || !/^name\b/i.test(label));
-        if (!named && !labelled) continue;
+        if (source ? source!==el : !named && !labelled) continue;
+        show('sourceInput');
+        if (!el.value) {show('sourceEmpty');continue;}
+        if (!rendered) show('sourceNarrow');
+        if (el.disabled) show('sourceDisabled');
         const relation=el.closest('.many2one,.many-to-one') || el.closest('.input-group');
+        if (relation) show('sourceEditor');
         const box=relation || el.closest('.widget,td,.form-group');
         if (!box || all('input:not([type=hidden])',box).filter(fieldHit).length!==1) continue;
         show('relation');
@@ -494,12 +549,14 @@ function related(container, depth) {
                     .test(String(t||'').trim()))) continue;
             if (b.disabled || b.matches('.disabled,[aria-disabled=true]')) {show('openDisabled');continue;}
             link=target;
+            show('sourceOpen');
             break;
         }
         const focus=relation && !el.disabled && !!el.value && click(el);
         if (focus) show('focusable');
         if (link || focus) candidates.push({link,focus,focused:document.activeElement===el});
     }
+    if (candidates.length>1) show('ambiguousLink');
     return candidates.length===1 ? candidates[0] : {};
 }
 function pages(container, depth) {
@@ -558,9 +615,17 @@ function navigation(container, depth) {
 }
 function inspect(container, depth) {
     const display=values(container);
+    if (display.some(([,v])=>/\bCase\b/i.test(v) && /\bTwin\b/i.test(v))) show('patientPainted');
+    if (display.some(([,v])=>partyKey.test(v))) show('puidShown');
+    for (const el of all('input:not([type=hidden]):not([type=password])',container)) {
+        if (!fieldHit(el) || !/^puid\b/i.test(labelFor(el))) continue;
+        if (!el.value) show('puidBlank');
+        else if (!visible(el)) show('puidNarrow');
+    }
     for (const label of all('label,.panel-title,legend',container).filter(visible)) {
         const text=label.innerText.trim();
         if (patientLabel.test(text)) show('patientLabel');
+        if (/^puid\b/i.test(text)) show('puidLabel');
         if (codeLabel.test(text)) show('codeLabel');
         if (resultLabel.test(text)) show('resultLabel');
     }

@@ -287,6 +287,31 @@ class Reader(base.Reader):
                    and self._actor() == self.users["lab"] and self._sql("SELECT count(*) FROM ir_session") == "1")
         return matched, "mutation" not in events
 
+    def _control(self, selector, stage):
+        """Wait through Sao dialog transitions without submitting twice."""
+        previous = None
+
+        def stable():
+            nonlocal previous
+            point = self.gui.visible(selector)
+            if point and previous == point:
+                return point
+            previous = point
+
+        return ui._wait(stable, "lab_" + stage, 20)
+
+    def _login(self):
+        send = self.gui.act
+        for key, value, gate in (("database", gh.DB, "login_database"), ("login", _LOGIN, "login_actor")):
+            send(self._control(".login-dialog #" + key, gate))
+            send({"type": "type", "text": value})
+        send(self._control(".login-dialog button[type='submit']", "login_submit"))
+        send(self._control(".ask-dialog #ask-dialog-entry[type='password']", "login_prompt"))
+        send({"type": "type", "text": self.secrets.pop("lab")})
+        send(self._control(".ask-dialog .modal-footer button.btn-primary", "login_confirm"))
+        self._control("#global-search-entry", "login_ready")
+        self.role = "lab"
+
     def enter(self):
         require(self.initial is not None and self.role is None, "lab_order")
         stage = "login"
@@ -295,23 +320,17 @@ class Reader(base.Reader):
             self._directory(profile)
             self.gui = gh._Firefox(self.driver, self.browser, profile,
                                    self.env | {"TZ": "Asia/Shanghai"}, self.log, self.child, self.port)
-            # Keep the same native viewport for the policy and scripted reader.
+            self._login()
+            # Resize only on the authenticated desktop, before either
+            # policy or reference takes over. Reacquire all coordinates.
+            stage = "desktop"
             self.gui.command("POST", "/window/rect", {"width": 2160, "height": 1200})
-            send, click = self.gui.act, self.gui.click_on
-            for selector, text in (("#database", gh.DB), ("#login", _LOGIN)):
-                send(click(".login-dialog " + selector))
-                send({"type": "type", "text": text})
-            send(click(".login-dialog button[type='submit']"))
-            send(click(".ask-dialog #ask-dialog-entry[type='password']"))
-            send({"type": "type", "text": self.secrets.pop("lab")})
-            send(click(".ask-dialog .modal-footer button.btn-primary"))
-            click("#global-search-entry")
-            self.role = "lab"
+            self._control("#global-search-entry", "desktop_ready")
             stage = "list"
             self.desk = ui.Desk(self.gui, self.prefix, self.date_format)
             self.desk.open_list()
             stage = "handoff"
-            require(self._session() == (True, True) and self._readonly() and
+            require(not self._visible("login") and self._session() == (True, True) and self._readonly() and
                     self._snapshot() == self.baseline, "lab_handoff")
             self.screen = dimensions(gh.Adapter.observe(self))
         except EpisodeError:

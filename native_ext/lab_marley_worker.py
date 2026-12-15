@@ -426,7 +426,7 @@ const [path, list] = arguments;
 const here = location.pathname.replace(/\/$/, "");
 const listPath = /^\/app\/sample-collection(\/view\/list)?$/i;
 if (list ? !listPath.test(here) : here !== path) return null;
-let roots, back;
+let roots, back, preview;
 if (list) {
     const rows = [...document.querySelectorAll(".list-row")].filter(box);
     if (!rows.length) return null;
@@ -442,6 +442,20 @@ if (list) {
     if (!roots.length) return null;
     for (const a of document.querySelectorAll("#navbar-breadcrumbs a[href], .breadcrumb a[href]"))
         if (listPath.test(a.pathname.replace(/\/$/, "")) && click(a)) back = click(a);
+    // Only the standard Desk form toolbar or an explicit Desk preview
+    // link. Never dispatch Ctrl+P, print a document or download a file.
+    for (const el of document.querySelectorAll(
+        ".page-head a[href], .page-head .page-icon-group button, .page-head button.page-icon-group"
+    )) {
+        if (!click(el) || el.disabled || el.target === "_blank") continue;
+        const link = el.pathname && decodeURIComponent(el.pathname).replace(/\/$/, "");
+        const title = el.getAttribute("data-original-title") || el.getAttribute("title") || "";
+        const icon = el.querySelector("svg use");
+        if (link === "/app/print/Sample Collection/" + path.split("/").pop() ||
+            (el.tagName === "BUTTON" && /^Print(?: Preview)?(?:\s*\(.*\))?$/i.test(title) &&
+             icon && /print/i.test(icon.getAttribute("href") || icon.getAttribute("xlink:href") || "")))
+            preview = click(el);
+    }
 }
 const nodes = new Set(), labels = /^(?:Lab Test Sample|Sample|Sample Type|Specimen|Specimen Type)\s*[:*]?$/i;
 let fields = 0, shown = 0, scroll, toggle;
@@ -452,6 +466,15 @@ for (const root of roots) {
     if (list) {
         for (const cell of root.querySelectorAll("[data-fieldname=sample], [data-filter^='sample,']"))
             nodes.add(cell);
+        // In some list layouts the field name is present only on the
+        // column header. Use one rendered cell in exactly that column.
+        for (const head of document.querySelectorAll(".list-row-head .list-row-col")) {
+            if (!visible(head) || !labels.test(head.innerText.trim())) continue;
+            const cells = [...root.querySelectorAll(".list-row-col")].filter(el =>
+                box(el) && Math.abs(box(head).left-box(el).left) < 3 &&
+                Math.abs(box(head).right-box(el).right) < 3);
+            if (cells.length === 1) nodes.add(cells[0]);
+        }
         continue;
     }
     const controls = new Set(root.querySelectorAll("[data-fieldname=sample]"));
@@ -464,7 +487,8 @@ for (const root of roots) {
     for (const c of controls) {
         if (c.closest(".grid-heading-row, .grid-footer")) continue;
         fields++;
-        const widget = "input, .control-value, .like-disabled-input, .static-area, .link-title, a[href]";
+        const widget = "input, .control-value, .like-disabled-input, .static-area, .link-title, " +
+                       ".control-input, .value, a[href]";
         if (c.matches(widget)) nodes.add(c);
         for (const el of c.querySelectorAll(widget)) nodes.add(el);
         const pane = c.closest(".tab-pane");
@@ -519,7 +543,93 @@ for (const el of nodes) {
 if (values.size > 1) return {problem:"ambiguous"};
 if (values.size === 1) return {value:[...values][0]};
 if (toggle || scroll) return toggle || scroll;
-return {problem:shown ? "unreadable" : fields || nodes.size ? "hidden" : "no_field", back};
+return {problem:shown ? "unreadable" : fields || nodes.size ? "hidden" : "no_field", back, preview};
+"""
+
+_PREVIEW = _DOM + r"""
+const path = arguments[0], key = path.split("/").pop();
+const here = decodeURIComponent(location.pathname).replace(/\/$/, "");
+if (here === path) return {problem:"no_transition"};
+if (here !== "/app/print/Sample Collection/" + key &&
+    here !== "/app/print/sample-collection/" + key) return {problem:"route"};
+const candidates = [];
+for (const frame of [null, ...document.querySelectorAll("iframe")]) {
+    if (frame && !box(frame)) continue;
+    const doc = frame ? frame.contentDocument : document;
+    if (!doc) continue;
+    const page = [...doc.querySelectorAll(".print-format")].find(box);
+    if (!page) continue;
+    // Check geometry and occlusion in the print frame AND the screen.
+    const readable = el => {
+        const r = box(el), view = doc.defaultView;
+        if (!r || r.top < 0 || r.left < 0 || r.bottom > view.innerHeight ||
+            r.right > view.innerWidth || el.scrollWidth > el.clientWidth + 2) return false;
+        const y = r.y + r.height / 2;
+        return [r.left+2, r.left+r.width/2, r.right-2].every(x => {
+            if (!el.contains(doc.elementFromPoint(x, y))) return false;
+            if (!frame) return true;
+            const fr = box(frame);
+            return document.elementFromPoint(fr.left+frame.clientLeft+x, fr.top+frame.clientTop+y) === frame;
+        });
+    };
+    const ids = new Set();
+    for (const h of page.querySelectorAll(".print-heading, [data-fieldname=name] .value")) {
+        if (readable(h)) for (const id of h.innerText.match(/\bS[A-F0-9]{7}\b/g) || []) ids.add(id);
+    }
+    for (const h of document.querySelectorAll(".page-head .title-text, .page-head .page-title")) {
+        const code = token(h, /\bS[A-F0-9]{7}\b/);
+        if (code) ids.add(code);
+    }
+    if (ids.size > 1 || (ids.size && !ids.has(key))) return {problem:"identity"};
+    if (!ids.has(key)) return {problem:"no_header"};
+    for (const field of page.querySelectorAll("[data-fieldname=sample], .data-field")) {
+        const label = field.querySelector("label, .label-area, .label");
+        if (!field.matches("[data-fieldname=sample]") &&
+            !(label && readable(label) && /^(?:Sample|Lab Test Sample|Specimen)\s*:?$/i.test(label.innerText.trim())))
+            continue;
+        for (const el of field.querySelectorAll(".value, .value-area")) {
+            if (readable(el) && el.innerText.trim()) candidates.push(el.innerText.trim());
+        }
+    }
+}
+const values = new Set(candidates);
+if (values.size > 1) return {problem:"ambiguous"};
+if (values.size === 1) return {value:[...values][0]};
+return {problem:"no_field"};
+"""
+
+# Report View is the native read-only tabular alternative. Never construct
+# a report URL, change columns, export, or use data from non-rendered rows.
+_REPORT = _DOM + r"""
+const [path, opened, selected] = arguments;
+const here = location.pathname.replace(/\/$/, "");
+if (/^\/app\/sample-collection(\/view\/list)?$/i.test(here)) {
+    if (selected) return null;
+    for (const a of document.querySelectorAll(".dropdown-menu a, .dropdown-menu button")) {
+        if (click(a) && /^(?:Report|Report View)$/i.test(a.innerText.trim()) &&
+            (!a.pathname || a.pathname === here || /^\/app\/sample-collection\/view\/report\/?$/i.test(a.pathname)))
+            return {action:click(a), selected:true};
+    }
+    if (!opened) {
+        for (const b of document.querySelectorAll(".page-head .dropdown-toggle, .list-view-select button, .view-switcher button"))
+            if (click(b) && /^(?:List|List View)$/i.test(b.innerText.trim()))
+                return {action:click(b), opened:true};
+    }
+    return {problem:"unavailable"};
+}
+if (!/^\/app\/sample-collection\/view\/report(?:\/.*)?$/i.test(here)) return {problem:"route"};
+const headers = [...document.querySelectorAll(".dt-row-header .dt-cell, .dt-header .dt-cell")].filter(visible);
+const sample = headers.filter(h => /^(?:Sample|Lab Test Sample|Specimen|Sample Type)$/i.test(h.innerText.trim()));
+if (sample.length !== 1) return {problem:sample.length ? "ambiguous" : "no_column"};
+const rows = [...document.querySelectorAll(".dt-scrollable .dt-row")].filter(row => box(row) &&
+    "/app/sample-collection/" + token(row, /\bS[A-F0-9]{7}\b/) === path);
+if (rows.length !== 1) return {problem:rows.length ? "ambiguous" : "no_row"};
+const cells = [...rows[0].querySelectorAll(".dt-cell")].filter(c => box(c) &&
+    Math.abs(box(c).left-box(sample[0]).left)<2 && Math.abs(box(c).right-box(sample[0]).right)<2);
+if (cells.length !== 1) return {problem:cells.length ? "ambiguous" : "no_cell"};
+const label = cells[0].querySelector(".dt-cell__content") || cells[0];
+if (!visible(label) || !label.innerText.trim()) return {problem:"unreadable"};
+return {value:label.innerText.trim()};
 """
 
 _BACK = _DOM + r"""
@@ -567,7 +677,7 @@ class Desk:
             same = previous == result
             repeats = repeats + 1 if same else 1
             previous = result
-            if script == _SPECIMEN and result and "problem" in result and repeats < 8:
+            if script in (_SPECIMEN, _PREVIEW, _REPORT) and result and "problem" in result and repeats < 8:
                 return None  # allow asynchronously rendered fields to settle
             return result if same else None
 
@@ -597,10 +707,29 @@ class Desk:
             return _display(field, found["value"], self.date_format)
         raise shared._Diagnostic("lab_navigation_" + field)
 
-    def specimen(self, route):
+    def report_material(self, route, stage):
+        opened = selected = False
+        for _ in range(3):
+            result = self.stable("specimen_report", _REPORT, route, opened, selected)
+            if "value" in result:
+                check(selected, "lab_specimen_report_transition")
+                return _display("specimen", result["value"], self.date_format)
+            if "action" in result:
+                opened |= result.get("opened") is True
+                selected |= result.get("selected") is True
+                yield {"action": result["action"]}
+                continue
+            problem = result.get("problem")
+            check(problem in ("unavailable", "no_row", "no_column", "no_cell", "unreadable",
+                              "ambiguous", "route"), "lab_specimen_report_unknown")
+            raise shared._Diagnostic("lab_specimen_" + stage + "_report_" + problem)
+        raise shared._Diagnostic("lab_specimen_report_navigation")
+
+    def specimen(self, route, patient):
         # No template or fixture fallback. A list lookup must match both
         # the visible collection code and the link followed from the report.
         prior = ""
+        preview = ""
         for _ in range(10):
             stage = prior + "list" if prior else "form"
             result = self.stable("specimen_" + stage, _SPECIMEN, route, bool(prior))
@@ -612,10 +741,28 @@ class Desk:
             problem = result.get("problem")
             check(problem in ("no_field", "hidden", "unreadable", "ambiguous", "no_row", "multiple_rows"),
                   "lab_specimen_unknown")
+            if not prior and not preview and problem in ("no_field", "hidden", "unreadable") and result.get("preview"):
+                yield {"action": result["preview"]}
+                view = self.stable("specimen_preview", _PREVIEW, route)
+                if "value" in view:
+                    return _display("specimen", view["value"], self.date_format)
+                reason = view.get("problem")
+                check(reason in ("no_field", "no_header", "ambiguous", "identity", "route", "no_transition"),
+                      "lab_specimen_preview_unknown")
+                if reason not in ("no_field", "no_header", "no_transition"):
+                    raise shared._Diagnostic("lab_specimen_preview_" + reason)
+                preview = "preview_" + reason + "_"
+                if reason != "no_transition":
+                    yield {"action": {"type": "press", "key": "Alt+ArrowLeft"}}
+                self.stable("collection_return", _FORM, route, "opened")
+                check((yield from self.field(route, "patient")) == patient, "lab_sample_patient_mismatch")
+                continue
             if not prior and problem in ("no_field", "hidden", "unreadable") and result.get("back"):
-                prior = "form_" + problem + "_"
+                prior = "form_" + problem + "_" + preview
                 yield {"action": result["back"]}
                 continue
+            if prior and problem in ("no_field", "hidden", "unreadable"):
+                return (yield from self.report_material(route, stage + "_" + problem))
             raise shared._Diagnostic("lab_specimen_" + stage + "_" + problem)
         raise shared._Diagnostic("lab_specimen_navigation_" + stage)
 
@@ -652,7 +799,7 @@ class Desk:
                         self.stable("collection", _FORM, sample, "opened")
                         who = yield from self.field(sample, "patient")
                         check(who == record["patient"], "lab_sample_patient_mismatch")
-                        record["specimen"] = yield from self.specimen(sample)
+                        record["specimen"] = yield from self.specimen(sample, who)
                         yield {"record": record, "done": True}
                         return
                     yield {"record": record}

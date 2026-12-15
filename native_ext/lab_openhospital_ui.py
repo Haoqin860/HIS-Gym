@@ -47,11 +47,13 @@ def decode(payload):
 
 _NAMES = {
     "report": {"id", "code", "labid", "labcode", "laboratorycode", "laboratoryid",
-               "reportid", "reportcode", "reportno", "labno", "registrationnumber"},
-    "patient": {"patientid", "patientcode", "patientno", "patcode", "patid"},
+               "reportid", "reportcode", "reportno", "labno", "registrationnumber",
+               "labnumber", "laboratorynumber", "laboratoryno", "reportnumber", "labreportid",
+               "labreportno", "labreportnumber", "labreportcode"},
+    "patient": {"patientid", "patientcode", "patientno", "patcode", "patid", "patientnumber"},
     "date": {"date", "labdate", "examdate", "datetime", "dateandtime", "laboratorydate"},
     "test": {"exam", "examname", "examination", "test", "testname", "examdescription"},
-    "specimen": {"material", "sample", "specimen"},
+    "specimen": {"material", "sample", "specimen", "specimentype", "sampletype", "materialtype"},
     "result": {"result", "results", "value", "examresult"},
     "unit": {"unit", "units", "uom"},
     "status": {"status", "state"},
@@ -110,14 +112,58 @@ def rows(cells):
     return list(viable[0].values()) if viable else []
 
 
+_EXPLICIT = (_NAMES["report"] - {"id", "code"}) | _NAMES["patient"] | _NAMES["specimen"]
+_INLINE = re.compile(
+    r"(?:^|[;|(])\s*((?:lab(?:oratory)?(?:\s+report)?|report|patient|pat\.?)\s*(?:id|code|no\.?|number))"
+    r"(?:\s*[:#]\s*|\s+)([0-9]+)(?=\s*(?:$|[;)|]))", re.I)
+
+
+def _separate_labels(data, cells):
+    # Some Swing forms place a caption and a separate value on the same
+    # line without JLabel.setLabelFor. Require a unique, immediate neighbour
+    # on that line in both directions. Never match a bare "Code" or "ID".
+    labels = [c for c in cells if c.kind == "label" and _key(c.text) in _EXPLICIT
+              and not re.search(r"[0-9]", c.text)]
+    values = [c for c in cells if c.kind in {"field", "text", "selection", "label"}
+              and c.text and _key(c.text) not in _EXPLICIT]
+
+    def adjacent(label, value):
+        return (0 <= value.x - label.x - label.width <= 24 and
+                abs(value.y + value.height / 2 - label.y - label.height / 2) <= 4)
+
+    for label in labels:
+        candidates = [v for v in values if adjacent(label, v)]
+        if len(candidates) != 1:
+            continue
+        value = candidates[0]
+        if sum(adjacent(l, value) for l in labels) != 1:
+            continue
+        if value.title and _key(value.title) != _key(label.text):
+            continue
+        if _key(label.text) in _NAMES["specimen"]:
+            if value.kind != "selection" or not re.fullmatch(r"[A-Za-z][A-Za-z /-]*", value.text):
+                continue
+        elif not re.fullmatch("[0-9]+", value.text):
+            continue
+        _put(data, label.text, value.text)
+
+
 def merge_detail(fields, cells, window="LabEdit"):
     data = fields.copy()
+    cells = [c for c in cells if c.window == window]
+    _separate_labels(data, cells)
     for cell in cells:
-        if cell.window != window:
-            continue
         if cell.kind in {"field", "text", "selection", "cell"}:
             title, value = cell.title, cell.text
-        elif cell.kind in {"label", "caption"} and ":" in cell.text:
+        elif cell.kind in {"label", "caption"}:
+            # Combined captions must identify each number separately.
+            matches = _INLINE.findall(cell.text)
+            if matches:
+                for title, value in matches:
+                    _put(data, title, value)
+                continue
+            if ":" not in cell.text:
+                continue
             title, value = cell.text.split(":", 1)
         else:
             continue
@@ -126,6 +172,26 @@ def merge_detail(fields, cells, window="LabEdit"):
         if _key(title) not in {"id", "code"}:
             _put(data, title, value.strip())
     return data
+
+
+def _surface(cells, window):
+    """Fixed diagnostic vocabulary for a bounded next calibration, never data."""
+    shown = [c for c in cells if c.window in {"LabBrowser", window}]
+    actions = {_key(c.text) for c in shown if c.kind == "action"}
+    labels = {_key(c.text.split(":", 1)[0] if c.kind in {"label", "caption"} else c.title)
+              for c in shown if c.kind in {"label", "caption", "field", "text", "cell", "selection"}}
+    flags = (
+        ("preview", actions & {"preview", "printpreview", "reportpreview"}),
+        ("print", actions & {"print", "printreport", "printresults"}),
+        ("link", actions & {"patient", "viewpatient", "patientdetails", "patientcard"}),
+        ("report", labels & (_NAMES["report"] - {"id", "code"})),
+        ("patient", labels & _NAMES["patient"]),
+        ("sample", labels & _NAMES["specimen"]),
+        ("combo", any(c.window == window and c.kind == "selection" for c in shown)),
+        ("scroll", any(c.kind == "horizontal" for c in shown)),
+        ("clip", any(c.kind == "clipped" for c in shown)),
+    )
+    return "_".join(name for name, seen in flags if seen) or "none"
 
 
 def _missing(task, row):
@@ -324,7 +390,7 @@ class Visible:
             fields = merge_detail(current, cells, window)
             missing = _missing(self.task, fields)
             if missing:
-                reason = "form_missing_" + "_".join(missing)
+                reason = "form_missing_" + "_".join(missing) + "_ui_" + _surface(selected + cells, window)
                 return None
             return fields, self._click_button(back[0], controls, cells)
 
