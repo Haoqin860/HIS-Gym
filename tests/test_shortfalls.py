@@ -153,11 +153,14 @@ class MissingTest(unittest.TestCase):
                 )
                 modal = (
                     '<div class="modal in"><h3 class="modal-title">Logs (Synthetic)</h3>'
+                    '<label id="model">Model:</label><input style="width:320px" readonly aria-labelledby="model" value="gnuhealth.patient.lab.test">'
                     '<label id="l">ID:</label><input readonly aria-labelledby="l" value="152"></div>'
                 )
                 self.assertEqual(frame(view + modal), dict(kind="log", id="152"))
                 self.assertIsNone(frame(view + modal.replace("readonly", "type=hidden readonly")))
                 self.assertIsNone(frame(view + modal.replace("Logs", "Other")))
+                self.assertIsNone(frame(view + modal.replace("gnuhealth.patient.lab.test", "gnuhealth.lab")))
+                self.assertIsNone(frame(view + modal.replace("320px", "30px")))
                 self.assertIsNone(frame(view + modal.replace('aria-labelledby="l"', 'aria-labelledby="x"')))
             finally:
                 browser.close()

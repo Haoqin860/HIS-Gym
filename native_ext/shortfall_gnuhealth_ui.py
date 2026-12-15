@@ -44,8 +44,12 @@ if(dialogs.length){
  const labels=all("label",d).filter(e=>hit(e)&&/^ID\s*:?\s*$/i.test(str(e)));
  const input=labels.length===1?all("input[readonly]",d).find(e=>painted(e)&&
    (e.getAttribute("aria-labelledby")===labels[0].id&&labels[0].id||labels[0].htmlFor===e.id&&e.id)):null;
- if(mode==="debug")return count>1?"dialogs":!title?"modal":!labels.length?"label":!input?"input":!num(input.value)?"format":"logs";
- if(!title||!input||!num(input.value)||count!==1)return null;
+ const modelLabels=all("label",d).filter(e=>hit(e)&&/^Model\s*:?\s*$/i.test(str(e)));
+ const model=modelLabels.length===1 && all("input[readonly]",d).some(e=>painted(e)&&
+     e.getAttribute("aria-labelledby")===modelLabels[0].id && modelLabels[0].id &&
+     e.value==="gnuhealth.patient.lab.test");
+ if(mode==="debug")return count>1?"dialogs":!title?"modal":!labels.length?"label":!input?"input":!num(input.value)?"format":!model?"model":"logs";
+ if(!title||!input||!num(input.value)||!model||count!==1)return null;
  if(mode==="close")return one(".modal-footer button,.modal-footer input[type=submit]",e=>
    !e.disabled && /^(?:OK|Close|Cancel)$/i.test(str(e)||e.value||""),d) ||
    one(".modal-header button.close",e=>!e.disabled,d);
@@ -104,7 +108,7 @@ for(const body of all("tbody",root)){
  if(!rows.length)continue;
  const kind=rows[0][3].includes("RESULT-")?"reports":"orders";
  if(rows.length>(kind==="orders"?4:2)){reason="large";continue;}
- if(rows.length!==tr.length)reason="partial";
+ if(rows.length!==tr.length && reason==="empty")reason="partial";
  views.push({data:{kind,rows,selected:chosen.length===1?chosen[0]:null},picks,total:tr.length});
 }
 if(mode==="debug")return views.length>1?"views":views.length===1&&views[0].data.rows.length===views[0].total?"complete":reason;
@@ -151,6 +155,7 @@ class Desk:
             "modal",
             "label",
             "input",
+            "model",
             "format",
             "logs",
             "order",
@@ -216,6 +221,9 @@ class Desk:
         self.diagnose(kind)
 
     def open_list(self):
+        # Fixed for the whole episode, including the formal policy. Use
+        # the wider native desktop before querying the four-column evidence.
+        self.gui.command("POST", "/window/rect", {"width": 2560, "height": 1440})
         self.open(self.gui.act, "orders")
         lo = 545000 + 10 * int(self.series[-1])
         self.search(self.gui.act, "orders", [f"Order: {lo}..{lo + 2}", f"Order: {lo};{lo + 1};{lo + 2}"])
