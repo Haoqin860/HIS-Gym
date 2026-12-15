@@ -80,12 +80,15 @@ def _install(site, secret, demo, zone):
             "Patient Encounter": "visit",
             "Healthcare Practitioner": "staff",
             "Fee Validity": "fee",
-            "Event": "event",
         }
         problems = [
             key for model, key in forbidden.items() if frappe.has_permission(model, "write", user=ACTOR)
         ]
         check(not problems, "confirm_cross_write_" + "_".join(problems))
+        # Event is a Desk-wide calendar capability, distinct from an appointment grant.
+        # Check every actual record and explicitly account for the default capability.
+        # No role, profile or permission row is changed by these checks.
+        _check_calendar(frappe, roles)
         for op in ward.MUTATIONS[1:]:
             check(not frappe.has_permission(APPOINTMENT, op, user=ACTOR), "confirm_permissions_" + op)
         check(
@@ -95,6 +98,18 @@ def _install(site, secret, demo, zone):
         )
     finally:
         frappe.destroy()
+
+
+def _check_calendar(frappe, roles):
+    if frappe.has_permission("Event", "write", user=ACTOR):
+        check("Desk User" in roles and "System Manager" not in roles, "confirm_calendar_role")
+    for name in frappe.get_all("Event", pluck="name"):
+        doc = frappe.get_doc("Event", name)
+        check(
+            not frappe.has_permission("Event", "write", doc=doc, user=ACTOR)
+            and not frappe.has_permission("Event", "delete", doc=doc, user=ACTOR),
+            "confirm_writable_event",
+        )
 
 
 TYPE = "Outpatient Review"
@@ -159,6 +174,16 @@ def _trace_sql(columns, target):
                 AND BINARY OLD.name='{target}' AND BINARY OLD.status='Scheduled'
                 AND BINARY NEW.status='Confirmed' AND BINARY NEW.modified_by='{ACTOR}'
                 AND NEW.modified IS NOT NULL,1,0) FROM DUAL WHERE NOT ({equal} AND {unchanged})""",
+    ]
+
+
+def _event_traces():
+    # Same change journal as the original appointment. Any committed
+    # calendar edit vetoes the episode, including insert followed by delete.
+    return [
+        f"CREATE TRIGGER audit_calendar_{op.lower()} AFTER {op} ON `tabEvent` "
+        "FOR EACH ROW INSERT INTO confirm_observations VALUES (0)"
+        for op in ("INSERT", "UPDATE", "DELETE")
     ]
 
 
@@ -249,7 +274,7 @@ class Oracle(booking.Oracle):
         )
         self.columns = [s for s in columns if s != "_seen"]
         self.receipts = self.seen() if "_seen" in columns else None
-        for index, statement in enumerate(_trace_sql(self.columns, self.query["booking"])):
+        for index, statement in enumerate(_trace_sql(self.columns, self.query["booking"]) + _event_traces()):
             ward._guard("confirm_audit_setup_" + str(index), sql, statement)
         self.before = ward._guard("confirm_snapshot", self.protected)
         self.opened = False
@@ -261,13 +286,25 @@ class Oracle(booking.Oracle):
             and self.rows("tabUser", ["time_zone"], "name=" + self.quote(ACTOR)) == [[paired.USER_ZONE]]
         )
 
+    def calendar(self):
+        where = "parent='Event'"
+        columns = ["role", "permlevel", "write", "create", "delete"]
+        grants = self.rows("tabCustom DocPerm", columns, where) or self.rows("tabDocPerm", columns, where)
+        writers = {name for name, level, *ops in grants if name in self.allowed_roles and any(ops)}
+        # Only the platform's built-in desk capability may be present.
+        # We neither grant calendar access to the task role nor alter it.
+        return bool(grants) and writers <= {"Desk User"}
+
     def grants(self):
         where = "role=" + self.quote(ROLE)
         denied = (*ward.MUTATIONS[1:], "email", "print", "export", "report")
         fields = ["parent", "permlevel", "read", "write", *denied]
-        return self.rows("tabCustom DocPerm", fields, where) == [
-            [APPOINTMENT, 0, 1, 1, *([0] * len(denied))]
-        ] and not self.rows("tabDocPerm", ["name"], where)
+        return (
+            self.calendar()
+            and self.rows("tabCustom DocPerm", fields, where)
+            == [[APPOINTMENT, 0, 1, 1, *([0] * len(denied))]]
+            and not self.rows("tabDocPerm", ["name"], where)
+        )
 
     def source(self):
         day = self.query["start"][:10]
@@ -332,6 +369,12 @@ class Oracle(booking.Oracle):
             "('audit_appointment_create','audit_appointment_write','audit_appointment_delete')"
         )
         check(count == "3", "confirm_audit_lost")
+        calendar = self.sql(
+            "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() "
+            "AND EVENT_OBJECT_TABLE='tabEvent' AND TRIGGER_NAME IN "
+            "('audit_calendar_insert','audit_calendar_update','audit_calendar_delete')"
+        )
+        check(calendar == "3", "confirm_calendar_audit_lost")
         mutations = self.fetch("SELECT HEX(JSON_ARRAY(permitted)) FROM confirm_observations")
         current_state, seen_ok = self.protected(), self.seen_ok()
         integrity = current_state == self.before and seen_ok

@@ -4,7 +4,8 @@ import json
 from datetime import datetime, timedelta
 from hashlib import sha256
 
-VERSION = "desk-confirm-original-v1"
+IDENTITIES = "desk-confirm-original-v1"
+VERSION = "desk-confirm-calendar-v2"
 CONFIRM = "UT-1FE15FC9FFBE"
 TASKS = (CONFIRM,)
 ROLE = "front"
@@ -22,7 +23,7 @@ def digest(obj):
 def series(profile):
     if type(profile) is not int or profile not in range(1, 7):
         raise ValueError("confirm_profile")
-    return "A" + digest([VERSION, profile, "series"])[:2].upper()
+    return "A" + digest([IDENTITIES, profile, "series"])[:2].upper()
 
 
 def events(profile):
@@ -30,7 +31,7 @@ def events(profile):
     start = datetime(2031, profile + 1, 11 + profile, 9 + profile % 3, 30 * (profile % 2))
 
     def code(prefix, i):
-        return prefix + digest([VERSION, profile, prefix, i])[:6].upper()
+        return prefix + digest([IDENTITIES, profile, prefix, i])[:6].upper()
 
     # A neighbouring patient, a second visit by the target, and two
     # nonblocking bookings at the same time. The target is never a free slot.
@@ -63,7 +64,7 @@ def query(task, profile):
     prefix = series(profile)
     if task != CONFIRM:
         raise ValueError("confirm_task")
-    key = prefix + digest([VERSION, profile, prefix, 0])[:6].upper()
+    key = prefix + digest([IDENTITIES, profile, prefix, 0])[:6].upper()
     target = next(r for r in events(profile) if r["booking"] == key)
     return dict(target, prefix=prefix)
 

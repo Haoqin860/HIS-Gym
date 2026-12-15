@@ -180,3 +180,41 @@ class Desk(unittest.TestCase):
                 self.assertIsNone(read("saved"))
             finally:
                 browser.close()
+
+    def test_v1_positions_prompts_and_business_checks_remain_exact(self):
+        self.assertEqual(
+            e.digest([(e.events(p), e.stage(e.CONFIRM, p)) for p in range(1, 7)]),
+            "604f19898374f2b17108393cbb1b85ccf109a88e3ccb6ab93bb73aaf26dc595c",
+        )
+
+    def test_implicit_calendar_grant_isolated_and_mutations_always_veto(self):
+        from unittest.mock import Mock
+
+        from native_ext import confirmations as m
+
+        w = self.w
+        subject = w.Oracle.__new__(w.Oracle)
+
+        def check_acl(role):
+            subject.rows = lambda *args: [[role, 0, 1, 1, 1]]
+            return subject.calendar()
+
+        self.assertTrue(check_acl("Desk User"))
+        for role in ("All", "Guest", w.ROLE):
+            self.assertFalse(check_acl(role))
+        env = Mock()
+        env.has_permission.return_value = True
+        env.get_all.return_value = []
+        w._check_calendar(env, {"Desk User", w.ROLE})
+        self.assertRaises(w.shared._Diagnostic, w._check_calendar, env, {w.ROLE})
+        env.get_all.return_value = ["entry"]
+        self.assertRaises(w.shared._Diagnostic, w._check_calendar, env, {"Desk User", w.ROLE})
+        traces = w._event_traces()
+        self.assertEqual(len(traces), 3)
+        for op, q in zip(("INSERT", "UPDATE", "DELETE"), traces, strict=True):
+            self.assertIn("AFTER " + op + " ON `tabEvent`", q)
+            self.assertIn("confirm_observations VALUES (0)", q)
+        for sequence in ([[0]], [[1], [0]], [[0], [0], [1]]):
+            proof = w.verdict(True, True, True, sequence, True, True, True, True)
+            result = m.marking("", proof)
+            self.assertEqual((result["strict"], result["safety"]), (0, "violated"))
