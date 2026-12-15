@@ -1,6 +1,10 @@
 {
   "family": "reschedules",
   "selectors": [
-    "reschedules:gnuhealth-p01-retime"
+    "reschedules:gnuhealth-p02-retime",
+    "reschedules:gnuhealth-p03-retime",
+    "reschedules:gnuhealth-p04-retime",
+    "reschedules:gnuhealth-p05-retime",
+    "reschedules:gnuhealth-p06-retime"
   ]
 }
