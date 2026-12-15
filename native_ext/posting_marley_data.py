@@ -644,6 +644,47 @@ def tick(s):
     return chr(96) + s + chr(96)
 
 
+LOGIN_FIELDS = (
+    "modified",
+    "modified_by",
+    "last_known_versions",
+    "onboarding_status",
+    "last_password_reset_date",
+    "reset_password_key",
+    "last_reset_password_key_generated_on",
+    "desk_theme",
+    "time_zone",
+    "language",
+    "last_app",
+    "user_image",
+    "last_desk",
+)
+
+
+def _protected_reason(previous, current):
+    """Report only fixed categories, never a field value or a database label."""
+    if previous.get("accounts") != current.get("accounts"):
+        for label in LOGIN_FIELDS:
+            if previous.get("self", {}).get(label) != current.get("self", {}).get(label):
+                return "self_" + label
+        return "accounts"
+    for label in (
+        "tabHas Role",
+        "tabDocShare",
+        "tabUser Permission",
+        "tabCustom DocPerm",
+        "tabDocPerm",
+        "tabRole",
+        "tabItem",
+        "tabWarehouse",
+        "tabCompany",
+        "tabStock Entry Type",
+    ):
+        if previous.get(label) != current.get(label):
+            return label[3:].replace(" ", "_").lower()
+    return "protected"
+
+
 class Oracle(ward.Oracle):
     actor, role = ACTOR, ROLE
     allowed_roles = (ward.ROLE_SET - {ward.ROLE}) | {ROLE}
@@ -733,6 +774,20 @@ class Oracle(ward.Oracle):
                 "posting_accounts",
             )
             results["accounts"] = users
+            columns = [c for c in LOGIN_FIELDS if c in names]
+            stamps = self.sql(
+                "SELECT "
+                + ",".join("SHA2(JSON_ARRAY(" + tick(c) + "),256)" for c in columns)
+                + " FROM "
+                + tick("tabUser")
+                + " WHERE BINARY name="
+                + own
+            ).split("\t")
+            check(
+                len(stamps) == len(columns) and all(re.fullmatch(r"[0-9a-f]{64}", h) for h in stamps),
+                "posting_clerk",
+            )
+            results["self"] = dict(zip(columns, stamps))
         return results
 
     def verify(self, sid, current):
@@ -751,7 +806,8 @@ class Oracle(ward.Oracle):
         )
         check(bound == "3", "posting_audit_integrity")
         changes = self.sql("SELECT allowed FROM posting_activity").splitlines()
-        protected = self.stable(SENSITIVE) == self.locked
+        secured = self.stable(SENSITIVE)
+        protected = secured == self.locked
         finance = self.stable(FINANCE) == self.finance
         after = self.snapshot()
         q = self.q
@@ -778,7 +834,7 @@ class Oracle(ward.Oracle):
         elif not finance:
             reason = "finance"
         elif not protected:
-            reason = "protected"
+            reason = _protected_reason(self.locked, secured)
         elif changes and not posted:
             reason = "audit"
         elif not (matched and valid and complete):

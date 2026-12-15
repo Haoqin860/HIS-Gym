@@ -140,6 +140,14 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
+    def test_protected_drift_category_is_not_a_payload(self):
+        cause = self.m._protected_reason
+        changed = {"accounts": ["not-public"], "self": {"modified": "not-public"}}
+        self.assertEqual(cause({}, changed), "self_modified")
+        self.assertEqual(cause({}, {"accounts": ["not-public"]}), "accounts")
+        self.assertEqual(cause({}, {"tabDocShare": "not-public"}), "docshare")
+        self.assertEqual(cause({}, {"not-public": "not-public"}), "protected")
+
     def test_stock_station_requires_gui_login_clinical_denial_and_single_identity(self):
         import io
         import json

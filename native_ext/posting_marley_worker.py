@@ -178,7 +178,10 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             flags = ward._guard(
                 "posting_before_task", oracle.verify, sid, ward._guard("posting_active", shared._sid, browser)
             )
-            check(flags["role"] and flags["read_only"] and flags["preserved"], "ward_post_login")
+            check(
+                flags["role"] and flags["read_only"] and flags["preserved"],
+                "posting_enter_" + (flags["cause"] or "activity"),
+            )
             return
         check(desk is not None, "ward_not_entered")
         if op == "verify":
