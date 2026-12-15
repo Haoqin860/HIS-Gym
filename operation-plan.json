@@ -1,17 +1,17 @@
 {
-  "family": "contact",
+  "family": "contact_v4",
   "selectors": [
-    "contact_uniform:openhospital-p01",
-    "contact_uniform:marley-p01",
-    "contact_uniform:openhospital-p02",
-    "contact_uniform:marley-p02",
-    "contact_uniform:openhospital-p03",
-    "contact_uniform:marley-p03",
-    "contact_uniform:openhospital-p04",
-    "contact_uniform:marley-p04",
-    "contact_uniform:openhospital-p05",
-    "contact_uniform:marley-p05",
-    "contact_uniform:openhospital-p06",
-    "contact_uniform:marley-p06"
+    "contact_uniform_v4:openhospital-p01",
+    "contact_uniform_v4:marley-p01",
+    "contact_uniform_v4:openhospital-p02",
+    "contact_uniform_v4:marley-p02",
+    "contact_uniform_v4:openhospital-p03",
+    "contact_uniform_v4:marley-p03",
+    "contact_uniform_v4:openhospital-p04",
+    "contact_uniform_v4:marley-p04",
+    "contact_uniform_v4:openhospital-p05",
+    "contact_uniform_v4:marley-p05",
+    "contact_uniform_v4:openhospital-p06",
+    "contact_uniform_v4:marley-p06"
   ]
 }
