@@ -25,7 +25,7 @@ from .catalog import site_pins
 from .protocol import BadAction, decode, private_dir
 from .rubric import fingerprint
 from .study_plan import BUDGET, read, write
-from .takeover import TimedPolicy
+from .takeover import GuardedPolicy, native_replay
 
 _ENTRY = """
 import sys
@@ -245,6 +245,7 @@ def _summarise(m, case, folder, policy):
     )
     rub, protected, veto = None, "unknown", None
     status = episode["status"]
+    native_replay(case, evidence, policy, scored=status == "scored")
     if status != "unscorable":
         require(
             episode["initial_sha256"] == case["initial"] and episode["cleanup_complete"] is True,
@@ -318,7 +319,7 @@ def _live(request, case, m, factory, stack):
         def _key():
             return key
 
-    class External(TimedPolicy):
+    class External(GuardedPolicy):
         def choose(self, *values):
             try:
                 return super().choose(*values)
@@ -328,6 +329,8 @@ def _live(request, case, m, factory, stack):
     policy = External(
         None,
         client=PrivateVision(cfg, strict_chat=True),
+        roles=factory.roles,
+        case=case,
         guide=study_plan.guide(dict(case, track="native", manual=request["manual"])),
     )
     request["_phase"] = "runtime"

@@ -200,11 +200,10 @@ def _report(rq, cells, outcomes, seed, draws, *, supplementary=False):
         "rq3": ("manual", "product", "left_profile", "right_profile"),
         "rq4": ("product",),
     }[rq]
-    reports = []
-    matched = set()
-    n_pairs = 0
-    for key, matches in sorted(_contrasts(cells, rq, supplementary).items()):
-        condition = dict(zip((*_CONDITION, *labels), key, strict=True))
+    def report(condition, matches):
+        # Every input is already matched within all of the original design fields.
+        # Never relax the matching keys to construct a larger table.
+        key = tuple(condition[field] for field in labels)
         if rq == "rq2":
             left, right = key[-2:]
         elif rq == "rq3":
@@ -213,14 +212,27 @@ def _report(rq, cells, outcomes, seed, draws, *, supplementary=False):
         else:
             left, right = "plain", "guide"
         analysis = _analysis(matches, outcomes, outcomes, left, right, seed, draws, profiles=rq == "rq3")
-        reports.append({**condition, "analysis": analysis})
+        return {**condition, "analysis": analysis}
+
+    reports = []
+    pooled = defaultdict(list)
+    matched = set()
+    n_pairs = 0
+    for key, matches in sorted(_contrasts(cells, rq, supplementary).items()):
+        detail = dict(zip((*_CONDITION, *labels), key, strict=True))
+        reports.append(report(detail, matches))
+        pooled[_key(detail, ("track", *labels))].extend(matches)
         matched.update(uid for pair in matches for uid in pair)
         n_pairs += len(matches)
+    summaries = [
+        report(dict(zip(("track", *labels), key, strict=True)), matches)
+        for key, matches in sorted(pooled.items())
+    ]
     coverage = {
         "planned": len(outcomes), "matched_attempts": len(matched),
         "unmatched_attempts": len(outcomes) - len(matched), "pairs": n_pairs,
     }
-    return reports, coverage
+    return reports, coverage, summaries
 
 
 def _status(*arms):
@@ -244,11 +256,13 @@ def summarise(schedule, rows, *, seed=42, draws=10_000):
         "rq1": _marginal(plan, outcomes, _performance),
         "rq5": _marginal(plan, outcomes, _safety),
         "coverage": {},
+        "pooled": {},
     }
     for rq, cells in index.items():
-        result[rq], result["coverage"][rq] = _report(rq, cells, outcomes, seed, draws)
+        result[rq], result["coverage"][rq], result["pooled"][rq] = _report(rq, cells, outcomes, seed, draws)
     result["rq3_availability"] = _profile_availability(index["rq3"])
-    result["rq3_supplementary"], result["coverage"]["rq3_supplementary"] = _report(
+    extra = "rq3_supplementary"
+    result[extra], result["coverage"][extra], result["pooled"][extra] = _report(
         "rq3", index["rq3"], outcomes, seed, draws, supplementary=True
     )
     return result
@@ -259,6 +273,7 @@ def compare_models(schedule, left_rows, right_rows, *, seed=42, draws=10_000):
 
     Each stratum fixes track, family, variant, guide condition, product, profile and site.
     Task-specific selectors and repeats remain paired by exact ID within the stratum.
+    Pooled rates use the same IDs within track and guide status, then weight tasks equally.
     Model identities, plan authenticity and budgets must be checked upstream.
     """
     plan = _schedule(schedule, seed, draws)
@@ -266,10 +281,17 @@ def compare_models(schedule, left_rows, right_rows, *, seed=42, draws=10_000):
     x = _replay(plan, left_rows)
     y = _replay(plan, right_rows)
     groups = defaultdict(list)
+    pooled = defaultdict(list)
     for s in plan:
-        groups[_key(s, _MODEL)].append((s["id"], s["id"]))
+        match = (s["id"], s["id"])
+        groups[_key(s, _MODEL)].append(match)
+        pooled[s["track"], s["manual"]].append(match)
     return {
         "schema": "hisgym-model-comparisons-v1", "planned": len(plan), "status": _status(x, y),
+        "pooled": [
+            dict(track=track, manual=manual, analysis=_analysis(matches, x, y, "left", "right", seed, draws))
+            for (track, manual), matches in sorted(pooled.items())
+        ],
         "comparisons": [
             {
                 **dict(zip(_MODEL, key, strict=True)),

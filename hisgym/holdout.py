@@ -16,7 +16,8 @@ from .portable import store
 from .rubric import fingerprint, parse_answer
 
 SCHEMA = "hisgym/portable-holdout/1"
-PUBLIC_SEEDS = (1, 11, 34, 42, 999, 2147483647)
+# Reserve across all profiles, including the two public admission replays (31).
+PUBLIC_SEEDS = (1, 11, 31, 34, 42, 999, 2147483647)
 _MAX_TRIES = 128
 _FIELDS = {"schema", "key", "tasks", "profiles", "repeats", "entries"}
 _ROW = {"task", "profile", "repeat", "seed", "initial"}

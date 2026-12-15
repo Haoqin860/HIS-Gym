@@ -2,7 +2,7 @@
 
 This program runs only against authorized disposable native installations.
 The response is constant, independent of the request. The localhost listener
-retains digests only, enabling an exact comparison to private stage evidence.
+retains digests and request sizes only, enabling an exact comparison to private stage evidence.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from hisgym.study_plan import read, write
 from tools.operator_snapshot import rebuild
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = "his/native-rehearsal/2"
+SCHEMA = "his/native-rehearsal/4"
 MODEL = "local-empty-control"
 CONTROL = {"type": "finish", "answer": ""}
 MAX_BODY = 20 * 1024 * 1024
@@ -79,13 +79,23 @@ def _inspect(raw, fmt):
         and int.from_bytes(png[20:24], "big") == msg["height"] > 0,
         "Screenshot size drift",
     )
-    return dict(prompt=fingerprint([msg["role"], msg["instruction"]]), frame=sha256(png).hexdigest())
+    return dict(
+        prompt=fingerprint([msg["role"], msg["instruction"]]),
+        frame=sha256(png).hexdigest(),
+        wire=dict(width=msg["width"], height=msg["height"], png_bytes=len(png), body_bytes=len(raw)),
+    )
+
+
+class Requests(list):
+    """Count even a rejected POST to rule out retrying an exposed case."""
+
+    posts = 0
 
 
 @contextmanager
 def local_endpoint(fmt):
     require(fmt in vision.FORMATS, "Invalid wire format")
-    requests = []
+    requests = Requests()
     text = json.dumps(CONTROL)
     body = (
         {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
@@ -109,6 +119,7 @@ def local_endpoint(fmt):
             pass
 
         def do_POST(self):
+            requests.posts += 1
             try:
                 self.connection.settimeout(5)
                 size = int(self.headers.get("Content-Length", 0))
@@ -165,17 +176,47 @@ def selection():
     return sorted(chosen.values())
 
 
-def _transport(folder, requests, guide):
+def expected_wire(cfg, role, instruction, path):
+    """Reconstruct the exact one-image request length from the saved private PNG."""
+    with path.open("rb") as file:
+        header = file.read(24)
+    width, height = (int.from_bytes(header[i : i + 4], "big") for i in (16, 20))
+    msg = dict(
+        protocol="hisgym/1",
+        role=role,
+        instruction=instruction,
+        width=width,
+        height=height,
+        step=0,
+        history=[],
+    )
+    raw = path.stat().st_size
+    wire = vision.payload(cfg, msg, ["A" * (4 * ((raw + 2) // 3))])
+    return dict(width=width, height=height, png_bytes=raw, body_bytes=len(json.dumps(wire).encode()))
+
+
+def _transport(folder, requests, guide, fmt="chat"):
     episode = folder / "episode"
     rows = (episode / "steps.jsonl").read_bytes().splitlines()
     require(len(rows) == len(requests) > 0, "Request count mismatch")
     stages = []
     for i, (record, observation) in enumerate(zip(rows, requests, strict=True)):
         step = decode(record)
+        frame = episode / f"frame-{i:04d}.png"
+        require(
+            step.get("screenshot") == frame.name and sha256(frame.read_bytes()).hexdigest() == step["sha256"],
+            "Different screenshot",
+        )
+        cfg = dict(format=fmt, model=MODEL, max_tokens=512)
         stage = read(episode / f"stage-{i:02}.json")
         question = stage["instruction"] + ("\nUI guide. " + guide if guide else "")
         require(
-            observation == dict(prompt=fingerprint([stage["role"], question]), frame=step["sha256"])
+            observation
+            == dict(
+                prompt=fingerprint([stage["role"], question]),
+                frame=step["sha256"],
+                wire=expected_wire(cfg, stage["role"], question, frame),
+            )
             and step["action"] == {"type": "finish"}
             and step["answer"] == ""
             and step["stage"] == i
@@ -198,6 +239,7 @@ def control(kit, project, folder, row, plan, fmt):
         mock_requests=0,
         status="error",
     )
+    requests = None
     try:
         with local_endpoint(fmt) as (cfg, requests):
             binding = study_plan.binding(plan, cfg)
@@ -222,7 +264,8 @@ def control(kit, project, folder, row, plan, fmt):
         report["phase"] = "outcome"
         result, usage = study._outcome(row, summary, binding, {})
         report["phase"] = "frames"
-        stages = _transport(folder, requests, study_plan.guide(row))
+        stages = _transport(folder, requests, study_plan.guide(row), fmt)
+        require(stages == summary["policy"]["handoffs"], "Incomplete role binding")
         report["passed"] = bool(
             result["status"] == "scored"
             and result["score"] == summary["score"] == 0
@@ -233,12 +276,20 @@ def control(kit, project, folder, row, plan, fmt):
             and report["independent"]
         )
         if report["passed"]:
-            report.update(stages=stages, first_frame_ms=usage["first_frame_ms"])
+            report.update(
+                stages=stages, first_frame_ms=usage["first_frame_ms"], wire=[obs["wire"] for obs in requests]
+            )
         report["phase"] = "done"
     except study_native.WorkerError as exc:
         report["phase"] = exc.phase
     except Exception:
         report.setdefault("phase", "local")
+    if requests is not None:
+        report["mock_requests"] = requests.posts
+        if requests.posts != len(requests):
+            report.update(passed=False, phase="frames")
+            for k in ("first_frame_ms", "wire", "stages"):
+                report.pop(k, None)
     if not report["passed"]:
         # For a failed recheck one may still have independent cleanup evidence.
         # Only report allowlisted classifications, never exception text.
@@ -265,6 +316,58 @@ def control(kit, project, folder, row, plan, fmt):
         except Exception:
             pass
     return report
+
+
+def before_handoff(result, folder, case):
+    """Only an unscored first entry without a stage, action, frame or request.
+
+    This is restricted to the blank control. Never used by the study runner.
+    Both evidence trees stay in private storage, including the failed entry.
+    """
+    try:
+        if not (
+            result["status"] == "unscorable"
+            and result["clean"] is True
+            and result["passed"] is False
+            and result["mock_requests"] == 0
+            and result["error_type"] == "EpisodeError"
+            and result["error_phase"] == "enter"
+            and result["score"] is None
+            and result["independent"] is False
+            and result["steps"] == result["actions"] == 0
+            and result["protected"] == "unknown"
+            and result["phase"] in ("frames", "done")
+            and "stop_reason" not in result
+        ):
+            return None
+        path = folder / "episode"
+        ep = read(path / "episode.json")
+        if not (
+            ep["mode"] == "model"
+            and ep["split"] == "development"
+            and ep["negative_control"] is False
+            and ep["gui_actions"] == ep["steps"] == 0
+            and ep["initial_sha256"] == case["initial"]
+            and ep["cleanup_complete"] is True
+            and ep["status"] == "unscorable"
+            and ep["score"] is None
+            and ep["error_type"] == "EpisodeError"
+            and ep["error_phase"] == "enter"
+            and (path / "steps.jsonl").read_bytes() == b""
+            and not any(path.glob("frame-*"))
+            and not any(path.glob("stage-*"))
+            and not any(path.glob("*receipt*"))
+        ):
+            return None
+        return dict(
+            result,
+            initial_sha256=ep["initial_sha256"],
+            episode_sha256=sha256((path / "episode.json").read_bytes()).hexdigest(),
+            frames=0,
+            stages=0,
+        )
+    except (KeyError, TypeError, OSError, ValueError):
+        return None
 
 
 def _event(tag, data):
@@ -323,7 +426,20 @@ def main():
         for i, (name, manual, fmt) in enumerate(jobs, 1):
             result = dict(selector=name, status="blocked", clean=None, passed=False, mock_requests=0)
             if not stop:
-                result = control(kit, PROJECT, out / f"case-{i:03}", grid[(name, manual)], plan, fmt)
+                folder = out / f"case-{i:03}"
+                result = control(kit, PROJECT, folder, grid[(name, manual)], plan, fmt)
+                first = before_handoff(result, folder, cases[name])
+                if first is not None:
+                    try:
+                        enforce_idle()
+                    except Exception:
+                        result.update(clean=False, passed=False, phase="cleanup")
+                    else:
+                        # Exactly one new clone. Identity, role and format stay fixed.
+                        result = control(
+                            kit, PROJECT, out / f"case-{i:03}-entry-two", grid[(name, manual)], plan, fmt
+                        )
+                        result["first_entry"] = first
                 stop = not result["clean"]
                 try:
                     enforce_idle()
@@ -350,6 +466,8 @@ def main():
         model_requests=0,
         all_clean=all(r["clean"] is True for r in measures),
         rows_sha256=fingerprint(measures),
+        extra_entries=sum("first_entry" in row for row in measures),
+        passed_first=sum(row["passed"] and "first_entry" not in row for row in measures),
         factories=checks["cases"],
     )
     write(out / "report.json", dict(config=config, summary=summary, rows=measures))

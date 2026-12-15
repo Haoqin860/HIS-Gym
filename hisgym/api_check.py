@@ -85,7 +85,7 @@ def _matches(body, png, fmt="chat"):
 
 
 @contextmanager
-def _mock(png, expected, fmt="chat"):
+def _mock(png, expected, fmt="chat", *, matcher=None, max_body=65536):
     path = "/v1/chat/completions" if fmt == "chat" else "/v1/responses"
 
     class Handler(BaseHTTPRequestHandler):
@@ -99,8 +99,8 @@ def _mock(png, expected, fmt="chat"):
                 self.path != path
                 or "Authorization" in self.headers
                 or self.headers.get("Content-Type") != "application/json"
-                or not 0 < size <= 65536
-                or not _matches(decode(self.rfile.read(size)), png, fmt)
+                or not 0 < size <= max_body
+                or not (matcher or _matches)(decode(self.rfile.read(size)), png, fmt)
             ):
                 self.send_error(400)
                 return
@@ -172,11 +172,16 @@ def _probe(cfg, png, expected, *, allow_remote=False):
     client = _ProbeVision({**cfg, "retries": 0}, allow_remote=allow_remote, strict_chat=True)
     policy = Policy(None, client=client)
     policy.start_role(ROLE)
+    return _response_reason(policy, TASK, png, SIZE, expected)
+
+
+def _response_reason(policy, task, png, size, expected):
+    client = policy.client
     result = Queue()
 
     def exercise():
         try:
-            action = policy.choose(ROLE, TASK, png, SIZE)
+            action = policy.choose(ROLE, task, png, size)
             if action.get("type") != "finish" or "answer" not in action:
                 reason = "unexpected_action"
             else:
@@ -201,7 +206,7 @@ def _probe(cfg, png, expected, *, allow_remote=False):
     # A socket timeout alone cannot bound DNS resolution or a slow-drip stream.
     Thread(target=exercise, daemon=True).start()
     try:
-        return result.get(timeout=cfg["timeout"])
+        return result.get(timeout=client.cfg["timeout"])
     except Empty:
         return "timeout"
 

@@ -13,7 +13,7 @@ from .protocol import decode
 from .rubric import fingerprint
 
 RECORD = Path(__file__).with_name("operator_sources.json")
-PIN = "0b8bb4db0db2bd242912059847f92060238f87bb7592288b855df1846c6d60f1"
+PIN = "d8385b1160549f79a9fcefe7ef02d7fb8b4a5eee189a347b0ab9c3b148375b02"
 SCHEMA = "his/operator-sources/1"
 
 

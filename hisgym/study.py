@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -17,14 +18,14 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import comparisons, study_native, vision
+from . import comparisons, event_groups, sensitivity, study_native, vision
 from . import study_plan as plan
 from .bundle import digest, require
-from .portable import ui
+from .portable import store, ui
 from .protocol import private_dir
 from .rubric import fingerprint
 from .study_plan import read, write
-from .takeover import TimedPolicy, latency
+from .takeover import GuardedPolicy, latency
 
 SCHEMA = "his/study-job/1"
 HEX = r"[0-9a-f]{64}"
@@ -179,7 +180,9 @@ def _outcome(row, summary, b, seeds):
             and summary["layout"] == row["product"]
             and summary["initial"] == row["initial"]
             and summary["mode"] == "policy"
-            and summary["negative"] is None,
+            and summary["negative"] is None
+            and summary["policy"]["handoffs"]
+            == ([summary["instruction_sha256"]] if summary["policy"]["policy_calls"] else []),
             "Wrong synthetic assignment",
         )
     else:
@@ -230,6 +233,13 @@ def _outcome(row, summary, b, seeds):
     if safety == "violated" and points is not None:
         points = 0
     usage = _account(summary["policy"], b, row)
+    seconds = summary["seconds"]
+    elapsed = usage["model_seconds"]
+    require(
+        all(type(v) in (int, float) and 0 <= v < 10**10 for v in (seconds, elapsed))
+        and elapsed <= seconds + 0.002,
+        "Invalid provider duration",
+    )
     usage["first_frame_ms"] = latency(summary["policy"], summary["seconds"])
     if status == "scored":
         require(
@@ -354,10 +364,16 @@ def _runtime(study, cfg, b, kit, project):
                             return key
 
                     def play(row, path, seeds):
-                        policy = TimedPolicy(
+                        assignment = store.scenario(row["task"], _seed(row, seeds), row["profile"])
+                        require(store.signature(assignment) == row["initial"], "Synthetic reset drift")
+                        policy = GuardedPolicy(
                             None,
                             client=Client(cfg, allow_remote=b["allow_remote"], strict_chat=True),
                             guide=plan.guide(row),
+                            roles=[assignment.role],
+                            case=dict(
+                                family="portable", stage=fingerprint([assignment.role, assignment.prompt])
+                            ),
                         )
                         return ui.run(
                             browser,
@@ -383,6 +399,7 @@ def _progress(study, records, *, pending=False):
         planned=len(study["schedule"]),
         recorded=len(records),
         interrupted=pending,
+        recorded_usage=_totals(records),
         unstarted=len(study["schedule"]) - len(records) - int(pending),
         by_status=dict(sorted(Counter(x["outcome"]["status"] for x in records).items())),
         failure_stages=dict(
@@ -391,9 +408,72 @@ def _progress(study, records, *, pending=False):
     )
 
 
-def run(study, job, ticket, cfg, *, kit=None, project=None, limit=None, continue_after_error=False):
+def _spending(records, budget, cap, threshold):
+    # Charge a full episode for a previous interrupted attempt with no
+    # provider report. Do not assume zero calls or zero cost.
+    worst = plan.BUDGET["steps"] * (1 + budget["retries"])
+    calls = 0
+    reserved = 0
+    charges = []
+    missing = False
+    for r in records:
+        usage = r["usage"]
+        if usage is None:
+            reserved += worst
+            missing = True
+            continue
+        n = usage["calls"]
+        require(type(n) is int and 0 <= n <= worst, "Impossible event count")
+        calls += n
+        if usage["estimated_usd"] is None:
+            if n:
+                missing = True
+        else:
+            charges.append(usage["estimated_usd"])
+    observed = None if missing else math.fsum(charges)
+    reason = None
+    if cap is not None and calls + reserved + worst > cap:
+        reason = "request_cap"
+    elif threshold is not None:
+        if observed is None:
+            reason = "missing_cost"
+        elif observed >= threshold:
+            reason = "cost_threshold"
+    return dict(
+        reported_calls=calls,
+        reserved_for_unknown=reserved,
+        next_attempt_max_calls=worst,
+        estimated_usd=observed,
+        job_request_cap=cap,
+        pause_at_usd=threshold,
+        reason=reason,
+    )
+
+
+def run(
+    study,
+    job,
+    ticket,
+    cfg,
+    *,
+    kit=None,
+    project=None,
+    limit=None,
+    continue_after_error=False,
+    job_request_cap=None,
+    pause_at_usd=None,
+):
     """Resume only a confirmed prefix. The same scheduled attempt is never reissued."""
     require(limit is None or type(limit) is int and limit > 0, "Expected a positive attempt limit")
+    require(
+        job_request_cap is None or type(job_request_cap) is int and job_request_cap >= 0,
+        "Expected a nonnegative request cap",
+    )
+    require(
+        pause_at_usd is None
+        or (type(pause_at_usd) in (int, float) and pause_at_usd > 0 and pause_at_usd < math.inf),
+        "Expected a positive cost threshold",
+    )
     with _exclusive(job):
         require(not (job / SEAL).exists(), "Sealed job")
         b = _binding(study, job, ticket)
@@ -401,6 +481,10 @@ def run(study, job, ticket, cfg, *, kit=None, project=None, limit=None, continue
             cfg, native=study["cohort"] in plan.NATIVE, allow_remote=b["allow_remote"]
         )
         require(_same(b, plan.binding(study, cfg, b["allow_remote"])), "Provider configuration changed")
+        require(
+            pause_at_usd is None or b["usd_per_million"] is not None,
+            "A cost threshold requires prices fixed at binding",
+        )
         rows = study["schedule"]
         records, prev, unfinished = _read_prefix(study, job, ticket, kit=kit, deep=True)
         if unfinished:
@@ -414,9 +498,22 @@ def run(study, job, ticket, cfg, *, kit=None, project=None, limit=None, continue
             return _progress(study, records)
         if records and records[-1]["outcome"]["status"] in HALT:
             require(continue_after_error, "Review the interruption and cleanup before continuing")
+
+        def pause():
+            if job_request_cap is None and pause_at_usd is None:
+                return None
+            spending = _spending(records, b["provider_budget"], job_request_cap, pause_at_usd)
+            if spending["reason"]:
+                return dict(_progress(study, records), paused=spending)
+            return None
+
+        if stopped := pause():
+            return stopped
         seeds = _seed_map(study)
         with _runtime(study, cfg, b, kit, project) as episode:
             for row in rows[len(records) :][:limit]:
+                if stopped := pause():
+                    return stopped
                 folder = private_dir(_path(job, row["id"]))
                 reservation = _reservation(row, prev)
                 _new(folder / "started.json", reservation)
@@ -510,12 +607,15 @@ def verify(study, job, receipt, *, kit=None):
 
 def analyse(study, job, receipt, *, kit=None, draws=10_000):
     data = verify(study, job, receipt, kit=kit)
+    analysis = comparisons.summarise(study["schedule"], data["outcomes"], draws=draws)
     return dict(
         receipt=receipt,
         plan=data["plan"],
         deployment=read(job / "binding.json")["deployment"],
         usage=data["usage"],
-        analysis=comparisons.summarise(study["schedule"], data["outcomes"], draws=draws),
+        analysis=analysis,
+        event_sensitivity=event_groups.review(analysis, draws=draws) if study["cohort"] in plan.NATIVE else None,
+        practice_sensitivity=sensitivity.replay(study, data["outcomes"], draws=draws),
     )
 
 
@@ -528,11 +628,14 @@ def compare(study, left, right, *, kit=None, draws=10_000):
         and a["prompt_sha256"] == b["prompt_sha256"],
         "Compare distinct deployments under the same protocol",
     )
+    analysis = comparisons.compare_models(study["schedule"], *(d["outcomes"] for d in data), draws=draws)
     return dict(
         plan=fingerprint(study),
         left=dict(receipt=left[1], deployment=a["deployment"]),
         right=dict(receipt=right[1], deployment=b["deployment"]),
-        analysis=comparisons.compare_models(study["schedule"], *(d["outcomes"] for d in data), draws=draws),
+        analysis=analysis,
+        event_sensitivity=event_groups.review(analysis, draws=draws) if study["cohort"] in plan.NATIVE else None,
+        practice_sensitivity=sensitivity.replay(study, *(d["outcomes"] for d in data), draws=draws),
     )
 
 
@@ -585,6 +688,16 @@ def _arguments(argv):
             q.add_argument("--project", type=Path)
             q.add_argument("--limit", type=int)
             q.add_argument(
+                "--job-request-cap",
+                type=int,
+                help="Reserve a full episode before starting. Counts previous attempts and retries",
+            )
+            q.add_argument(
+                "--pause-at-usd",
+                type=float,
+                help="Pause before the next case at or above this job cost estimate, or on missing usage",
+            )
+            q.add_argument(
                 "--continue-after-error",
                 action="store_true",
                 help="Confirm review of the prior interruption and cleanup. Consumes that attempt",
@@ -601,6 +714,9 @@ def _arguments(argv):
                 q.add_argument("--" + arm + "-receipt", required=True)
         if cmd in ("compare", "analyse"):
             q.add_argument("--out", type=Path, required=True)
+            q.add_argument(
+                "--tables", type=Path, help="Also export verified aggregate CSVs into a new directory"
+            )
     return p.parse_args(argv)
 
 
@@ -628,6 +744,8 @@ def dispatch(a):
             kit=a.kit,
             project=a.project,
             limit=a.limit,
+            job_request_cap=a.job_request_cap,
+            pause_at_usd=a.pause_at_usd,
             continue_after_error=a.continue_after_error,
         )
     if cmd == "status":
@@ -642,8 +760,24 @@ def dispatch(a):
         data = analyse(study, a.job, a.receipt, kit=a.kit)
     else:
         data = compare(study, (a.left, a.left_receipt), (a.right, a.right_receipt), kit=a.kit)
+    tables = getattr(a, "tables", None)
+    if tables is not None:
+        require(
+            tables.parent.is_dir()
+            and not tables.exists()
+            and not tables.is_symlink()
+            and tables.resolve() != a.out.resolve(),
+            "Use a new directory for the tables",
+        )
     write(a.out, data)
-    return dict(status=data["analysis"]["status"], planned=data["analysis"]["planned"], sha256=digest(a.out))
+    report = dict(
+        status=data["analysis"]["status"], planned=data["analysis"]["planned"], sha256=digest(a.out)
+    )
+    if tables is not None:
+        from . import result_tables
+
+        report["tables_sha256"] = result_tables.save(tables, a.out, data)
+    return report
 
 
 def main(argv=None):

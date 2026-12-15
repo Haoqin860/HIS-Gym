@@ -9,10 +9,11 @@ from .native import REVISION
 from .protocol import decode
 from .rubric import fingerprint
 
-PIN = "23eee62ba9ec30444f5a8496c5d4bed1eaa8589f560e56880c8883e13f0174f8"
+PIN = "c3dbcbc0ac955dcbb65d22b99c570b1db3ad12965eb5548dd24f1a60c3962974"
 RECORD = Path(__file__).with_name("qualified.json")
-EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings"}
-READS = (EVENTS - {"cancellations", "reschedules", "postings"}) | {"choose", "index", "laboratory", "charts"}
+EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "prescriptions", "chartlinks", "requisitions", "households", "examinations", "radiology"}
+TRANSITIONS = {"examinations", "occupancies", "cancellations", "reschedules", "postings", "confirmations"}
+READS = (EVENTS - TRANSITIONS) | {"choose", "index", "laboratory", "charts"}
 PAIRED = {"contact_v4", "index", "choose"} | EVENTS
 FAMILIES = PAIRED | {"agenda", "legacy", "laboratory", "charts"}
 
