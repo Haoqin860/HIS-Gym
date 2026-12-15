@@ -140,6 +140,29 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator required") from None
         cls.m, cls.u = m, u
 
+    def test_stock_catalog_cannot_fall_back_to_a_different_event(self):
+        from types import SimpleNamespace
+
+        m = self.m
+        rows = [dict(name=k, purpose=k, is_standard=1, add_to_transit=0) for k in m.TYPES.values()]
+        db = SimpleNamespace(get_value=lambda doctype, k, f: k)
+        site = SimpleNamespace(get_all=lambda *a, **kw: rows, db=db)
+        m._entry_types(site)
+        for field, value, code in (
+            ("name", "custom", "alias"),
+            ("purpose", "custom", "mismatch"),
+            ("is_standard", 0, "nonstandard"),
+            ("add_to_transit", 1, "nonstandard"),
+        ):
+            original = rows[0].copy()
+            rows[0][field] = value
+            with self.assertRaisesRegex(RuntimeError, code):
+                m._entry_types(site)
+            rows[0] = original
+        rows.clear()
+        with self.assertRaisesRegex(RuntimeError, "empty"):
+            m._entry_types(site)
+
     def test_user_self_share_is_not_role_permission(self):
         from types import SimpleNamespace
 

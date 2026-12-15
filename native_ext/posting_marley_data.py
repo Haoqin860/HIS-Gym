@@ -137,12 +137,26 @@ def stage(name, fn, *args, **kwargs):
         ) from None
 
 
+def _entry_types(frappe):
+    # A deployment can lack the setup wizard's stock catalog. Never substitute
+    # a movement, mutate a pre-existing type or translate a purpose by guessing.
+    types = frappe.get_all("Stock Entry Type", fields=["name", "purpose", "add_to_transit", "is_standard"])
+    check(types, "posting_entry_type_empty")
+    for source, kind in TYPES.items():
+        tag = "posting_entry_type_" + ("transfer_" if source else "receipt_")
+        by_key = [r for r in types if r["name"] == kind]
+        by_purpose = [r for r in types if r["purpose"] == kind]
+        check(by_key, tag + ("alias" if by_purpose else "absent"))
+        check(len(by_key) == 1 and by_key[0]["purpose"] == kind, tag + "mismatch")
+        check(by_key[0]["is_standard"] == 1 and by_key[0]["add_to_transit"] == 0, tag + "nonstandard")
+        check(frappe.db.get_value("Stock Entry Type", kind, "purpose") == kind, tag + "lookup")
+
+
 def _seed(frappe, records):
     company = frappe.db.get_value("Company", {}, "name")
     group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
     check(company and group and frappe.db.exists("UOM", "Nos"), "posting_master")
-    for kind in TYPES.values():
-        check(frappe.db.get_value("Stock Entry Type", kind, "purpose") == kind, "posting_entry_type")
+    _entry_types(frappe)
 
     def put(doctype, key, **fields):
         check(not frappe.db.exists(doctype, key), "posting_key_collision")
