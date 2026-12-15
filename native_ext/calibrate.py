@@ -91,7 +91,9 @@ def trial(name, folder, number, initial):
 
 
 def main():
+    from .recovery import enforce_idle
     os.umask(0o077)
+    enforce_idle()
     out = evidence_store.stage(os.environ["ORX_RUN_ID"])
     plan = json.loads((ROOT / "station-grid.json").read_bytes())
     names = plan["names"]

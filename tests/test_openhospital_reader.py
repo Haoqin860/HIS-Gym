@@ -24,10 +24,10 @@ def reader(profile=1, pattern=1):
     return adapter.Reader(Path(), Path(), profile, pattern)
 
 
-def sql_fixture(r, db):
+def sql_fixture(r, db, *, authors=False):
     """SQLite stands in only for the seed DML, never for native service evidence."""
-    authors = ("PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY")
-    cols = list(dict.fromkeys([*r.rows[0], *authors]))
+    cols = [*r.rows[0], *adapter._TEMPLATE, *adapter._NULLS]
+    assert len(set(cols)) == len(cols) == 35
     r.fields = {"oh_patient": cols, "oh_session_audit": ["SEA_US_ID_A"],
                 "oh_user": ["US_ID_A", "US_LAST_LOGIN", "US_ACTIVE"]}
     r.fields.update({f"t{i}": ["id"] for i in range(61)})
@@ -36,7 +36,12 @@ def sql_fixture(r, db):
     db.execute("CREATE TABLE oh_patient (" + ",".join(c + " TEXT" for c in cols)
                + ", PRIMARY KEY(PAT_ID), FOREIGN KEY(PAT_CREATED_BY) REFERENCES oh_user(US_ID_A),"
                  " FOREIGN KEY(PAT_LAST_MODIFIED_BY) REFERENCES oh_user(US_ID_A))")
-    db.execute("INSERT INTO oh_patient(PAT_ID,PAT_ACTIVE,PAT_DELETED) VALUES ('1','1','N')")
+    db.execute("INSERT INTO oh_user VALUES ('bootstrap')")
+    author = "bootstrap" if authors else None
+    db.execute("INSERT INTO oh_patient(PAT_ID,PAT_ACTIVE,PAT_DELETED,PAT_MOTH,PAT_FATH,PAT_ESTA,PAT_PTOGE,"
+               "PAT_CREATED_BY,PAT_LAST_MODIFIED_BY,PAT_NOTE,PAT_TAXCODE,PAT_MOTH_NAME,PAT_ALLERGIES,"
+               "PAT_PROFESSION,PAT_MAR_STAT) VALUES ('1','1','N','Y','N','N','N',?,?,"
+               "'exclude','exclude','exclude','exclude','example','category')", (author, author))
 
     def snapshot():
         tables = {name: [] for name in r.fields}
@@ -120,6 +125,46 @@ class OpenHospitalReader(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "oh_cold_pin"):
             r._derive_initial({f"t{i}": [] for i in range(64)})
         r._sql.assert_not_called()
+
+    def test_native_template_preserves_categories_and_valid_authors_only(self):
+        r = reader(1, 4)
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        source = sql_fixture(r, db, authors=True)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM oh_patient WHERE PAT_ID != '1' AND PAT_CREATED_BY='bootstrap' "
+            "AND PAT_LAST_MODIFIED_BY='bootstrap' AND PAT_MOTH='Y' AND PAT_PROFESSION='example' "
+            "AND PAT_MAR_STAT='category' AND PAT_NOTE='' AND PAT_TAXCODE='' AND PAT_MOTH_NAME='' "
+            "AND PAT_ALLERGIES IS NULL"
+        ).fetchone(), (3,))
+        # Even an unexpected change to a non-scored column invalidates setup.
+        db.execute("UPDATE oh_patient SET PAT_PROFESSION='changed' WHERE PAT_ACTIVE='1'")
+        r._sql = Mock()
+        with self.assertRaisesRegex(ValueError, "oh_setup_readback"):
+            r._derive_initial(source)
+
+    def test_template_missing_or_code_collision_stops_before_insert(self):
+        r = reader()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        source = sql_fixture(r, db)
+        r._sql = Mock()
+        for key, value, gate in (("PAT_ACTIVE", "0", "oh_template_missing"),
+                                 ("PAT_ID", r.rows[0]["PAT_ID"], "oh_seed_collision")):
+            row = list(source["oh_patient"][0])
+            row[r.fields["oh_patient"].index(key)] = adapter._hex(value)
+            changed = {**source, "oh_patient": [tuple(row)]}
+            r.source_fingerprint = oh.digest(r.fixture_sha.encode() + oh.projection_bytes(changed))
+            with self.assertRaisesRegex(ValueError, gate):
+                r._derive_initial(changed)
+        r._sql.assert_not_called()
+
+    def test_compact_codes_do_not_encode_contrast(self):
+        for site in range(1, 7):
+            codes = {tuple(row["PAT_ID"] for row in adapter._seed(site, p)) for p in range(1, 6)}
+            self.assertEqual(len(codes), 1)
+            triple = codes.pop()
+            self.assertTrue(len(set(triple)) == 3 and all(re.fullmatch("[1-9][0-9]", c) for c in triple))
 
     def test_unexpected_setup_mutation_rejected(self):
         r = reader()
@@ -219,16 +264,18 @@ class OpenHospitalReader(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "oh_login_screen"):
             r.observe()
 
+    @patch.object(adapter.time, "sleep", lambda _: None)
     def test_reference_uses_only_visible_controls_and_checks_modal(self):
         r = reader()
         r._ready = True
         pair = [component("code", str(i), i) for i in (8, 9)]
-        browser = pair + [component("button", "Edit", 20), component("window", "")]
+        win = oh.Component(identity.VIEW, "window", "Browser", 0, 0, 100, 100)
+        browser = pair + [component("button", "Edit", 20), win]
         editor = [component("window", "", window=identity.EDITOR),
                   component("button", "Cancel", 30, identity.EDITOR)]
         r._view = Mock(return_value=browser)
         r.xinput = Mock()
-        r.xinput.window_origin.return_value = (40, 50)
+        r.xinput.window_origin.side_effect = {"Edit Patient": (40, 50), "Browser": (3, 11)}.__getitem__
         r._sql = Mock(side_effect=AssertionError("no SQL in reference"))
         visible = [{"code": int(c.label), "birthDate": row["birthDate"], "telephone": row["telephone"]}
                    for c, row in zip(pair, adapter.fixture(2, 4))]
@@ -237,14 +284,37 @@ class OpenHospitalReader(unittest.TestCase):
 
         def perform(action):
             actions.append(action)
-            r._view.return_value = editor if action["x"] == 22 else browser
+            r._view.return_value = editor if action["x"] == 25 else browser
 
         result = r.reference(perform)
         self.assertTrue(result == [{**row, "code": str(row["code"])} for row in visible])
-        self.assertEqual([a["x"] for a in actions], [10, 22, 72, 11, 22, 72])
+        self.assertEqual([a["x"] for a in actions], [13, 25, 72, 14, 25, 72])
+        self.assertEqual([a["y"] for a in actions], [19, 19, 58] * 2)
         r._visible_profile = Mock(return_value=visible[-1])
         with self.assertRaisesRegex(adapter.EpisodeError, "oh_wrong_modal"):
             r.reference(perform)
+
+    def test_browser_click_checks_peer_and_stable_layout(self):
+        r = reader()
+        r._browser_shifted = False
+        r._wait = lambda probe, *args, **kw: probe() or probe() or probe()
+        win = oh.Component(identity.VIEW, "window", "Browser", 5, 5, 100, 100)
+        frame = [win, component("button", "Edit", 20)]
+        r._view = Mock(return_value=frame)
+        r.xinput = Mock()
+        r.xinput.window_origin.side_effect = [(0, 0), (5, 5), (5, 5)]
+        self.assertEqual(r._browser_click("button", "Edit"), frame[1].click())
+        self.assertFalse(r._browser_shifted)
+        r.xinput.window_origin.side_effect = adapter.EpisodeError("private")
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_browser_origin$"):
+            r._browser_click("button", "Edit")
+        r.xinput.window_origin.side_effect = None
+        r.xinput.window_origin.return_value = (oh.SIZE[0], 0)
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_browser_bounds$"):
+            r._browser_click("button", "Edit")
+        r._view.return_value = [*frame, component("window", "", window="JDialog")]
+        with self.assertRaisesRegex(adapter.EpisodeError, "^oh_edit_button$"):
+            r._browser_click("button", "Edit")
 
     def test_visible_target_fields_without_unrelated_demographics(self):
         r = reader(1, 4)
@@ -300,7 +370,7 @@ class OpenHospitalReader(unittest.TestCase):
             with self.assertRaises(adapter.OpenHospitalSessionRemaining):
                 r.close()
             remove.assert_not_called()
-        for state in (ProcessLookupError, PermissionError, None):
+        for state in (ProcessLookupError, PermissionError):
             process = Mock()
             process.poll.return_value = 0
             r.services = [("mock", process)]
@@ -311,6 +381,44 @@ class OpenHospitalReader(unittest.TestCase):
                     with self.assertRaises(adapter.OpenHospitalCleanupError):
                         r.close()
                 probe.assert_called_once_with(process.pid, 0)
+
+    def test_teardown_waits_for_group_disappearance(self):
+        r = reader()
+        proc = Mock(pid=123)
+        proc.poll.return_value = 0
+        r.services = [("mock", proc)]
+        with patch.object(adapter.os, "killpg", side_effect=[None, ProcessLookupError]) as probe, \
+                patch.object(adapter.time, "sleep") as sleep:
+            r.close()
+            sleep.assert_called_once()
+            self.assertEqual([a.args for a in probe.call_args_list], [(proc.pid, 0)] * 2)
+
+    def test_teardown_lingering_groups_never_pass(self):
+        proc = Mock(pid=123)
+        proc.poll.return_value = 0
+        for states, expected in ((None, adapter.OpenHospitalGroupUnknown),
+                                 (set(), adapter.OpenHospitalGroupUnknown),
+                                 ({b"Z"}, adapter.OpenHospitalZombieGroup),
+                                 ({b"Z", b"S"}, adapter.OpenHospitalProcessRemaining)):
+            with patch.object(adapter.os, "killpg"), patch.object(adapter, "_group_states", return_value=states), \
+                    patch.object(adapter.time, "monotonic", side_effect=[0, 4]):
+                with self.assertRaises(expected) as caught:
+                    adapter._check_service(proc)
+                self.assertIs(type(caught.exception), expected)
+
+    def test_group_diagnostic_uses_pgrp_and_handles_unusual_names(self):
+        root = Mock()
+        processes = [Mock() for _ in range(3)]
+        for i, p in enumerate(processes):
+            p.name = str(i + 1)
+            p.__truediv__ = Mock(return_value=Mock())
+        root.iterdir.return_value = processes
+        (processes[0] / "stat").read_bytes.return_value = b"1 (other) S 123 456 123"
+        (processes[1] / "stat").read_bytes.return_value = b"2 (helper ) name) Z 1 123 123"
+        (processes[2] / "stat").read_bytes.side_effect = FileNotFoundError
+        self.assertEqual(adapter._group_states(123, root), {b"Z"})
+        (processes[2] / "stat").read_bytes.side_effect = PermissionError
+        self.assertIsNone(adapter._group_states(123, root))
 
     def test_teardown_detects_live_process(self):
         r = reader()

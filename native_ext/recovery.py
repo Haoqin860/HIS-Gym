@@ -1,4 +1,5 @@
 """Private replay of the failed startup checks. No calls to a live application."""
+import json
 import os
 from pathlib import Path
 import re
@@ -66,3 +67,47 @@ def audit(storage):
     mountinfo = Path("/proc/self/mountinfo").read_text(errors="replace")
     result["reader_mounts"] = len(re.findall(r"/tmp/hisg[.][^ /]+/work/reader-", mountinfo))
     return result | residuals()
+
+
+def openhospital_sessions(scratch=Path("/tmp"), processes=Path("/proc")):
+    """Match this operator's transient OpenHospital session locations without cleanup or disclosure."""
+    pattern = re.compile(r"/tmp/hisg[.][A-Za-z0-9_-]+/work/openhospital-[a-f0-9]{10}(?![a-f0-9])")
+    owned=live=mounts=0
+    for parent in scratch.glob("hisg.*"):
+        try:
+            if (parent.lstat().st_uid == os.geteuid() and not parent.is_symlink()
+                    and not (parent/"work").is_symlink()):
+                owned+=sum(1 for child in (parent/"work").glob("openhospital-*")
+                           if re.fullmatch("openhospital-[a-f0-9]{10}",child.name))
+        except FileNotFoundError:
+            continue
+    for item in processes.iterdir():
+        if not item.name.isdigit():
+            continue
+        try:
+            if item.lstat().st_uid != os.geteuid():
+                continue
+            found=pattern.search((item/"cmdline").read_bytes().decode(errors="replace"))
+            if not found and (item/"cwd").is_symlink():
+                found=pattern.search(os.readlink(item/"cwd"))
+            if not found and (item/"fd").is_dir():
+                for link in (item/"fd").iterdir():
+                    try:
+                        found=pattern.search(os.readlink(link))
+                    except (FileNotFoundError,ProcessLookupError):
+                        continue
+                    if found:
+                        break
+            if found:
+                live+=1
+        except (FileNotFoundError,ProcessLookupError):
+            continue
+    mountinfo=(processes/"self"/"mountinfo").read_text(errors="replace")
+    mounts=len(pattern.findall(mountinfo))
+    return dict(session_paths=owned,related_processes=live,related_mounts=mounts)
+
+
+def enforce_idle():
+    report=openhospital_sessions()
+    print("DISPOSABLE_SCOPE",json.dumps(report,sort_keys=True),flush=True)
+    require(not any(report.values()),"Unresolved private session")

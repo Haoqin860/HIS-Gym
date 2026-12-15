@@ -27,10 +27,13 @@ _PINS = {
     "data/openhospital-swing-view.jar": "1d12a5817b8ddcf1730d3324f737d2cfabe0e036ce68687d5fc16aa84ef20e44",
     "data/openhospital_identity-swing-view.jar": "d4ec7bb3c7beb68562d803fd12581524c3d8ddea491fbe05afd10a939542ff60",
 }
-# The native patient entity expects primitive characters even for nullable flags.
+# Copy only non-identifying native categories and valid audit relationships.
+# No names, phone numbers, free text, clinical history, photos or tax codes.
 _FLAGS = ("PAT_MOTH", "PAT_FATH", "PAT_ESTA", "PAT_PTOGE")
-_KEYSPACE = "S017-gui-v3-openhospital-1"
-_RECIPE = "S017-gui-v3-openhospital-3"
+_TEMPLATE = (*_FLAGS, "PAT_LEDU", "PAT_PROFESSION", "PAT_MAR_STAT", "PAT_BTYPE",
+             "PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY")
+_NULLS = ("PAT_NEXT_KIN", "PAT_PROFILE_PHOTO_ID", "PAT_ALLERGIES", "PAT_ANAMNESIS")
+_RECIPE = "S017-gui-v3-openhospital-4"
 _STAMP = "2026-01-01 00:00:00"
 
 
@@ -43,8 +46,70 @@ class OpenHospitalProcessRemaining(OpenHospitalCleanupError):
     pass
 
 
+class OpenHospitalZombieGroup(OpenHospitalProcessRemaining):
+    pass
+
+
+class OpenHospitalGroupUnknown(OpenHospitalCleanupError):
+    pass
+
+
 class OpenHospitalSessionRemaining(OpenHospitalCleanupError):
     pass
+
+
+def _group_states(pgid, root=Path("/proc")):
+    """Linux diagnostics only. Never report commands, paths, names or PIDs."""
+    states = set()
+    try:
+        for process in root.iterdir():
+            if not process.name.isdigit():
+                continue
+            try:
+                # comm may itself contain spaces and right parentheses.
+                stat = (process / "stat").read_bytes()
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            _, sep, rest = stat.rpartition(b") ")
+            state, _, group, *_ = rest.split()
+            if not sep or len(state) != 1:
+                return None
+            if int(group) == pgid:
+                states.add(state)
+    except (OSError, ValueError):
+        return None
+    return states
+
+
+def _group_exists(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        raise OpenHospitalGroupUnknown("oh_cleanup_group_unknown") from None
+    return True
+
+
+def _check_service(proc):
+    # Popen.wait in the pinned closer reaps only the direct child. An X11
+    # helper or JVM subprocess may still be exiting in that private group.
+    if proc.poll() is None:
+        raise OpenHospitalProcessRemaining("oh_cleanup_process")
+    deadline = time.monotonic() + 3.0
+    while _group_exists(proc.pid):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            states = _group_states(proc.pid)
+            if not _group_exists(proc.pid):
+                return
+            # Classification cannot turn an existing group into a pass.
+            if not states:
+                raise OpenHospitalGroupUnknown("oh_cleanup_group_unknown")
+            if states == {b"Z"}:
+                raise OpenHospitalZombieGroup("oh_cleanup_group_zombie")
+            raise OpenHospitalProcessRemaining("oh_cleanup_group")
+        time.sleep(min(remaining, 0.1))
 
 
 @contextmanager
@@ -68,8 +133,9 @@ def _check_pins():
 
 
 def _seed(profile, pattern):
-    """Stable compact keys for the native Code column, independent of sort order."""
+    """Match the two-digit pilot width. Codes are independent of the contrast."""
     rows = []
+    codes = sorted(range(40, 100), key=lambda n: fingerprint([_RECIPE, VERSION, profile, n]))
     for i, case in enumerate(fixture(profile, pattern)):
         name, dob, tel = case["name"], case["birthDate"], case["telephone"]
         require(re.fullmatch(r"Case [a-zA-Z0-9]+", name)
@@ -77,17 +143,14 @@ def _seed(profile, pattern):
                 and date.fromisoformat(dob).isoformat() == dob and case["active"] is (i < 2),
                 "oh_fixture_format")
         first, second = name.split()
-        key = fingerprint([_KEYSPACE, VERSION, profile, pattern, i])
         rows.append({
-            "PAT_ID": str(10000 + int(key[:10], 16) % 90000),
+            "PAT_ID": str(codes[i]),
             "PAT_FNAME": first, "PAT_SNAME": second, "PAT_NAME": name,
             "PAT_BDATE": dob, "PAT_TELE": tel, "PAT_SEX": "F",
             "PAT_ADDR": "Synthetic", "PAT_CITY": "Test", "PAT_AGE": str(2026 - int(dob[:4])),
-            # Match the extended form's empty optional values. Both audit author
-            # columns are nullable foreign keys to oh_user. Leave them unassigned.
-            "PAT_PROFESSION": "", "PAT_MAR_STAT": "", "PAT_NOTE": "",
+            "PAT_MOTH_NAME": "", "PAT_FATH_NAME": "", "PAT_NOTE": "", "PAT_TAXCODE": "",
+            "PAT_AGETYPE": "", "PAT_LOCK": "0", "PAT_TIMESTAMP": _STAMP,
             "PAT_CREATED_DATE": _STAMP, "PAT_LAST_MODIFIED_DATE": _STAMP,
-            **dict.fromkeys(_FLAGS, "N"),
             "PAT_ACTIVE": "1" if case["active"] else "0",
             "PAT_DELETED": "N" if case["active"] else "Y",
         })
@@ -98,6 +161,23 @@ def _seed(profile, pattern):
 
 def _hex(text):
     return text.encode().hex().upper()
+
+
+def _template(columns, patients):
+    """Pick one active row of the pinned synthetic contact dump before archival."""
+    candidates = []
+    for row in patients:
+        values = dict(zip(columns, row, strict=True))
+        if (values["PAT_ACTIVE"] == _hex("1") and values["PAT_DELETED"] == _hex("N")
+                and all(values[k] for k in _FLAGS)):
+            code = bytes.fromhex(values["PAT_ID"]).decode("ascii")
+            require(re.fullmatch("[1-9][0-9]*", code), "oh_template_code")
+            # Prefer a complete native audit trail. Never invent an author.
+            authors = sum(bool(values[k]) for k in ("PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY"))
+            candidates.append((authors, int(code), values))
+    require(candidates, "oh_template_missing")
+    _, code, chosen = max(candidates, key=lambda item: item[:2])
+    return code, {k: chosen[k] for k in _TEMPLATE}
 
 
 def _sql_phase(data):
@@ -235,7 +315,8 @@ class Reader(identity.Adapter):
                 "oh_cold_pin")
         columns = self.fields["oh_patient"]
         keys = tuple(self.rows[0])
-        require(set(keys) <= set(columns), "oh_patient_schema")
+        require(set(keys + _TEMPLATE + _NULLS) == set(columns), "oh_patient_schema")
+        template_id, template = _template(columns, source["oh_patient"])
         index = columns.index("PAT_ID")
         new_ids = {_hex(row["PAT_ID"]) for row in self.rows}
         archived = []
@@ -247,21 +328,30 @@ class Reader(identity.Adapter):
             copy[columns.index("PAT_DELETED")] = _hex("Y")
             archived.append(tuple(copy))
 
-        # Soft-hide the stock rows only in this fresh clone, before taking the protected
-        # baseline. No prior chart is reused and no reference action needs a private ID.
-        values = ",".join("(" + oh.sql_strings([row[k] for k in keys]) + ")" for row in self.rows)
+        # The source is immutable outside this clone. Use INSERT SELECT so even
+        # nullable native values and audit FKs pass through without interpolation.
+        insert = ",".join(map(oh.identifier, keys + _TEMPLATE + _NULLS))
+        inherited = ",".join(map(oh.identifier, _TEMPLATE))
+        nulls = ",".join("NULL" for _ in _NULLS)
+        statements = []
+        for row in self.rows:
+            fresh = oh.sql_strings([row[k] for k in keys])
+            statements.append(f"INSERT INTO oh_patient ({insert}) SELECT {fresh},{inherited},{nulls} "
+                              f"FROM oh_patient WHERE PAT_ID={template_id}")
         self._sql(
             "START TRANSACTION; UPDATE oh_patient SET PAT_ACTIVE=0,PAT_DELETED='Y'; "
-            f"INSERT INTO oh_patient ({','.join(map(oh.identifier, keys))}) VALUES {values}; COMMIT;"
+            + "; ".join(statements) + "; COMMIT;"
         )
         actual = self._snapshot()
         installed = [row for row in actual["oh_patient"] if row[index] in new_ids]
         original = [row for row in actual["oh_patient"] if row[index] not in new_ids]
         require({**actual, "oh_patient": original} == {**source, "oh_patient": sorted(archived, key=repr)},
                 "oh_setup_collateral")
-        projected = [tuple(row[columns.index(k)] for k in keys) for row in installed]
-        expected = [tuple(_hex(row[k]) for k in keys) for row in self.rows]
-        require(sorted(projected) == sorted(expected), "oh_setup_readback")
+        expected = []
+        for row in self.rows:
+            values = {**template, **dict.fromkeys(_NULLS), **{k: _hex(v) for k, v in row.items()}}
+            expected.append(tuple(values[k] for k in columns))
+        require(installed == sorted(expected, key=repr), "oh_setup_readback")
         return actual
 
     def reset(self):
@@ -275,6 +365,7 @@ class Reader(identity.Adapter):
                     "oh_station_collateral")
         except ValueError as exc:
             safe = {"oh_helper_pin", "oh_cold_pin", "oh_patient_schema", "oh_seed_collision",
+                    "oh_template_code", "oh_template_missing",
                     "oh_setup_collateral", "oh_setup_readback", "oh_active_keys", "oh_setup_grants",
                     "oh_station_collateral"}
             raise EpisodeError(str(exc) if str(exc) in safe else "oh_restore_format") from None
@@ -320,6 +411,50 @@ class Reader(identity.Adapter):
         with _private_io("oh_swing_io"):
             return super()._view()
 
+    def _browser_click(self, kind, label):
+        """Resolve a visible control and its window in the same Swing frame."""
+        last = None
+        gate = "oh_visible_code" if kind == "code" else "oh_edit_button"
+
+        def locate():
+            nonlocal last, gate
+            controls = self._view()
+            windows = [c for c in controls if c.kind == "window"]
+            browsers = [c for c in windows if c.window == identity.VIEW]
+            matches = [c for c in controls if c.window == identity.VIEW
+                       and c.kind == kind and c.label == label]
+            if (len(browsers) != 1 or not browsers[0].label or len(matches) != 1
+                    or any(w.window not in {"MainMenu", identity.VIEW} for w in windows)):
+                last = None
+                return None
+            window = browsers[0]
+            # Unlike the editor, the observer reports absolute Swing coordinates
+            # for both table cells and buttons. Rebase each once on its X11 peer.
+            try:
+                origin = self.xinput.window_origin(window.label)
+            except EpisodeError:
+                gate = "oh_browser_origin"
+                last = None
+                return None
+            action = matches[0].click()
+            dx, dy = action["x"] - window.x, action["y"] - window.y
+            x, y = origin[0] + dx, origin[1] + dy
+            if not (0 <= dx < window.width and 0 <= dy < window.height
+                    and 0 <= x < oh.SIZE[0] and 0 <= y < oh.SIZE[1]):
+                raise EpisodeError("oh_browser_bounds")
+            current = window, matches[0], origin
+            if current != last:
+                last = current
+                gate = "oh_browser_layout"
+                return None
+            self._browser_shifted |= origin != (window.x, window.y)
+            return dict(action, x=x, y=y)
+
+        action = self._wait(locate, "oh_browser", seconds=6, required=False)
+        if not action:
+            raise EpisodeError(gate)
+        return action
+
     def _wait(self, probe, description, **options):
         # Never copy arbitrary observer output into a calibration gate.
         try:
@@ -364,7 +499,8 @@ class Reader(identity.Adapter):
                 return False
             return True
         elif identity.VIEW in windows:
-            self._editor_gate = "oh_editor_browser_only"
+            self._editor_gate = ("oh_editor_browser_shifted" if getattr(self, "_browser_shifted", False)
+                                 else "oh_editor_browser_only")
         else:
             self._editor_gate = "oh_editor_no_window"
         return False
@@ -385,6 +521,11 @@ class Reader(identity.Adapter):
                     (b"MissingResourceException", "resource"),
                     (b"IllegalArgumentException", "argument"),
                     (b"DateTimeException", "datetime"),
+                    (b"IndexOutOfBoundsException", "bounds"),
+                    (b"EntityNotFoundException", "entity"),
+                    (b"ObjectNotFoundException", "entity"),
+                    (b"ClassCastException", "cast"),
+                    (b"DataAccessException", "data"),
                     (b"AccessDeniedException", "denied"),
                     (b"SQLException", "sql"),
                 ):
@@ -453,17 +594,14 @@ class Reader(identity.Adapter):
         rows = self._wait(self._candidates, "oh_visible_pair")
         observed = []
         for candidate in rows:
-            row = self._one(
-                lambda c: c.window == identity.VIEW and c.kind == "code" and c.label == candidate.label,
-                "oh_visible_code",
-            )
-            perform(row.click())
-            perform(self._button("Edit", identity.VIEW).click())
+            self._browser_shifted = False
+            perform(self._browser_click("code", candidate.label))
+            perform(self._browser_click("button", "Edit"))
             with _private_io("oh_profile_io"):
                 profile = self._visible_profile()
-            if str(profile["code"]) != row.label:
+            if str(profile["code"]) != candidate.label:
                 raise EpisodeError("oh_wrong_modal")
-            observed.append({"code": row.label, "birthDate": profile["birthDate"],
+            observed.append({"code": candidate.label, "birthDate": profile["birthDate"],
                              "telephone": profile["telephone"]})
             cancel = self._button("Cancel", identity.EDITOR).click()
             # The pinned agent returns component-relative coordinates for this X11 dialog.
@@ -509,20 +647,10 @@ class Reader(identity.Adapter):
                 raise OpenHospitalCleanupError("oh_cleanup_io") from None
             if self.xinput is not None or self.services:
                 raise OpenHospitalCleanupError("oh_cleanup_handles")
-            for _, proc in services:
-                if proc.poll() is None:
-                    raise OpenHospitalProcessRemaining("oh_cleanup_process")
-                # Each pinned service starts its own session. Probe existence
-                # without signalling a survivor or matching by process name.
-                try:
-                    os.killpg(proc.pid, 0)
-                except ProcessLookupError:
-                    continue
-                except OSError:
-                    raise OpenHospitalCleanupError("oh_cleanup_group_unknown") from None
-                raise OpenHospitalProcessRemaining("oh_cleanup_group")
             if session is not None and os.path.lexists(session):
                 raise OpenHospitalSessionRemaining("oh_cleanup_session")
+            for _, proc in services:
+                _check_service(proc)
         finally:
             self.staff_password = self.db_password = None
             self._before_login = self.baseline = self.initial = None
