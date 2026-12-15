@@ -1,6 +1,6 @@
 {
-  "family": "overlaps",
+  "family": "households",
   "selectors": [
-    "overlaps:gnuhealth-p01-course"
+    "households:gnuhealth-p01-roster"
   ]
 }
