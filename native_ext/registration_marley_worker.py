@@ -81,7 +81,12 @@ def _preferences(display):
     }
 
 
+def _verify_setup(task, cohort, profile):
+    check(task == events.PATIENT and cohort == fixture(profile), "registration_seed")
+
+
 def install(site, secret, task, cohort, profile):
+    _verify_setup(task, cohort, profile)
     # Independent clone. Never add a privilege to the stock Physician or
     # borrow permission from Nursing User. The native site clock is unchanged.
     import frappe
@@ -89,7 +94,6 @@ def install(site, secret, task, cohort, profile):
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.utils.password import update_password
 
-    check(task == events.VITAL and cohort == fixture(profile), "registration_seed")
     frappe.init(site=site, sites_path="/work/bench/sites")
     frappe.connect()
     try:

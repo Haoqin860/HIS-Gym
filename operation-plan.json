@@ -1,7 +1,6 @@
 {
   "family": "registrations",
   "selectors": [
-    "registrations:gnuhealth-p01-patients",
     "registrations:marley-p01-patients"
   ]
 }

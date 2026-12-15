@@ -86,6 +86,15 @@ class Native(unittest.TestCase):
             raise unittest.SkipTest("Pinned operator needed") from None
         cls.g, cls.m = g, m
 
+    def test_registration_handoff(self):
+        m = self.m
+        for p in range(1, 7):
+            m._verify_setup(e.PATIENT, m.fixture(p), p)
+            with self.assertRaisesRegex(m.shared._Diagnostic, "registration_seed"):
+                m._verify_setup(m.clinic.VITAL, m.fixture(p), p)
+            with self.assertRaisesRegex(m.shared._Diagnostic, "registration_seed"):
+                m._verify_setup(e.PATIENT, m.fixture(1 + p % 6), p)
+
     def test_station_binding(self):
         for p, pair in enumerate(r.pairs(), 1):
             for name in pair:
