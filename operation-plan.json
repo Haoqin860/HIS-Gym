@@ -1,8 +1,20 @@
 {
   "family": "masters",
   "selectors": [
-    "masters:marley-p01-consulting",
-    "masters:marley-p01-bed",
-    "masters:marley-p01-supplier"
+    "masters:marley-p02-consulting",
+    "masters:marley-p02-bed",
+    "masters:marley-p02-supplier",
+    "masters:marley-p03-consulting",
+    "masters:marley-p03-bed",
+    "masters:marley-p03-supplier",
+    "masters:marley-p04-consulting",
+    "masters:marley-p04-bed",
+    "masters:marley-p04-supplier",
+    "masters:marley-p05-consulting",
+    "masters:marley-p05-bed",
+    "masters:marley-p05-supplier",
+    "masters:marley-p06-consulting",
+    "masters:marley-p06-bed",
+    "masters:marley-p06-supplier"
   ]
 }
