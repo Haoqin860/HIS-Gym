@@ -32,6 +32,43 @@ class Desk:
         act({"type": "press", "key": "Enter"})
         self.fetch("rows")
 
+    def _log(self):
+        # The form first displays a skeleton. Its footer moves when
+        # the asynchronous log table finishes loading.
+        prior = None
+        repeats = 0
+
+        def stable():
+            nonlocal prior, repeats
+            info = self.probe("opened")
+            repeats = repeats + 1 if info and info == prior else 0
+            prior = info
+            return info if repeats >= 3 else None
+
+        return wait(stable, "registration_log", 9)
+
+    def _resume(self, perform, info):
+        perform(info["close"])
+        time.sleep(0.5)
+        same = self.probe("opened")
+        if same and same["stamp"] == info["stamp"]:
+            if not same["focused"] and same.get("focus"):
+                perform(same["focus"])
+                time.sleep(0.2)
+                same = self.probe("opened")
+            if same and same["focused"] and same["stamp"] == info["stamp"]:
+                perform({"type": "press", "key": "Escape"})
+        try:
+            self.fetch("rows")
+        except EpisodeError:
+            state = self.probe("diagnostic") or {}
+            flags = "_".join(
+                k
+                for k in ("log", "other", "filter", "queue", "selected", "tree", "open", "overlay")
+                if state.get(k) is True
+            )
+            raise EpisodeError("registration_return_" + (flags or "unknown")) from None
+
     def read(self, perform):
         rows = []
         patients = [r["patient"] for r in self.fetch("rows")]
@@ -47,14 +84,13 @@ class Desk:
             )
             perform(self.fetch("actions"))
             perform(self.fetch("logs"))
-            info = self.fetch("opened")
+            info = self._log()
             stamp = info["stamp"]
             day = _date(stamp, self.locale)
             if not day or not re.search(r"\s\d{1,2}:\d\d:\d\d$", stamp):
                 raise EpisodeError("registration_date")
             rows.append(dict(patient=patient, gender=current["gender"], day=day))
-            perform(info["close"])
-            self.fetch("rows")
+            self._resume(perform, info)
         return dict(start=self.q["start"], through=self.q["through"], rows=rows)
 
 
@@ -92,6 +128,17 @@ function read(el){
     return el.innerText.trim();
 }
 if(mode==="login") return all(".login-dialog,.ask-dialog,input[type=password]").some(target);
+if(mode==="diagnostic"){
+    const modals=all(".modal.in,.modal.show").filter(e=>e.getClientRects().length);
+    return {log:modals.some(e=>/Logs\s*\(/i.test(e.innerText)),
+            other:modals.some(e=>!/Logs\s*\(/i.test(e.innerText)),
+            filter:!!all(".filter-box input[placeholder=Search]").find(target),
+            queue:all("#tabs tbody").some(e=>e.rows.length===size),
+            tree:!!all("#tabs .treeview").find(e=>e.getClientRects().length),
+            selected:!!all("#tabs tr.selected,#tabs tr.active").find(target),
+            open:!!all("#tabs .dropdown.open").find(target),
+            overlay:!!all(".modal-backdrop").find(target)};
+}
 if(mode==="opened"){
     const m=all(".modal.in,.modal.show").find(e=>/Logs\s*\(/i.test(e.innerText)&&target(e));
     if(!m)return null;
@@ -102,9 +149,10 @@ if(mode==="opened"){
     };
     const stamp=named("created at");
     if(!stamp||named("model")!=="gnuhealth.patient") return null;
-    const close=all(".modal-footer button,.modal-header button.close",m).find(e=>target(e)&&
-        (e.matches(".close")||/^(cancel|close|ok)$/i.test(e.innerText.trim())));
-    if(close)return {stamp,close:target(close)};
+    const close=all(".modal-footer button",m).find(e=>target(e)&&/^(cancel|close)$/i.test(e.innerText.trim()))
+               || all(".modal-header button.close",m).find(target);
+    const focus=all("input[readonly]",m).find(e=>target(e)&&read(e)===stamp);
+    if(close)return {stamp,close:target(close),focus:target(focus),focused:m.contains(document.activeElement)};
     return null;
 }
 if(all(".modal.in,.modal.show,.modal-backdrop").some(target)) return null;

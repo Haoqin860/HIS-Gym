@@ -145,18 +145,33 @@ def install(site, secret, task, cohort, profile):
                 "registration_no_writes",
             )
 
-        from frappe.model.utils.user_settings import (
-            get_user_settings,
-            update_user_settings,
-        )
+        step = "settings_import"
+        try:
+            from frappe.model.utils import user_settings as pref
 
-        frappe.set_user(ACTOR)
-        preferred = _preferences(cohort["rows"][0]["name"])
-        update_user_settings("Patient", preferred)
-        check(
-            json.loads(get_user_settings("Patient"))["Report"] == preferred["Report"],
-            "registration_report_settings",
-        )
+            step = "settings_actor"
+            frappe.set_user(ACTOR)
+            preferred = _preferences(cohort["rows"][0]["name"])
+            step = "settings_write"
+            pref.update_user_settings("Patient", preferred)
+            step = "settings_read"
+            raw = pref.get_user_settings("Patient")
+            result = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+            check(result["Report"] == preferred["Report"], "registration_report_settings")
+        except shared._Diagnostic:
+            raise
+        except Exception as exc:
+            error = type(exc).__name__
+            if error not in {
+                "ModuleNotFoundError",
+                "AttributeError",
+                "TypeError",
+                "ImportError",
+                "KeyError",
+                "ValueError",
+            }:
+                error = "other"
+            raise shared._Diagnostic("registration_" + step + "_" + error) from None
     finally:
         frappe.destroy()
 
