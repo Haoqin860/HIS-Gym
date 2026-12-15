@@ -313,7 +313,9 @@ class Desk(ward.Desk):
 ACTOR, ROLE = ward.ACTOR, ward.ROLE
 
 
-def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output, *, station=None):
+def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, request, output, *, station=None,
+           list_path="/app/inpatient-record/"):
+    check(list_path in ("/app/inpatient-record/", "/app/patient-appointment/"), "paired_list_path")
     station = station or sys.modules[__name__]
     baseline = marley._sha(json.dumps(initial, sort_keys=True).encode())
     check(len(initial) == 806 and sql("SELECT @@datadir") == "/work/data/"
@@ -361,7 +363,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             check(sid and sid != "Guest", "ward_login")
             desk = station.Desk(browser, query)
             desk.open(len(oracle.keys))
-            check(set(desk.routes) == {"/app/inpatient-record/" + k for k in oracle.keys},
+            check(set(desk.routes) == {list_path + k for k in oracle.keys},
                   "ward_queue_coverage")
             flags = oracle.verify(sid, shared._sid(browser))
             check(flags["role"] and flags["read_only"] and flags["preserved"], "ward_post_login")
