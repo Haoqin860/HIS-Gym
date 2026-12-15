@@ -17,6 +17,7 @@ _EVENTS = frozenset("""
     puidNarrow puidShown patientPainted ambiguousLink
     footerVisible headerVisible cancelSeen closeSeen crossSeen dismissCancel dismissClose
     dismissCross dismissEscape dismissScroll linkClosed reportRestored rowRechecked
+    footerSubmit readOnlyClose rejectedSubmit
 """.split())
 
 
@@ -683,7 +684,7 @@ function dismissal(modal) {
     const candidates={};
     for (const el of all('button,a,[role=button]',modal)) {
         if (el.closest('.modal')!==modal || el.closest('.modal-body,.dropdown-menu,.treeview') ||
-            el.disabled || el.matches('.disabled,[aria-disabled=true],[type=submit],[type=reset]')) continue;
+            el.disabled || el.matches('.disabled,[aria-disabled=true],[type=reset]')) continue;
         const footer=el.closest('.modal-footer'), header=el.closest('.modal-header');
         if (!footer && !header) continue;
         const action=click(el);
@@ -692,6 +693,24 @@ function dismissal(modal) {
         const text=(el.innerText||'').replace(/\s+/g,' ').trim();
         const labels=[text,el.title,el.getAttribute('aria-label'),el.getAttribute('data-original-title')]
             .filter(v=>typeof v==='string' && v.trim()).map(v=>v.trim());
+        // The pinned read-only dialog has exactly one visible
+        // footer submit, "Close" (also its title). Other submits are actions.
+        // Never use a caption from an attribute in place of readable text.
+        if (el.matches('[type=submit]') || (el.tagName==='BUTTON' && el.type==='submit')) {
+            if (footer) show('footerSubmit');
+            const close=footer && modal.matches('.window-form.modal') &&
+                el.matches('button.btn-primary[type=submit]') && el.parentElement===footer &&
+                footer.parentElement?.matches('form.modal-content') &&
+                footer.closest('.modal')===modal &&
+                all('button,input[type=submit]',footer).filter(e=>click(e)).length===1 &&
+                visible(el) && text==='Close' && labels.every(v=>v==='Close') &&
+                [el.title,el.getAttribute('data-original-title')].includes('Close');
+            if (close) {
+                show('readOnlyClose');
+                candidates.Close=action;
+            } else show('rejectedSubmit');
+            continue;
+        }
         if (labels.some(v=>/\b(save|submit|apply|ok|confirm|delete|discard|revert|validate)\b/i.test(v))) continue;
         if (text && !/^(?:cancel|close|×|✕|✖|x)(?:\s*\(esc(?:ape)?\))?$/i.test(text)) continue;
         if (footer && labels.some(v=>/^cancel(?:\s*\(esc(?:ape)?\))?$/i.test(v))) {
