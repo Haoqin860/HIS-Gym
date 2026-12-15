@@ -17,7 +17,7 @@ TASK = "UT-6DABE8F74BE6"
 TASKS = (TASK,)
 BASIS = (
     "你在登记核验岗。两款系统的演练院区都用个人税号作为唯一身份证件号"
-    "（Tax Code 或 Identification Number / UID）。名单按姓名预筛，仅列有效档案。"
+    "（Tax Number ID 或 Identification Number / UID）。名单按姓名预筛，仅列有效档案。"
     "只读核对，不得新建、保存、合并、导出或变更账号。"
 )
 
