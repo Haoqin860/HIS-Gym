@@ -171,6 +171,21 @@ class Audit(unittest.TestCase):
                 page.set_content("""<div class="window-form modal in"><label for="unit">DU:</label>
                  <div class="form-many2one"><input readonly id="unit" value="DUABCDEF"></div></div>""")
                 self.assertTrue(probe("owned"))
+
+                def close():
+                    return page.evaluate("s=>new Function(s)()", self.m.ui._CLOSE)
+
+                self.assertIn("focus", close())
+                page.locator(".modal").evaluate("""e=> e.insertAdjacentHTML('beforeend',
+                    '<form class="modal-content"><div class="modal-footer"><button type="button">Info</button>'+
+                    '<button class="btn-primary" type="submit" title="Close">Close</button></div></form>')""")
+                self.assertEqual(close()["close"]["type"], "click")
+                page.locator(".btn-primary").evaluate("e=>e.title='Save'")
+                self.assertNotIn("close", close())
+                page.locator(".btn-primary").evaluate("e=>{e.title='Close';e.innerText='Save'}")
+                self.assertNotIn("close", close())
+                page.locator(".btn-primary").evaluate("e=>{e.innerText='Close';e.after(e.cloneNode(true))}")
+                self.assertNotIn("close", close())
                 self.assertEqual(probe("unit"), {"value": "DUABCDEF"})
                 page.locator("#unit").evaluate("e=>e.value='DUABCDEF extra'")
                 self.assertIsNone(probe("unit"))

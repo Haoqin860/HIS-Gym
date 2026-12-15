@@ -143,6 +143,41 @@ if(mode==="doctor"){
 )
 
 
+# A Party may show additional, unrelated footer controls. A click is
+# allowed only on the sole submit in the active read-only form and only
+# when its visible caption and all nonempty accessibility labels agree.
+_CLOSE = r"""
+const modals=Array.from(document.querySelectorAll(".modal.in,.modal.show")).filter(m=>m.getClientRects().length);
+if(modals.length!==1)return null;
+const dialog=modals[0];
+if(!dialog.matches(".window-form"))return null;
+function hit(e){
+ if(!e||e.closest(".modal")!==dialog||e.disabled||e.closest(".disabled,[aria-disabled=true]"))return null;
+ for(let n=e;n;n=n.parentElement){
+    const s=getComputedStyle(n);
+    if(s.display==="none"||s.visibility!=="visible"||+s.opacity===0||s.fontSize==="0px"&&n===e)return null;
+ }
+ const r=e.getBoundingClientRect();
+ if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth)return null;
+ const x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
+ return [.2,.5,.8].every(f=>e.contains(document.elementFromPoint(r.left+r.width*f,y)))?{type:"click",x,y}:null;
+}
+const submit=[...dialog.querySelectorAll("form.modal-content>.modal-footer>:is(button,input)")]
+   .filter(e=>e.type==="submit"&&hit(e));
+if(submit.length===1){
+ const b=submit[0];
+ const labels=[b.title,b.getAttribute("aria-label"),b.getAttribute("data-original-title")].filter(t=>t&&t.trim());
+ if(b.matches("button.btn-primary[type=submit]")&&b.innerText.trim()==="Close"&&b.scrollWidth<=b.clientWidth+1&&
+    labels.length&&labels.every(t=>t.trim()==="Close"))return {close:hit(b)}
+}
+const owns=!!hit(document.activeElement);
+const own=Array.from(dialog.querySelectorAll("input[readonly]:not([type=hidden]):not([type=password])")).filter(e=>
+ hit(e)&&!e.scrollLeft&&e.scrollWidth<=e.clientWidth+2&&!e.closest(".tab-domain,.treeview,.modal-footer,a,button")&&
+    /^(?:DU[A-F0-9]{6}|HBH[1-6]-[A-F0-9]{5}|Synthetic HBH[1-6] [A-F0-9]{4})$/.test(e.value.trim()));
+return {owns,focus:own.length?hit(own[0]):null}
+"""
+
+
 def summarize(people, forms, q):
     # The GP value is retained only as a visible empty/nonempty observation.
     # Membership uses the exact DU. The nearby unit never leaves this reader.
@@ -203,6 +238,36 @@ class Desk(base.Desk):
             perform(step["action"])
             time.sleep(0.35)
         raise EpisodeError("household_scroll_" + mode)
+
+    def dismiss(self, perform):
+        for _ in range(5):
+            if not self.probe("owned"):
+                raise EpisodeError("household_modal_changed")
+            option = self.gui.script(_CLOSE)
+            if not option:
+                raise EpisodeError("household_modal_ambiguous")
+            if option.get("close"):
+                perform(option["close"])
+                break
+            # Retain the calibrated scroll path if the footer is below the fold.
+            fallback = self.gui.script(base._READONLY_CLOSE)
+            if fallback:
+                perform(fallback)
+                if fallback["type"] == "click":
+                    break
+                perform(dict(type="scroll", dx=0, dy=345))
+            elif option.get("owns"):
+                perform(dict(type="press", key="Escape"))
+                break
+            elif option.get("focus"):
+                perform(option["focus"])
+            else:
+                raise EpisodeError("household_no_close_focus")
+            time.sleep(0.3)
+        else:
+            raise EpisodeError("household_close_budget")
+        base.wait(lambda: not self.probe("modal"), "household_closed")
+        time.sleep(0.35)
 
     def read(self, perform, q):
         first = self.key("rows")
