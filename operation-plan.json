@@ -1,9 +1,20 @@
 {
   "family": "encounters",
   "selectors": [
-    "encounters:gnuhealth-p01-link",
-    "encounters:gnuhealth-p01-volume",
-    "encounters:marley-p01-link",
-    "encounters:marley-p01-volume"
+    "encounters:gnuhealth-p02-volume",
+    "encounters:gnuhealth-p03-volume",
+    "encounters:gnuhealth-p04-volume",
+    "encounters:gnuhealth-p05-volume",
+    "encounters:gnuhealth-p06-volume",
+    "encounters:marley-p02-volume",
+    "encounters:marley-p03-volume",
+    "encounters:marley-p04-volume",
+    "encounters:marley-p05-volume",
+    "encounters:marley-p06-volume",
+    "encounters:marley-p02-link",
+    "encounters:marley-p03-link",
+    "encounters:marley-p04-link",
+    "encounters:marley-p05-link",
+    "encounters:marley-p06-link"
   ]
 }
