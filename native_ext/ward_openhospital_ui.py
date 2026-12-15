@@ -317,6 +317,10 @@ def _surface(frame, controls):
     flags.extend(
         [
             ("events", any(c.title.startswith("history:") for c in cells)),
+            ("data", buttons & {"patientdata", "details", "patientinformation", "patientinfo", "info"}),
+            ("find", buttons & {"searchpatient", "find", "findpatient", "browse", "list"}),
+            ("timeline", buttons & {"patientdashboard", "dashboard", "insights", "timeline", "patientvisits"}),
+            ("roster", buttons & {"admittedpatients", "admissionlist", "currentadmissions", "listpatients"}),
             ("filter", buttons & {"all", "allpatients", "showall", "admitted", "onlyadmitted", "inpatients"}),
             ("card", buttons & {"card", "patient", "patientdata", "medicalhistory", "clinicalhistory"}),
             ("print", buttons & {"print", "printcard", "report", "reports", "printpatientcard"}),

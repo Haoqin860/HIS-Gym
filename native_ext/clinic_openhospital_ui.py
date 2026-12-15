@@ -537,7 +537,15 @@ class Visible:
                 perform({"type": "press", "key": "Space"})
                 result = self._wait(opened, "opd_visit_retry", seconds=8, required=False)
                 if not result:
-                    raise EpisodeError("opd_retry_" + _dialog_gate(self._view(), browser))
+                    reason = _dialog_gate(self._view(), browser)
+                    if reason == "visit_browser_only":
+                        missing = [
+                            field for field in ("visit", "date", "patient", "department", "active")
+                            if field not in row
+                        ]
+                        reason += "_" + ("_".join(missing) if missing else "full")
+                        reason += "_view" if focus[0].title.lower() == "view" else "_edit"
+                    raise EpisodeError("opd_retry_" + reason)
         if not result:
             raise EpisodeError("opd_" + _dialog_gate(self._view(), browser))
         return result
@@ -667,16 +675,44 @@ class Visible:
         roster = self._await(lambda: rows(self._frame(), identity.VIEW), "empty_charts")
         pair = namesakes(visit, [r for r, _ in roster])
         charts = []
+        wanted = {r["master"]: r for r in pair}
         for record in pair:
-            # A closing dialog can briefly leave a partially repainted roster.
-            # Reacquire the exact original record, never reuse the old row index.
+            # Cancel may leave only the selected chart in the browser. Bind
+            # every action to the original pair, never an old row position.
             def locate(expected=record):
                 fresh = rows(self._frame(), identity.VIEW)
+                for current, _ in fresh:
+                    before = wanted.get(current.get("master"))
+                    if before:
+                        check(
+                            all(current[k] == before[k] for k in current.keys() & before.keys()),
+                            "chart_conflict",
+                        )
                 candidates = [c for r, c in fresh if r == expected]
                 check(len(candidates) <= 1, "chart_duplicate")
-                return candidates[0] if candidates else None
+                if not candidates or any(sum(old == r for r, _ in fresh) != 1 for old in pair):
+                    return None
+                check(
+                    all(
+                        not r.get("active", True)
+                        or r.get("name") != expected["name"]
+                        or r.get("master") in wanted
+                        for r, _ in fresh
+                    ),
+                    "chart_extra_namesake",
+                )
+                return candidates[0]
 
-            self._click(perform, self._await(locate, "chart_changed"))
+            target = self._wait(locate, "opd_chart_redraw", seconds=4, required=False)
+            if not target and charts:
+                check(self._window({identity.VIEW}, {_MAIN}), "chart_reopen_modal")
+                self._press(perform, identity.VIEW, ("close", "exit"), "chart_reopen_close")
+                self._await(lambda: self._window({_MAIN}, set()), "chart_reopen_main")
+                self._press(perform, _MAIN, ("admission/patient",), "chart_reopen_menu")
+                self._await(lambda: self._window({identity.VIEW}, {_MAIN}), "chart_reopen_list")
+                target = self._await(locate, "chart_pair_after_reopen")
+            check(target, "chart_pair_initial")
+            self._click(perform, target)
             check(self._window({identity.VIEW}, {_MAIN}), "chart_modal")
             charts.append(self._detail(perform, identity.VIEW, record))
         return charts

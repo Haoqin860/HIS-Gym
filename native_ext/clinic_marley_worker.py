@@ -836,6 +836,7 @@ const labels = {
     diastolic_bp:/^(?:(?:bp|blood pressure) (?:- )?)?diastolic(?: (?:bp|blood pressure))?(?: \((?:mmhg|vital signs)\))?$/i
 };
 const matches = text => labels[key].test(text.replace(/_/g," ").replace(/\s+/g," ")
+    .replace(/\s+\(?vital signs\)?$/i, "")
     .replace(/\((systolic|diastolic)\)/i,"$1").trim());
 function unique(selector, ok=()=>true) {
     const nodes = [...document.querySelectorAll(selector)].filter(e => click(e) && ok(e));
@@ -886,11 +887,22 @@ if (stage === "field" || stage === "added") {
     return null;
 }
 if (stage === "focused") return !!field && field === document.activeElement;
-if (stage === "suggestion") {
-    const option = unique(".awesomplete li, [role=option], .autocomplete-list li",
-        el => matches(el.innerText) || matches(el.innerText.split("\n")[0]) &&
-        /^vital signs$/i.test(el.innerText.split("\n").slice(1).join(" ").trim()));
-    return click(option);
+if (stage === "suggestion" || stage === "diagnostic") {
+    // Filter menus may be moved to a floating list. The native item has a
+    // visible <p> child. Duplicate li/role selectors must not be counted twice.
+    const items = [...new Set([...document.querySelectorAll(
+        ".awesomplete li, .filter-field-select, [role=option], .autocomplete-list li"
+    )].map(e=>e.closest("li.filter-field-select, li[role=option]") || e))].filter(e=>click(e));
+    const options = items.filter(e=>visible(e) && matches(e.innerText));
+    if (stage === "diagnostic") {
+        const text=field?.value||"";
+        return {field:!!field, focused:!!field && document.activeElement===field,
+            autocomplete:!!field?.closest(".awesomplete"), typed:matches(text),
+            options:!!items.length, match:!!options.length, ambiguous:options.length>1,
+            form:!!editor, operator:controls.some(e=>e!==field && e.tagName==="SELECT")};
+    }
+    if (options.length===1) return click(options[0]);
+    return null;
 }
 const selects = controls.filter(e=>e!==field && e.tagName==="SELECT");
 const op = unique(".condition select, .filter-condition select, .filter-edit-area select.condition") || selects[0];
@@ -1040,18 +1052,24 @@ class Desk:
         raise shared._Diagnostic("clinic_navigation_" + key)
 
     def confirm_empty(self, key, reason, visit):
-        """Use a transient native list filter, without saving or touching the document."""
+        """Require the exact visible filter and matching document after applying it."""
         label = {
             "temperature": "Temperature",
-            "respiratory_rate": "Respiratory",
-            "systolic_bp": "Systolic",
-            "diastolic_bp": "Diastolic",
+            "respiratory_rate": "Respiratory rate",
+            "systolic_bp": "Blood Pressure (systolic)",
+            "diastolic_bp": "Blood Pressure (diastolic)",
         }[key]
 
         def probe(stage):
-            return self.stable(
-                key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key
-            )
+            try:
+                return self.stable(key + "_" + reason + "_" + stage, _VITAL_FILTER, stage, key)
+            except shared._Diagnostic:
+                # Surface flags only. Never emit a label, value, key or screenshot.
+                data = self.browser.evaluate(_VITAL_FILTER,"diagnostic",key) or {}
+                flags = ("field","focused","autocomplete","typed","options","match",
+                         "ambiguous","form","operator")
+                suffix = "_".join(k for k in flags if data.get(k) is True)
+                raise shared._Diagnostic("clinic_filter_" + stage + "_" + (suffix or "none")) from None
 
         def press(name):
             return {"action": {"type": "press", "key": name}}
