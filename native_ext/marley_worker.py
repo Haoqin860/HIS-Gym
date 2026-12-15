@@ -18,6 +18,7 @@ else:
 
 ROLE = "Benchmark Patient Reader"
 ACTOR = "desk-reader@example.invalid"
+DATE_STYLE = "yyyy-mm-dd"
 FIELDS = ("name", "patient_name", "dob", "mobile", "status", "docstatus")
 TABLES = (*marley.PROTECTED_TABLES, "tabContact", "tabContact Phone", "tabDynamic Link",
           "tabSales Invoice Item", "tabFee Validity", "tabFee Validity Reference", "tabPayment Entry",
@@ -47,8 +48,16 @@ def _cohort(hospital, inputs):
     return rows
 
 
+def _reader_display(defaults):
+    """Provision an unambiguous date display for this newly created user only."""
+    defaults.set_user_default("date_format", DATE_STYLE, user=ACTOR)
+    check(defaults.get_defaults(user=ACTOR).get("date_format") == DATE_STYLE, "Marley reader format")
+    return DATE_STYLE
+
+
 def _install(site, password, rows):
     import frappe
+    from frappe import defaults
     from frappe.desk.page.setup_wizard.setup_wizard import enable_setup_wizard_complete
     from frappe.permissions import add_permission, update_permission_property
     from frappe.utils.password import update_password
@@ -73,6 +82,7 @@ def _install(site, password, rows):
                        user_type="System User", send_welcome_email=0, enabled=1,
                        roles=[{"role": ROLE}]).insert()
         update_password(ACTOR, password, logout_all_sessions=False)
+        date_format = _reader_display(defaults)
         check(not frappe.db.exists("Patient", {"patient_name": rows[0][1]}),
               "Marley existing synthetic name")
         for row in rows:
@@ -92,8 +102,6 @@ def _install(site, password, rows):
                   and not any(frappe.has_permission("Patient", op, doc=doc, user=ACTOR)
                               for op in ("write", "create", "delete", "submit", "cancel", "amend", "share")),
                   "Marley effective grant")
-        date_format = frappe.db.get_single_value("System Settings", "date_format")
-        check(date_format, "Marley missing native date format")
         return date_format
     finally:
         frappe.destroy()
@@ -154,7 +162,8 @@ class Oracle:
         user = self.rows("tabUser", ["enabled", "user_type"], "name=" + self.quote(ACTOR))
         roles = self.rows("tabHas Role", ["role"], "parenttype='User' AND parent=" + self.quote(ACTOR))
         granted = {r[0] for r in roles}
-        return (user == [[1, "System User"]] and ROLE in granted
+        display = self.rows("tabDefaultValue", ["defvalue"], "defkey='date_format' AND parent=" + self.quote(ACTOR))
+        return (user == [[1, "System User"]] and display == [[DATE_STYLE]] and ROLE in granted
                 and granted <= {ROLE, "All", "Guest", "Desk User"})
 
     def grant(self):
@@ -417,7 +426,12 @@ class Desk:
             found = stable(field)
             if "action" in found:
                 return found
-            self.record[key] = _parse(field, found["value"], self.date_format, found.get("formats", ()))
+            value = _parse(field, found["value"], self.date_format, found.get("formats", ()))
+            if field == "dob":
+                # The display preference must actually be honored by the native form.
+                # No hidden attributes, inferred date order, or answer-derived hints.
+                check(_DATE.findall(found["value"]) == [value], "Marley reader date display mismatch")
+            self.record[key] = value
         check(self.route == "/app/patient/" + self.record["code"], "Marley displayed ID mismatch")
         return {"record": self.record}
 
@@ -488,7 +502,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
     stage.write_text("baseline SQL readback")
     oracle = Oracle(lambda query: sql(query, base.DB), rows)
     marley._send(output, {"value": {"baseline": baseline, "cohort": marley._sha(
-        json.dumps(oracle.expected, separators=(",", ":")).encode()), "role": ROLE}})
+        json.dumps(oracle.expected, separators=(",", ":")).encode()), "role": ROLE, "date_style": date_format}})
     desk = browser = sid = None
 
     def handle(msg):

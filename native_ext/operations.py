@@ -18,7 +18,7 @@ from hisgym.rubric import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT = ("contact", "contact_v4")
-READ = ("choose", "laboratory", "charts")
+READ = ("choose", "laboratory", "charts", "inpatients")
 FAMILIES = (*EDIT, "agenda", *READ)
 
 
@@ -36,7 +36,7 @@ def names(family):
 
         return [
             m.selector(product, p, task)
-            for product in PRODUCTS
+            for product in getattr(m, "PRODUCTS", PRODUCTS)
             for p in range(1, 7)
             for task in (m.PATTERNS if family == "choose" else m.TASKS)
         ]
@@ -115,7 +115,7 @@ def preflight(family, name, project, root=ROOT):
         return pin
     if family in READ:
         product, profile, t = m.parse(name)
-        if family == "charts":
+        if family in {"charts", "inpatients"}:
             m.reader(product, t)
         if family == "laboratory":
             require(t in m.reader(product).TASKS, "lab_unsupported")
@@ -132,7 +132,7 @@ def error_info(error):
     frame = traceback.extract_tb(error.__traceback__)[-1]
     meta = {"error": type(error).__name__, "location": f"{Path(frame.filename).name}:{frame.lineno}"}
     if re.fullmatch(
-        r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+        r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
         str(error),
     ):
         meta["gate"] = str(error)
@@ -149,13 +149,15 @@ def progress(**kw):
 
 # Only these constant labels may cross the calibration diagnostic boundary.
 # Never forward a free-form SQL error, an answer or a rendered field value.
-_SCORE_CODES = frozenset("""
+_SCORE_CODES = frozenset(
+    """
     read_stage read_ui_sql chart_gold chart_ward chart_roster chart_admissions
     chart_link chart_volume chart_identifier chart_truth chart_safety chart_omitted
     chart_fields chart_permutation chart_foil chart_expected_points chart_role
     lab_truth lab_safety lab_omission lab_foil lab_fields lab_date lab_unit
     lab_ledger lab_result lab_keys lab_quantity lab_reference lab_readback
-""".split())
+""".split()
+)
 
 
 def _diagnose(driver):
@@ -169,6 +171,7 @@ def _diagnose(driver):
                 if str(error) in _SCORE_CODES:
                     raise EpisodeError(str(error)) from None
                 raise
+
     return Observed
 
 
@@ -215,7 +218,9 @@ def trial(family, name, project, folder, index, pin, initial):
                 receipt = m.receipt(out, report, name, reference=True, negative=index == 1)
                 if family in READ:
                     stamp = fingerprint(decode((out / "stage-00.json").read_bytes()))
-                    if family in {"laboratory", "charts"}:
+                    if family == "inpatients":
+                        row["events_sha256"] = receipt["events_sha256"]
+                    if family in {"laboratory", "charts", "inpatients"}:
                         row.update(
                             sql_digest=receipt["sql_digest"],
                             tables=receipt["tables"],
@@ -239,7 +244,7 @@ def trial(family, name, project, folder, index, pin, initial):
                     stamp = receipt["stage_sha256"]
                 row.update(points=receipt["model_rubric"]["adjusted_points"], stage=stamp, ok=True)
             elif re.fullmatch(
-                r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
+                r"(?:agenda_|gnu_|oh_|opd_|marley_|lab_|chart_|ward_|paired_|clinic_|read_|Marley )[A-Za-z_ ()-]{1,140}",
                 report.get("diagnostic", ""),
             ):
                 row["gate"] = report["diagnostic"]
@@ -255,7 +260,7 @@ def foil_points(family, name):
         return 35
     if family == "choose":
         return 60
-    if family == "charts":
+    if family in {"charts", "inpatients"}:
         m = module(family)
         return m.FOILS[m.parse(name)[2]]
     require(family == "laboratory", "Missing contrast")
@@ -291,8 +296,17 @@ def accept(family, name, rows, pin):
             and rows[0]["tables"] > 0,
             "Readback drift",
         )
+    extra = {}
+    if family == "inpatients":
+        for key in ("events_sha256", "sql_digest"):
+            require(
+                len({row[key] for row in rows}) == 1 and re.fullmatch("[0-9a-f]{64}", rows[0][key]),
+                "Inpatient event mismatch",
+            )
+            extra[key] = rows[0][key]
     return dict(
         selector=name,
+        **extra,
         **describe(family, name),
         initial=rows[0]["initial"],
         adapter_sha256=pin["adapter_sha256"],
@@ -392,7 +406,7 @@ def main():
                     event("WRITE_REJECTED", dict(selector=name, reason="binding_mismatch"))
     progress(phase="export", step=0, of=2, unit="checks")
     paired = []
-    if family in EDIT:
+    if family in (*EDIT, "inpatients"):
         for a, b in m.pairs():
             if a in evidence and b in evidence:
                 try:
