@@ -150,6 +150,17 @@ class Audit(unittest.TestCase):
                  <label for="gp">GP:</label><div class="form-many2one"><input readonly id="gp" value=""></div></div>""")
                 self.assertEqual(probe("doctor"), {"assigned": False})
                 self.assertEqual(probe("person"), {"title": "Synthetic HBH1 ABC0"})
+                page.locator(".form-many2one").first.evaluate("""root=>{
+                    root.style.position="relative";root.querySelector("input").style.paddingLeft="42px";
+                    const icon=document.createElement("span");icon.id="openicon";
+                    icon.style="position:absolute;left:0;top:0;width:40px;height:24px;background:grey";
+                    root.append(icon)
+                }""")
+                self.assertEqual(probe("person"), {"title": "Synthetic HBH1 ABC0"})
+                self.assertIn("controls_title", probe("gates"))
+                page.locator("#openicon").evaluate("e=>e.style.width='112px'")
+                self.assertNotIn("title", probe("person") or {})
+                page.locator("#openicon").evaluate("e=>e.remove()")
                 page.locator("#gp").evaluate("e=>e.value='Someone'")
                 self.assertEqual(probe("doctor"), {"assigned": True})
                 for style in ["visibility:hidden", "opacity:0", "width:8px", "display:none"]:

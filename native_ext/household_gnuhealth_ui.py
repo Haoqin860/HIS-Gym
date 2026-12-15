@@ -23,10 +23,38 @@ function exposed(el){
  }
  return true;
 }
+function renderedInput(e){
+ if(!exposed(e)||e.scrollLeft||e.scrollWidth>e.clientWidth+2||e.matches("[type=hidden],[type=password]"))return null;
+ const css=getComputedStyle(e),r=e.getBoundingClientRect();
+ if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||r.height<8||css.fontSize==="0px")return null;
+ // Sao places an Open icon in the padded left edge. Probe the text area,
+ // including both ends, instead of treating this icon as an occluded value.
+ const left=r.left+parseFloat(css.paddingLeft)+parseFloat(css.borderLeftWidth)+1;
+ const right=r.right-parseFloat(css.paddingRight)-parseFloat(css.borderRightWidth)-1;
+ if(right-left<18)return null;
+ let front=e;
+ while(front&&getComputedStyle(front).pointerEvents==="none")front=front.parentElement;
+ if(!front||![0,.2,.4,.6,.8,1].every(f=>{
+    const layer=document.elementFromPoint(left+f*(right-left),r.y+r.height/2);
+    return !!layer&&(layer===front||e.contains(layer));
+ }))return null;
+ return e.value.trim()
+}
+if(mode==="gates"){
+ const area=dialog||document.querySelector("#tabs");
+ if(!area)return "other";
+ const cells=all(".form-many2one input:not([type=hidden]):not([type=password])",area).filter(e=>!e.closest(".treeview,.filter-box,.dropdown-menu")&&exposed(e));
+ const visibleEdits=cells.filter(e=>renderedInput(e)!==null);
+ const words=all("label",area).filter(visible).map(read);
+ return [dialog?"dialog":"page",!cells.length?"zero":!visibleEdits.length?"clipped":"controls",
+        visibleEdits.some(e=>title.test(renderedInput(e)))?"title":"missing",
+        words.some(x=>/^(?:GP|Primary Care Doctor)/i.test(x))?"gp":"nogp",
+        words.some(x=>/^(?:DU|Domiciliary Unit)/i.test(x))?"unit":"nodu"].join("_");
+}
 function field(root, label){
  const labels=all("label",root).filter(e=>visible(e)&&label.test(read(e).replace(/:$/,"").trim()));
  const cells=all(".form-many2one input:not([type=hidden]):not([type=password])",root).filter(e=>
-   !e.closest(".treeview,.filter-box,.dropdown-menu")&&visible(e)&&!e.scrollLeft);
+   !e.closest(".treeview,.filter-box,.dropdown-menu")&&renderedInput(e)!==null);
  const match=cells.filter(e=>labels.some(l=>l.htmlFor&&l.htmlFor===e.id||
       l.id&&e.getAttribute("aria-labelledby")===l.id));
  if(match.length)return single(match);
@@ -48,7 +76,7 @@ if(mode==="owned")return !!dialog;
 if(mode==="unit"){
  if(!dialog)return null;
  const cell=field(dialog,/^(DU|Domiciliary Unit)$/i);
- if(cell&&unit.test(read(cell)))return {value:read(cell)};
+ if(cell&&unit.test(renderedInput(cell)))return {value:renderedInput(cell)};
  const action=tab(dialog,"Health")||reveal(dialog,/^(DU|Domiciliary Unit)$/i);
  return action?{action}:null;
 }
@@ -85,11 +113,11 @@ if(mode==="rows"){
  return single(result)
 }
 const controls=all(".form-many2one input:not([type=hidden]):not([type=password])",root).filter(e=>
-      !e.closest(".treeview,.filter-box,.dropdown-menu")&&visible(e)&&!e.scrollLeft);
-const person=single(controls.filter(c=>title.test(read(c))));
+      !e.closest(".treeview,.filter-box,.dropdown-menu")&&renderedInput(e)!==null);
+const person=single(controls.filter(c=>title.test(renderedInput(c))));
 if(mode==="form")return !!person||all("a[role=tab]",root).some(e=>target(e)&&/^General Info$/i.test(read(e)));
 if(mode==="person"){
- if(person)return {title:read(person)};
+ if(person)return {title:renderedInput(person)};
  const top=all(".form-many2one input",root).find(e=>!e.closest(".treeview")&&exposed(e));
  if(top&&top.getBoundingClientRect().top<90)return {action:{type:"scroll",dx:0,dy:-385}};
  return null;
@@ -98,15 +126,15 @@ if(mode==="party"){
  if(!person)return null;
  const icons=all(".icon-primary img",person.closest(".input-group")||person).filter(e=>target(e)&&
    [e.title,e.alt,e.getAttribute("data-original-title")].some(t=>/^open(?: the record)?$/i.test((t||"").trim())));
- if(icons.length===1)return {action:target(icons[0]),title:read(person)};
- return target(person)?{action:target(person),focus:true,title:read(person)}:null;
+ if(icons.length===1)return {action:target(icons[0]),title:renderedInput(person)};
+ return target(person)?{action:target(person),focus:true,title:renderedInput(person)}:null;
 }
 if(mode==="doctor"){
  const label=/^(GP|Primary Care Doctor|General Practitioner)$/i;
  const el=field(root,label);
  if(el){
     if(!el.matches(":disabled,[readonly]")||el.matches("[aria-busy=true]")||el.closest(".has-error,.has-warning"))return null;
-    return {assigned:read(el).length>0}
+    return {assigned:renderedInput(el).length>0}
  }
  const action=tab(root,"General Info")||tab(root,"Main")||reveal(root,label);
  return action?{action}:null;
@@ -140,7 +168,16 @@ class Desk(base.Desk):
         return self.gui.script(_VIEW, mode, self.series)
 
     def key(self, mode):
-        return base.wait(lambda: self.probe(mode), "household_" + mode)
+        try:
+            return base.wait(lambda: self.probe(mode), "household_" + mode)
+        except EpisodeError:
+            hint = self.probe("gates")
+            if not re.fullmatch(
+                "(?:dialog|page)_(?:zero|clipped|controls)_(?:title|missing)_(?:gp|nogp)_(?:unit|nodu)",
+                hint or "",
+            ):
+                hint = "other"
+            raise EpisodeError("household_" + mode + "_" + hint) from None
 
     def open_list(self):
         send = self.gui.act
