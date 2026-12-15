@@ -1,6 +1,10 @@
 {
   "family": "cancellations",
   "selectors": [
-    "cancellations:gnuhealth-p01-cancel"
+    "cancellations:gnuhealth-p02-cancel",
+    "cancellations:gnuhealth-p03-cancel",
+    "cancellations:gnuhealth-p04-cancel",
+    "cancellations:gnuhealth-p05-cancel",
+    "cancellations:gnuhealth-p06-cancel"
   ]
 }
