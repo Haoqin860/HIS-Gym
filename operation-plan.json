@@ -1,6 +1,10 @@
 {
   "family": "admissionchecks",
   "selectors": [
-    "admissionchecks:gnuhealth-p01-stay"
+    "admissionchecks:gnuhealth-p02-stay",
+    "admissionchecks:gnuhealth-p03-stay",
+    "admissionchecks:gnuhealth-p04-stay",
+    "admissionchecks:gnuhealth-p05-stay",
+    "admissionchecks:gnuhealth-p06-stay"
   ]
 }
