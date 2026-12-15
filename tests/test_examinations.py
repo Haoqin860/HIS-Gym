@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from native_ext import examinations as binding
 from native_ext import measurement_events as e
@@ -183,12 +184,16 @@ class Operator(unittest.TestCase):
         reader = ui.Visible()
         actions = []
         reader._tap = lambda perform, window, c: perform(c.kind)
-        frames = iter([[day], [], [expected], [day], [expected], [expected]])
+        frames = iter([[day], [day], [expected], [expected], [], [expected], [day], [expected], [expected]])
         reader._editor = lambda: (None, next(frames))
         reader._replace_entry(actions.append, "day", instant)
         self.assertEqual(actions[-2:], [dict(type="press", key=k) for k in ("Home", "Tab")])
         self.assertIsNone(next(frames, None))
         reader._editor = lambda: (None, [day])
+        with self.assertRaisesRegex(self.error, "measurement_preblur_day_old"):
+            reader._replace_entry(actions.append, "day", instant)
+        frames = iter([[day], [day], [expected], [expected]] + [[day]] * 8)
+        reader._editor = lambda: (None, next(frames))
         with self.assertRaisesRegex(self.error, "measurement_readback_day_old"):
             reader._replace_entry(actions.append, "day", instant)
         note = ui.Widget("area", 40, 100, True, False, "")
@@ -197,6 +202,54 @@ class Operator(unittest.TestCase):
         reader._editor = lambda: (None, next(frames))
         reader._replace_entry(actions.append, "note", "OBS")
         self.assertEqual(actions[-1], "field")
+
+    def test_blank_date_reentry_is_bounded_and_local(self):
+        ui = self.ui
+        day = ui.Widget("field", 60, 30, True, False, "01/02/2026")
+        clock = ui.Widget("field", 150, 30, True, False, "08:15")
+        blank = replace(day, value="")
+        target = replace(day, value="14/03/2025")
+        instant = datetime(2025, 3, 14)
+        reader = ui.Visible()
+        actions = []
+        reader._tap = lambda perform, window, c: perform(("click", c.x, c.y))
+        start = [[day, clock]] * 2
+        missing = [[blank, clock]] * 8
+        stable = [[target, clock]] * 2
+
+        def exercise(frames):
+            actions.clear()
+            steps = iter(frames)
+            reader._editor = lambda: (None, next(steps))
+            with patch.object(ui.time, "sleep"):
+                reader._replace_entry(actions.append, "day", instant)
+            self.assertIsNone(next(steps, None))
+
+        for before in (True, False):
+            lead = start if before else start + stable
+            exercise(lead + missing + stable + stable)
+            self.assertEqual(actions.count(("click", day.x, day.y)), 2)
+            self.assertEqual(actions.count({"type": "type", "text": target.value}), 2)
+            self.assertEqual(actions.count({"type": "press", "key": "Tab"}), 1 if before else 2)
+        with self.assertRaisesRegex(self.error, "measurement_readback_day_empty"):
+            exercise(start + stable + missing + stable + missing)
+        self.assertEqual(actions.count(("click", day.x, day.y)), 2)
+        # A shifted field, changed neighbour or transient blank cannot authorize another input.
+        for frames in (
+            [[replace(blank, x=61), clock]] * 8,
+            [[blank, replace(clock, value="08:16")]] * 8,
+            [[blank, clock, replace(day, x=360)]] * 8,
+            [[blank, clock, blank]] * 8,
+            [[blank, clock]] * 7 + [[day, clock]],
+            [[day, clock]] + [[blank, clock]] * 7,
+            [[replace(blank, enabled=False), clock]] * 8,
+        ):
+            with self.assertRaises(self.error):
+                exercise(start + stable + frames)
+            self.assertEqual(actions.count(("click", day.x, day.y)), 1)
+        with self.assertRaisesRegex(self.error, "measurement_day_changed_on_open"):
+            exercise([[day, clock], [target, clock]])
+        self.assertEqual(actions, [])
 
     def simulation(self, p):
         d = self.data

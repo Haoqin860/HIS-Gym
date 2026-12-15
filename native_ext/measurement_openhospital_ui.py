@@ -189,20 +189,57 @@ class Visible:
             text = value.strftime("%H:%M")
         else:
             text = str(value)
-        self._tap(perform, window, control)
-        perform({"type": "press", "key": "Ctrl+a"})
-        perform({"type": "type", "text": text})
-        if name == "note":
-            # Tab would insert a character into this multiline editor.
-            self._tap(perform, window, field(frame, "day"))
-        else:
-            # Return the caret to the left margin before focus leaves the editor.
-            perform({"type": "press", "key": "Home"})
-            perform({"type": "press", "key": "Tab"})
+        if name == "day":
+            # This is the first field after opening the modal. Let the date
+            # picker finish painting before selecting its current contents.
+            time.sleep(0.35)
+            window, live = self._editor()
+            check(field(live, "day") == control, "day_changed_on_open")
+        for attempt in range(2):
+            self._tap(perform, window, control)
+            perform({"type": "press", "key": "Ctrl+a"})
+            perform({"type": "type", "text": text})
+            if name == "note":
+                # Tab would insert a character into this multiline editor.
+                self._tap(perform, window, field(frame, "day"))
+            else:
+                # Return the caret to the left margin before focus leaves the editor.
+                perform({"type": "press", "key": "Home"})
+                if name == "day":
+                    pending = self._read_entry(control, name, value, before_tab=True)
+                    if pending is not None:
+                        window, control = self._blank_date(frame, *pending, attempt)
+                        continue
+                perform({"type": "press", "key": "Tab"})
+            pending = self._read_entry(control, name, value)
+            if pending is None:
+                return
+            window, control = self._blank_date(frame, *pending, attempt)
+        raise EpisodeError("measurement_readback_day_empty")
+
+    @staticmethod
+    def _blank_date(initial, window, now, item, attempt):
+        # Re-enter at most once and only in the original, still empty date
+        # box with its adjacent time control unchanged. Never save here.
+        check(attempt == 0, "readback_day_empty")
+        original = field(initial, "day")
+        check(
+            item.enabled
+            and item.kind == "field"
+            and item.value == ""
+            and (item.x, item.y) == (original.x, original.y)
+            and not any(c.kind == "field" and date_style(c.value) for c in now)
+            and field(now, "time") == field(initial, "time"),
+            "day_blank_context",
+        )
+        return window, item
+
+    def _read_entry(self, control, name, value, *, before_tab=False):
         stable = 0
         gate = "missing"
+        empty = []
         for _ in range(8):
-            now = self._editor()[1]
+            window, now = self._editor()
             peers = [
                 v
                 for v in now
@@ -226,8 +263,14 @@ class Visible:
                 continue
             else:
                 gate = "old" if peers[0].value == control.value else "other"
+            if name == "day" and gate == "empty":
+                empty.append(peers[0])
             stable = 0
-        raise EpisodeError("measurement_readback_" + name + "_" + gate)
+        # Every observation must show the very same, fully visible blank.
+        if len(empty) == 8 and len(set(empty)) == 1:
+            return window, now, empty[0]
+        phase = "preblur" if before_tab else "readback"
+        raise EpisodeError("measurement_" + phase + "_" + name + "_" + gate)
 
     def reference(self, perform, negative):
         screen = self._window({BROWSER})
