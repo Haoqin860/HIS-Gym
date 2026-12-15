@@ -1,10 +1,6 @@
 {
   "family": "charts",
   "selectors": [
-    "charts:openhospital-p02-link",
-    "charts:openhospital-p03-link",
-    "charts:openhospital-p04-link",
-    "charts:openhospital-p05-link",
-    "charts:openhospital-p06-link"
+    "charts:openhospital-p05-link"
   ]
 }
