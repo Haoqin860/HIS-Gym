@@ -1,6 +1,6 @@
 {
-  "family": "requisitions",
+  "family": "chartlinks",
   "selectors": [
-    "requisitions:marley-p01-order"
+    "chartlinks:marley-p01-trace"
   ]
 }

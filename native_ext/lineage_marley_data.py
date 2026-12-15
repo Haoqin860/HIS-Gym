@@ -25,6 +25,12 @@ EXTRA = {
 }
 
 
+def _levels(role, model):
+    if (role, model) == ("Benchmark Admission Link Reader", "Inpatient Record"):
+        return (0, 2)
+    return (0,)
+
+
 def _check_permissions(frappe, task, events, seed):
     role = events.GRANT
     username = events.actor(task)
@@ -33,7 +39,7 @@ def _check_permissions(frappe, task, events, seed):
     for model in seed.MODELS:
         access = frappe.get_meta(model).get_permlevel_access
         check(
-            set(access("read", user=username)) == {0}
+            set(access("read", user=username)) == set(_levels(role, model))
             and not access("write", user=username)
             and frappe.has_permission(model, "read", user=username),
             "lineage_level",
@@ -69,14 +75,15 @@ def install(site, secret, t, p, zone, *, events, seed):
         )
         frappe.get_doc(doctype="Role", role_name=role, desk_access=1).insert()
         for model in seed.MODELS:
-            add_permission(model, role, permlevel=0, ptype="read")
-            for op in ("share", "print", "export", "email", "report"):
-                update_permission_property(model, role, 0, op, 0)
+            for level in _levels(role, model):
+                add_permission(model, role, permlevel=level, ptype="read")
+                for op in ("share", "print", "export", "email", "report"):
+                    update_permission_property(model, role, level, op, 0)
             frappe.clear_cache(doctype=model)
         user = frappe.get_doc(
             doctype="User",
             email=username,
-            first_name="Lab Reader",
+            first_name="Chart Reader" if role == "Benchmark Admission Link Reader" else "Lab Reader",
             language="en",
             user_type="System User",
             time_zone=paired.USER_ZONE,
@@ -140,7 +147,7 @@ class Oracle(ward.Oracle):
         where = "role=" + self.quote(self.role)
         rows = self.rows("tabCustom DocPerm", ["parent", "permlevel", "read", *READ_ONLY], where)
         return sorted(rows) == sorted(
-            [k, 0, 1, *([0] * len(READ_ONLY))] for k in self.read
+            [k, level, 1, *([0] * len(READ_ONLY))] for k in self.read for level in _levels(self.role, k)
         ) and not self.rows("tabDocPerm", ["name"], where)
 
     def seen(self):

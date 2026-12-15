@@ -1,4 +1,4 @@
-"""Isolated, single-role Desk sessions for linked laboratory records."""
+"""Isolated, single-role Desk sessions for linked clinical records."""
 
 import re
 import subprocess
@@ -12,7 +12,7 @@ from .common import fingerprint, require
 
 
 def _command(root, case, sandbox, family):
-    require(family in ("pending", "reports", "requisitions"), "lineage_family")
+    require(family in ("pending", "reports", "chartlinks", "prescriptions", "requisitions"), "lineage_family")
     cmd = ward._command(root, case, sandbox)
     require(cmd[-1] == "/ward_marley_worker.py", "lineage_bootstrap")
     for name in (
