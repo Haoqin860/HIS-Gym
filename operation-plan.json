@@ -1,6 +1,9 @@
 {
   "family": "occupancies",
   "selectors": [
-    "occupancies:marley-p02-transfer"
+    "occupancies:marley-p03-transfer",
+    "occupancies:marley-p04-transfer",
+    "occupancies:marley-p05-transfer",
+    "occupancies:marley-p06-transfer"
   ]
 }
