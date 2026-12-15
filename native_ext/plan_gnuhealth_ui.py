@@ -110,9 +110,24 @@ class Desk:
 
     def read(self, perform, q):
         first = self.key("rows")
-        perform(first)
-        time.sleep(0.18)
-        perform(self.key("switch"))
+        if not first["selected"]:
+            perform(first["point"])
+            time.sleep(0.25)
+        if not self.probe("form"):
+            current = self.key("rows")
+            if not current["selected"]:
+                raise EpisodeError("gnu_plan_selection")
+            if action := self.probe("switch"):
+                perform(action)
+            else:
+                point = current["point"]
+                perform(point)
+                if not self.probe("form"):
+                    refreshed = self.probe("rows")
+                    if not refreshed or refreshed["point"] != point:
+                        raise EpisodeError("gnu_plan_moved")
+                    perform(point)
+            wait(lambda: self.probe("form"), "open_course")
         records = []
         for i in range(self.expected):
             if i:
@@ -209,7 +224,7 @@ const root=document.querySelector("#tabs");
 if(!root)return null;
 if(mode==="search")return target(all(".filter-box input[placeholder=Search]",root).find(target));
 if(mode==="switch"||mode==="next"){
- const regex=mode==="switch"?/^switch(?: view)?$/i:/^next(?: record)?$/i;
+ const regex=mode==="switch"?/^switch(?: view)?(?:$|\s*\()/i:/^next(?: record)?(?:$|\s*\()/i;
  return target(all("button,a,[role=button]",root).find(e=>target(e)&&
    [e.title,e.innerText,e.getAttribute("data-original-title"),e.getAttribute("aria-label")]
         .some(t=>regex.test((t||"").trim()))));
@@ -218,8 +233,14 @@ if(mode==="rows"){
  const lists=all("tbody",root).filter(b=>b.rows.length===3&&[...b.rows].every(r=>
      all("td",r).some(e=>read(e)==="Synthetic Pair "+series)));
  if(lists.length!==1)return null;
- return target(all("td",lists[0].rows[0]).find(e=>read(e)==="Synthetic Pair "+series));
+ const rows=[...lists[0].rows];
+ const chosen=rows.map(r=>all("td.selection-state input",r).find(target)?.checked??
+    r.matches(".active,.selected,.info,[aria-selected=true]"));
+ const date=all("td[data-title]",rows[0]).find(e=>target(e)&&/^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$/.test(read(e)));
+ const point=target(date||all("td",rows[0]).find(e=>read(e)==="Synthetic Pair "+series));
+ return point?{point,selected:chosen[0]&&!chosen.slice(1).some(Boolean)}:null;
 }
+if(mode==="form")return all("a[role=tab]",root).some(e=>target(e)&&/^Extra Info$/i.test(e.innerText.trim()));
 if(mode==="general"||mode==="extra")return tab(root,mode==="extra"?"Extra Info":"General Info");
 const controls=all("input:not([type=hidden]),select,textarea",root).filter(e=>
    !e.closest(".treeview,.filter-box,.dropdown-menu")&&visible(e));

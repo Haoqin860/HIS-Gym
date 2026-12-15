@@ -143,3 +143,31 @@ class PatientCourses(unittest.TestCase):
         self.assertEqual(reader._session(), (True, False))
         reader.audit.read_text.return_value += "actor_change\n"
         self.assertEqual(reader._session(), (False, False))
+
+    def test_open_first_visible_row_and_wait_for_repaint(self):
+        m = self.m
+
+        class Reached(Exception):
+            pass
+
+        for selected in (False, True):
+            for shortcut in (False, True):
+                desk = m.ui.Desk(None, "HBR1", "%Y-%m-%d", 3)
+                point = dict(type="click", x=123, y=53)
+                switch = dict(type="click", x=99, y=21)
+                actions = []
+                goal = ([point] if not selected else []) + ([switch] if shortcut else [point, point])
+
+                def probe(q):
+                    if q == "rows":
+                        return dict(selected=selected or bool(actions), point=point)
+                    if q == "switch":
+                        return switch if shortcut else None
+                    if q == "form":
+                        return actions == goal
+                    raise Reached
+
+                desk.probe = probe
+                with self.assertRaises(Reached):
+                    desk.read(actions.append, e.query(e.PLAN, 1))
+                self.assertEqual(actions, goal)
