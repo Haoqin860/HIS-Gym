@@ -121,6 +121,13 @@ if(phase==="totals"){
  }
  return {amounts}
 }
+if(phase==="why"){
+ if(!refs.length)return all(".form-layout [data-fieldname=references]").some(box)?"empty":"unavailable";
+ if(refs.length!==1)return "many";
+ const row=refs[0];
+ return [token(row,/\bSales Invoice\b/)?"type":"kind",token(row,/\bF[A-F0-9]{6}\b/)?"code":"name",
+    all("[data-fieldname=allocated_amount] .static-area,[data-fieldname=allocated_amount].static-area",row).some(visible)?"value":"cell"].join("_")
+}
 if(phase==="allocation"){
  if(refs.length!==1)return null;
  const row=refs[0], reference=token(row,/\bF[A-F0-9]{6}\b/);
@@ -277,6 +284,12 @@ class Desk(ward.Desk):
         try:
             return self.stable("folio_" + phase, _DOM, root, phase, route, n, need, size=size)
         except ward.shared._Diagnostic:
+            if phase == "allocation":
+                hint = self.browser.evaluate(_DOM, root, "why", route, n, need)
+                if re.fullmatch(
+                    r"(?:empty|unavailable|many|(?:type|kind)_(?:code|name)_(?:value|cell))", hint or ""
+                ):
+                    phase += "_" + hint
             raise ward.shared._Diagnostic(
                 "folio_missing_" + ("pay_" if root == PAY else "bill_") + phase
             ) from None

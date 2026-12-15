@@ -61,11 +61,11 @@ class FakeLedger:
     def rows(self, table, cols, where="1"):
         with sqlite3.connect(":memory:") as db:
             data = list(self.docs[table[3:]].values())
-            names = sorted(data[0])
+            names = sorted(set().union(*(d.keys() for d in data)))
             db.execute("CREATE TABLE t (" + ",".join(f'"{k}"' for k in names) + ")")
             db.executemany(
                 "INSERT INTO t VALUES (" + ",".join("?" for k in names) + ")",
-                [[d[k] for k in names] for d in data],
+                [[d.get(k) for k in names] for d in data],
             )
             return [
                 list(x)
@@ -96,6 +96,7 @@ class Independent(unittest.TestCase):
         self.data.seed.seed(test, ev.plan(p))
         state = object.__new__(self.data.Oracle)
         state.rows = test.rows
+        state.profile = p
         state.quote = lambda s: "'" + s.replace("'", "''") + "'"
         return test, state
 
@@ -144,12 +145,35 @@ class Independent(unittest.TestCase):
             ("Sales Invoice Item", "conversion_factor", 99),
             ("Sales Invoice Item", "reference_dt", "Unrelated"),
             ("Payment Entry", "party", "C000000"),
+            ("Payment Entry", "paid_from", None),
+            ("Payment Entry", "paid_to", "other"),
+            ("Payment Entry", "paid_from_account_currency", "other"),
             ("Sales Invoice", "patient", "P000000"),
             ("Account", "disabled", 1),
         ):
             fixture, state = self.load(3)
             next(iter(fixture.docs[model].values()))[col] = value
             with self.assertRaises((self.data.shared._Diagnostic, ValueError)):
+                state.projection()
+
+    def test_linked_reference_prerequisite(self):
+        for p in ev.PROFILES:
+            ledger, state = self.load(p)
+            for r in ledger.docs["Payment Entry"].values():
+                self.assertTrue(
+                    all(r[k] for k in ("party", "paid_from", "paid_to", "paid_amount", "received_amount"))
+                )
+                pair = [ledger.docs["Account"][r[k]]["account_type"] for k in ("paid_from", "paid_to")]
+                self.assertEqual(
+                    pair, ["Receivable", "Cash"] if r["payment_type"] == "Receive" else ["Cash", "Receivable"]
+                )
+            row = next(r for r in ledger.docs["Payment Entry"].values() if r["payment_type"] == "Pay")
+            row["paid_from"], row["paid_to"] = row["paid_to"], row["paid_from"]
+            with self.assertRaises(self.data.shared._Diagnostic):
+                state.projection()
+            row["paid_from"], row["paid_to"] = row["paid_to"], row["paid_from"]
+            ledger.docs["Account"][row["paid_from"]]["disabled"] = 1
+            with self.assertRaises(self.data.shared._Diagnostic):
                 state.projection()
 
     def test_guards(self):
@@ -223,5 +247,22 @@ class Independent(unittest.TestCase):
                 tab.locator("#freeze").evaluate("e=>e.remove()")
                 tab.locator(".grid-row").evaluate("e=>e.style.opacity=0")
                 self.assertIsNone(observe("open"))
+                root = self.ui.PAY
+                address = root + "/E123456"
+                tab.goto("http://folio.test" + address)
+                tab.set_content("""<div class="form-layout">
+                <div class="frappe-control" data-fieldname="references"><div class="grid-body">
+                <div class="grid-row">
+                    <span>Sales Invoice</span> <span>F234567</span>
+                    <div data-fieldname="allocated_amount"><div class="static-area">-19.00</div></div>
+                </div></div></div></div>""")
+                self.assertEqual(observe("allocation"), dict(invoice="F234567", allocated="-19.00"))
+                tab.locator(".static-area").evaluate("e=>e.hidden=true")
+                self.assertNotIn("allocated", observe("allocation") or {})
+                self.assertEqual(observe("why"), "type_code_cell")
+                tab.locator(".static-area").evaluate("e=>e.hidden=false")
+                tab.locator(".grid-row").evaluate("e=>e.after(e.cloneNode(true))")
+                self.assertIsNone(observe("allocation"))
+                self.assertEqual(observe("why"), "many")
             finally:
                 browser.close()

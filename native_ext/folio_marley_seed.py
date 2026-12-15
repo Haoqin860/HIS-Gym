@@ -10,6 +10,7 @@ else:
     import ward_marley_worker as ward
 
 shared, marley, check = ward.shared, ward.marley, ward.check
+PREPARATION = "desk-allocated-accounts-v2"
 ROLE = "Accounts User"
 ACTOR = "ledger-review@example.invalid"
 ALLOWED = (ward.ROLE_SET - {ward.ROLE}) | {ROLE}
@@ -198,6 +199,22 @@ def seed(frappe, plan):
             base_net_rate=row["rate"],
             base_net_amount=row["amount"],
         )
+    # The stock Reference section depends on both payment accounts. Every
+    # synthetic document must satisfy the same account linkage before login.
+    receivable, cashbox = uid("A", 0), uid("A", 1)
+    for account, kind in ((receivable, "Receivable"), (cashbox, "Cash")):
+        put(
+            "Account",
+            account,
+            company=company,
+            account_name=account,
+            root_type="Asset",
+            report_type="Balance Sheet",
+            account_type=kind,
+            is_group=0,
+            disabled=0,
+            account_currency="CNY",
+        )
     for r in demo["flows"]:
         cash = abs(r["amount"])
         put(
@@ -210,6 +227,8 @@ def seed(frappe, plan):
             party_name=r["customer"],
             docstatus=r["posted"],
             payment_type=r["direction"],
+            paid_from=receivable if r["direction"] == "Receive" else cashbox,
+            paid_to=cashbox if r["direction"] == "Receive" else receivable,
             mode_of_payment=r["channel"],
             paid_from_account_currency="CNY",
             paid_to_account_currency="CNY",

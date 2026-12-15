@@ -13,6 +13,7 @@ from .common import fingerprint, require
 
 VERSION, BASIS, ROLE, TASKS = events.VERSION, events.BASIS, events.ROLE, events.TASKS
 REVIEWER = "Accounts User"
+PREPARATION = "desk-allocated-accounts-v2"
 START = events.START
 
 
@@ -61,6 +62,7 @@ class Reader(ward.Reader):
             )
             require(
                 receipt["role"] == REVIEWER
+                and receipt["preparation"] == PREPARATION
                 and receipt["baseline"] == self.case.baseline_sha256
                 and re.fullmatch("[0-9a-f]{64}", receipt["cohort"])
                 and receipt["events_sha256"] == events.witness(self.profile, events.events(self.profile)),

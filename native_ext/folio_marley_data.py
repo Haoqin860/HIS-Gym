@@ -301,12 +301,45 @@ class Oracle(ward.Oracle):
                 "folio_reference",
             )
             references[pay] = (status, bill, whole(allocated))
-        columns = "name party_type party posting_date mode_of_payment payment_type docstatus status paid_amount received_amount company"
-        for pay, who, person, day, mode, way, doc, state, given, taken, company in self.rows(
-            ENTRY, columns.split()
-        ):
+        accounts = []
+        for index, kind in enumerate(("Receivable", "Cash")):
+            name = events.code(self.profile, "A", index)
+            check(
+                self.rows(
+                    "tabAccount",
+                    ["root_type", "account_type", "disabled", "is_group", "account_currency", "company"],
+                    "name=" + self.quote(name),
+                )
+                == [["Asset", kind, 0, 0, "CNY", next(iter(companies))]],
+                "folio_asset",
+            )
+            accounts.append(name)
+        check(len(set(accounts)) == 2, "folio_asset_distinct")
+        columns = "name party_type party posting_date mode_of_payment payment_type docstatus status paid_amount received_amount company paid_from paid_to paid_from_account_currency paid_to_account_currency"
+        for (
+            pay,
+            who,
+            person,
+            day,
+            mode,
+            way,
+            doc,
+            state,
+            given,
+            taken,
+            company,
+            sender,
+            receiver,
+            source,
+            dest,
+        ) in self.rows(ENTRY, columns.split()):
             check(pay in references and company in companies and who == "Customer", "folio_payment")
             status, bill, allocated = references.pop(pay)
+            check(
+                source == dest == "CNY"
+                and [sender, receiver] == (accounts if allocated > 0 else accounts[::-1]),
+                "folio_asset_direction",
+            )
             check(
                 status == doc
                 and person == bills[bill]["customer"]

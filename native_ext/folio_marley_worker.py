@@ -60,6 +60,7 @@ def _serve(base, case, cfg, env, password, sql, reset, fingerprint, initial, req
             "value": {
                 "baseline": baseline,
                 "role": data.ROLE,
+                "preparation": data.seed.PREPARATION,
                 "cohort": binding,
                 "events_sha256": oracle.initial_witness,
             }
