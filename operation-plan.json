@@ -1,6 +1,10 @@
 {
   "family": "bedchecks",
   "selectors": [
-    "bedchecks:marley-p01-beds"
+    "bedchecks:marley-p02-beds",
+    "bedchecks:marley-p03-beds",
+    "bedchecks:marley-p04-beds",
+    "bedchecks:marley-p05-beds",
+    "bedchecks:marley-p06-beds"
   ]
 }
