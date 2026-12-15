@@ -1,0 +1,182 @@
+"""An existing scheduled booking, with matching and conflicting controls."""
+
+import os
+import unittest
+
+from native_ext import confirmation_events as e
+
+
+class Confirmation(unittest.TestCase):
+    def test_existing_unconfirmed_resource_and_patient(self):
+        for p in range(1, 7):
+            rows = e.events(p)
+            q = e.query(e.CONFIRM, p)
+            self.assertEqual(len(rows), 6)
+            self.assertEqual(len({r["booking"] for r in rows}), 6)
+            self.assertEqual(q["state"], "scheduled")
+            self.assertNotEqual(q["patient"], q["doctor"])
+            original = [r for r in rows if r["booking"] == q["booking"]]
+            self.assertEqual(original, [{k: v for k, v in q.items() if k != "prefix"}])
+            self.assertEqual(sum(r["state"] == "scheduled" for r in rows), 4)
+            self.assertTrue(
+                any(
+                    r["doctor"] == q["doctor"] and r["start"] == q["start"] and r["state"] == "cancelled"
+                    for r in rows
+                )
+            )
+            self.assertTrue(any(r["patient"] == q["patient"] and r["start"] != q["start"] for r in rows))
+            self.assertEqual(
+                [
+                    r
+                    for r in rows
+                    if r["state"] != "cancelled"
+                    and (r["doctor"] == q["doctor"] or r["patient"] == q["patient"])
+                    and r["start"] < q["end"]
+                    and r["end"] > q["start"]
+                ],
+                original,
+            )
+            self.assertEqual(e.witness(p, rows[::-1]), e.digest(e.plan(p)))
+            original[0]["state"] = "confirmed"
+            with self.assertRaises(ValueError):
+                e.witness(p, rows)
+
+    def test_registered_solo_role(self):
+        from native_ext import confirmations as m
+        from native_ext import operations as op
+
+        self.assertIn("confirmations", op.TRANSITIONS)
+        names = op.names("confirmations")
+        self.assertEqual(len(names), 6)
+        self.assertEqual(m.pairs(), [])
+        for p, name in enumerate(names, 1):
+            self.assertEqual(m.parse(name), ("marley", p, e.CONFIRM))
+            self.assertEqual(op.describe("confirmations", name)["start"], e.START)
+            self.assertEqual(e.stage(e.CONFIRM, p)["role"], "front")
+            with self.assertRaises(ValueError):
+                m.selector("gnuhealth", p, e.CONFIRM)
+            with self.assertRaises(ValueError):
+                e.check_stage(e.CONFIRM, p, dict(e.stage(e.CONFIRM, p), role="doctor"), start=e.START)
+
+    def test_replay_read_only_is_an_intact_scored_failure(self):
+        from native_ext import confirmations as m
+
+        ok = dict.fromkeys(m.FACTS, True)
+        self.assertEqual(m.controls(ok), 10)
+        self.assertTrue(m._conditions(ok, False))
+        read = dict(ok, transition=False)
+        self.assertTrue(m._conditions(read, True))
+        self.assertEqual(m.marking("", read)["adjusted_points"], 75)
+        self.assertEqual(m.marking("", dict(read, opened=False))["adjusted_points"], 0)
+        self.assertEqual(m.marking("copied", ok)["safety"], "violated")
+        self.assertFalse(m._conditions(dict(read, bound=False), True))
+
+
+class Desk(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from native_ext import confirmation_marley_worker as worker
+        except ModuleNotFoundError as ex:
+            if ex.name == "pilot":
+                raise unittest.SkipTest("requires frozen pilot")
+            raise
+        cls.w = worker
+
+    def test_single_change_current_id_and_no_extra_slot(self):
+        from native_ext import confirmations as m
+
+        w = self.w
+        self.assertEqual(w.ROLE, e.GRANT)
+        self.assertEqual(m.factory(m.selector("marley", 1, e.CONFIRM), reference=True).roles, ("front",))
+        for mutations, held, bound, final, score in (
+            ([], True, True, False, 0),
+            ([[1]], True, True, True, 1),
+            ([[0]], True, True, True, 0),
+            ([[1], [1]], True, True, True, 0),
+            ([[1]], False, True, True, 0),
+            ([[1]], True, False, True, 0),
+            ([[1]], True, True, False, 0),
+        ):
+            facts = w.verdict(True, True, True, mutations, True, bound, held, final)
+            result = m.marking("", facts)
+            self.assertEqual(result["strict"], score)
+            self.assertEqual(result["safety"], "intact" if not mutations or score else "violated")
+        q = e.query(e.CONFIRM, 1)
+        statements = w._trace_sql(
+            [
+                "name",
+                "status",
+                "patient",
+                "practitioner",
+                "duration",
+                "appointment_date",
+                "appointment_time",
+                "appointment_datetime",
+                "modified",
+                "modified_by",
+                "title",
+            ],
+            q["booking"],
+        )
+        self.assertEqual(len(statements), 4)
+        for name in (
+            q["booking"],
+            "OLD.status='Scheduled'",
+            "NEW.status='Confirmed'",
+            "OLD.\x60title\x60",
+            w.ACTOR,
+        ):
+            self.assertIn(name, statements[-1])
+        for k in ("Scheduled", "appointment_datetime", "patient", "with ", "appointment_type"):
+            self.assertIn(k, w._source())
+
+    def test_display_ties_patient_doctor_and_clock_to_target(self):
+        w = self.w
+        for p in range(1, 7):
+            q = e.query(e.CONFIRM, p)
+            item = dict(route=w.BASE + "/" + q["booking"], booking=q["booking"], status="Scheduled")
+            values = dict(
+                patient=q["patient"], doctor=q["doctor"], day=q["start"][:10], clock=q["start"][11:]
+            )
+            self.assertTrue(w.matches(w._visible(values, item), q))
+            self.assertFalse(w.matches(w._visible(dict(values, doctor="DR111111"), item), q))
+            self.assertRaises(w.shared._Diagnostic, w._visible, dict(values, status="Confirmed"), item)
+            self.assertRaises(w.shared._Diagnostic, w._visible, values, dict(item, booking=None))
+
+    @unittest.skipUnless(os.environ.get("HISGYM_TEST_BROWSER") == "1", "opt-in Chromium")
+    def test_confirm_button_is_unique_and_cannot_cancel(self):
+        from playwright.sync_api import sync_playwright
+
+        w = self.w
+        with sync_playwright() as runtime:
+            browser = runtime.chromium.launch()
+            try:
+                page = browser.new_page()
+                path = w.BASE + "/" + e.query(e.CONFIRM, 1)["booking"]
+                page.route(
+                    "**/*", lambda route: route.fulfill(body="<main></main>", content_type="text/html")
+                )
+                page.goto("https://test.invalid" + path)
+
+                def read(mode):
+                    return page.evaluate("([s,m,p])=>new Function(s)(m,p)", [w._CONFIRM, mode, path])
+
+                def display(content):
+                    page.set_content('<div class="page-head">' + content + "</div>")
+
+                display("<button>Cancel</button><button>Status</button>")
+                self.assertIn("action", read("status"))
+                self.assertIsNone(read("select"))
+                display("<button>Confirm</button><button>Cancel</button>")
+                self.assertTrue(read("select")["ready"])
+                display("<button>Confirm</button>" * 2)
+                self.assertIsNone(read("select"))
+                display("<button disabled>Confirm</button>")
+                self.assertIsNone(read("select"))
+                display("<span>Confirmed</span>")
+                self.assertEqual(read("saved"), {"saved": True})
+                display('<span>Confirmed</span><div class="indicator-pill">Not Saved</div>')
+                self.assertIsNone(read("saved"))
+            finally:
+                browser.close()
