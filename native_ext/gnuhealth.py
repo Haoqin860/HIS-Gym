@@ -1,6 +1,6 @@
 """S017 v3 on the installed GNU Health 5 / Tryton Sao client.
 
-Use the native Party Code as the visible index key. The patient link and
+Bind the visible PUID to the generated party code before any login. The patient link and
 contact mechanism are checked independently. Only the disposable database
 is seeded, and the inherited front desk role is narrowed for this station.
 """
@@ -21,7 +21,8 @@ from pilot.runner import EpisodeError, checked_action, dimensions
 from .common import VERSION, fingerprint, fixture, require, site, validate_pair
 
 _PILOT = "2f5c17b62228e819a4985ea0f969364d0da26c5e9fc06149b87a00dc4ab836aa"
-_RECIPE = "S017-gui-v3-gnuhealth-1"
+_KEY_SPACE = "S017-gui-v3-gnuhealth-1"
+_RECIPE = "S017-gui-v3-gnuhealth-2-puid"
 # f83ed22 site pins keyed by hospital type, independent of the original sort.
 _PINS = {
     "com": gh.DUMP,
@@ -68,7 +69,7 @@ def _seed(profile, pattern):
                 and date.fromisoformat(row["birthDate"]).isoformat() == row["birthDate"]
                 and re.fullmatch("[0-9]{11}", row["telephone"])
                 and row["active"] is (i < 2), "gnu_fixture_fields")
-        key = fingerprint([_RECIPE, VERSION, profile, pattern, i])
+        key = fingerprint([_KEY_SPACE, VERSION, profile, pattern, i])
         rows.append({**row, "code": str(10000000 + int(key[:12], 16) % 90000000)})
     require(len(rows) == len({r["code"] for r in rows}) == 3
             and len({r["name"] for r in rows}) == 1, "gnu_fixture_count")
@@ -83,8 +84,8 @@ def _install(rows):
     return f"""BEGIN;
         CREATE TEMP TABLE queue(code text,name text,dob date,tel text,live bool) ON COMMIT DROP;
         INSERT INTO queue VALUES {values};
-        INSERT INTO party_party(code,name,is_person,is_patient,active,dob,gender)
-          SELECT code,name,TRUE,TRUE,live,dob,'f' FROM queue ORDER BY code;
+        INSERT INTO party_party(code,ref,name,is_person,is_patient,active,dob,gender)
+          SELECT code,code,name,TRUE,TRUE,live,dob,'f' FROM queue ORDER BY code;
         INSERT INTO gnuhealth_patient(party,active)
           SELECT p.id,q.live FROM party_party p JOIN queue q USING(code) ORDER BY p.id;
         INSERT INTO party_contact_mechanism(party,type,value,value_compact,active,sequence)
@@ -103,7 +104,7 @@ def _readback(rows, expected):
     live = []
     for row, seed in zip(rows, expected, strict=True):
         require(all(row[k] is seed["active"] for k in ("person", "chart", "contact"))
-                and row["name"] == seed["name"]
+                and row.get("puid") == seed["code"] and row["name"] == seed["name"]
                 and all(row[k] == seed[k] for k in ("code", "birthDate", "telephone")),
                 "gnu_namesake_binding")
         if row["person"]:
@@ -205,7 +206,7 @@ class Reader(gh.Adapter):
 
     def _records(self):
         people = json.loads(self._sql(f"""SELECT json_agg(r ORDER BY r.code) FROM (
-            SELECT p.id party_id,t.id chart_id,c.id contact_id,p.name,p.code,
+            SELECT p.id party_id,t.id chart_id,c.id contact_id,p.name,p.code,p.ref puid,
               p.dob AS "birthDate",c.value AS telephone,p.active person,t.active chart,c.active contact
             FROM party_party p LEFT JOIN gnuhealth_patient t ON t.party=p.id
             LEFT JOIN party_contact_mechanism c ON c.party=p.id AND c.type='phone'
@@ -249,7 +250,7 @@ class Reader(gh.Adapter):
             stage = "seed"
             codes = ",".join("'" + r["code"] + "'" for r in self.rows)
             require(self._sql(f"""SELECT count(*) FROM party_party WHERE name='{self.name}'
-                OR code IN ({codes})""") == "0", "gnu_overlap")
+                OR code IN ({codes}) OR ref IN ({codes})""") == "0", "gnu_overlap")
             self._sql(_install(self.rows))
             stage = "bindings"
             _, people = self._records()

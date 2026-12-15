@@ -106,10 +106,11 @@ class Reader:
             binding = self._call("restore", timeout=180, case_key=self.case_key, inputs=self.inputs)
             require(binding["baseline"] == self.case.baseline_sha256
                     and re.fullmatch("[0-9a-f]{64}", binding["cohort"])
+                    and binding["date_style"] == "yyyy-mm-dd"
                     and binding["role"] == "Benchmark Patient Reader", "marley_baseline")
             self.initial = fingerprint({
                 "product": "marley", "hospital": self.case.hospital, "profile": self.profile,
-                "version": VERSION, "adapter": "s017-v3", "pilot": _PILOT, "pattern": self.pattern,
+                "version": VERSION, "adapter": "s017-v4-iso", "pilot": _PILOT, "pattern": self.pattern,
                 "source": self.case.fixture_sha256, "inputs": self.inputs, "native": binding,
             })
         except Exception as error:
