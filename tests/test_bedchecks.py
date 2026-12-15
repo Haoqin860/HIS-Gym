@@ -143,6 +143,42 @@ class Stations(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 m._validate(p, e.census.events(p), reg, units)
 
+    def test_no_list_breadcrumb_uses_visible_search(self):
+        desk = object.__new__(self.m.Desk)
+        desk.query = {"ward": "WA01234"}
+        action = {"type": "click", "x": 45, "y": 59}
+        result = iter(
+            [
+                {"action": action, "clear": False},
+                action,
+                {
+                    "lines": [{"bed": "BD123456", "path": "/example", "state": None, "action": action}],
+                    "count": 1,
+                    "scanned": [0],
+                },
+                {"values": dict(label="WA01234 BD123456", parent="WA01234", status="Vacant")},
+                {"search": True},
+                {"action": action, "clear": True},
+                action,
+                {
+                    "lines": [{"bed": "BD123456", "path": "/example", "state": None, "action": action}],
+                    "count": 1,
+                    "scanned": [0],
+                },
+            ]
+        )
+        desk.page = lambda *args: next(result)
+        it = desk.directory()
+        actions = []
+        while True:
+            try:
+                actions.append(next(it)["action"])
+            except StopIteration as end:
+                self.assertEqual(end.value, [{"bed": "BD123456", "occupied": False}])
+                break
+        self.assertIn(dict(type="press", key="Control+a"), actions)
+        self.assertEqual([a["text"] for a in actions if a["type"] == "type"], ["Healthcare Service Unit"] * 2)
+
     def test_binding_and_read_only_scope(self):
         for p, pair in enumerate(c.pairs(), 1):
             for name in pair:

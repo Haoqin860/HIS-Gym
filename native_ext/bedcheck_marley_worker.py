@@ -134,7 +134,7 @@ const room=/\bW[A-F0-9]{6}\b/;
 const state=/\b(?:Vacant|Occupied)\b/i;
 if (phase==="search"){
     const box=find("input#navbar-search,.navbar .search-bar input[type=text],.navbar input[type=search]").find(e=>!e.disabled&&!e.readOnly);
-    if (box) return {action:click(box)};
+    if (box) return {action:click(box),clear:!!box.value};
     if(window.scrollY>0) return {scroll:{type:"scroll",dx:0,dy:-650}};
     return null;
 }
@@ -208,7 +208,7 @@ if (phase==="directory"){
 if (here!==path || !path.startsWith(base+"/") || ![...document.querySelectorAll(".form-layout")].some(box)) return null;
 if (phase==="back"){
     const a=find("#navbar-breadcrumbs a[href],.breadcrumb a[href]").find(a=>index.test(a.pathname));
-    return click(a)||null;
+    return a?{action:click(a)}:{search:true};
 }
 if (phase==="detail"){
     const values={};
@@ -279,17 +279,22 @@ class Desk(paired.Desk):
                 "bedcheck_" + phase + "_" + "_".join(k for k in tags if facts.get(k) is True)
             ) from None
 
-    def directory(self):
+    def find_directory(self):
         for _ in range(4):
             step = self.page("search")
             if "action" in step:
-                yield step
+                yield dict(action=step["action"])
+                if step.get("clear"):
+                    yield dict(action=dict(type="press", key="Control+a"))
                 break
             yield dict(action=step["scroll"])
         else:
             raise shared._Diagnostic("bedcheck_search")
         yield dict(action=dict(type="type", text="Healthcare Service Unit"))
         yield dict(action=self.page("suggestion"))
+
+    def directory(self):
+        yield from self.find_directory()
         inventory = []
         expected = None
         scanned = set()
@@ -345,7 +350,13 @@ class Desk(paired.Desk):
                     "bedcheck_unit_label",
                 )
                 state = values["status"]
-                yield dict(action=self.page("back", path))
+                back = self.page("back", path)
+                if back.get("search"):
+                    # Tree-based forms can lack a List breadcrumb. Reopen
+                    # the same native result, without typing a bed or ward.
+                    yield from self.find_directory()
+                else:
+                    yield back
             inventory.append(dict(bed=item["bed"], occupied=_state(state)))
         raise shared._Diagnostic("bedcheck_units")
 
