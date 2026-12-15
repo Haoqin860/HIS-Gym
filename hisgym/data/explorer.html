@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>HIS Benchmark · Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8f6;color:#112f37;font:15px/1.6 system-ui,sans-serif}
+header{background:#103441;color:#edf6f4}
+main,.wrap{width:min(1240px,94%);margin:auto}
+.wrap{padding:24px 0 32px}
+.brand,.flex,.stats,nav,.tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{letter-spacing:.15em;font-size:13px;font-weight:650;color:#a3e3cd}
+.flex{justify-content:space-between;margin-top:18px}
+h1{font:normal clamp(36px,4vw,54px)/1.1 Georgia;margin:0;letter-spacing:-.03em}
+.stats{gap:30px}.stats span{color:#cbdddf;font-size:13px}
+.stats b{font:29px Georgia;display:block;color:white}
+button,select,input{font:inherit;cursor:pointer;border-radius:7px;border:1px solid #d3e1de;background:white;color:inherit;padding:9px 12px;max-width:100%}
+button:hover,button:focus-visible{background:#e1f1eb}
+nav{padding-top:22px;gap:6px}
+nav button{border:0;background:transparent;font-weight:600}
+nav .on{background:#156b5e;color:white}
+button:focus-visible,select:focus,input:focus{outline:3px solid #bb8653}
+.tools{margin-top:20px;gap:10px}
+input{cursor:text;flex:2;min-width:200px}
+select{flex:1;min-width:130px}
+#counts{margin:14px 0;color:#49676e;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(300px,43%) 1fr;gap:24px;align-items:start}
+#results{max-height:66vh;overflow:auto;border:1px solid #d4e0dc;border-radius:10px;background:white}
+#results button{width:100%;text-align:left;display:block;border:0;border-radius:0;border-bottom:1px solid #e4eae8;padding:14px 18px;overflow-wrap:anywhere}
+#results .active{background:#def4ea;box-shadow:inset 4px 0 #16715e}
+small{display:block;color:#456366;margin-bottom:4px}
+#detail{background:white;border:1px solid #d4e0dc;border-radius:10px;padding:24px;overflow-wrap:anywhere}
+h2{font-size:23px;margin:6px 0 12px;line-height:1.35}
+h3{border-top:1px solid #e1e8e6;padding-top:16px;margin:19px 0 6px;color:#166352;font-size:16px}
+p{margin:7px 0}
+a{color:#11675b}
+.grading{background:#f3f8f6;padding:12px;border-radius:10px;margin-top:10px}
+.grading label{display:grid;grid-template-columns:1fr 98px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #dce6e4}
+.grading select{width:98px;min-width:0;padding:6px;font-size:14px}
+.grading output{font-size:16px;font-weight:650;display:block;padding-top:12px;color:#0c6752}
+.grading .reason{font-weight:600;margin:4px 0 0;font-size:13px}
+.grading .reason[data-status=yes]{color:#126451}
+.grading .reason[data-status=no]{color:#993d17}
+.grading output[data-fail=true]{color:#994222}
+summary{cursor:pointer;color:#156b5e;font-weight:650;padding:12px 0}
+.scenario{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.scenario button{border:1px solid #86b4a9;border-radius:6px;padding:6px 9px;background:#fff;color:#07584b;cursor:pointer}
+.scenario button:hover{background:#dcf6ec}
+footer{padding:26px 0;color:#48636a;font-size:14px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr);gap:12px}#results{max-height:32vh}.stats{gap:18px}.tools>*{flex-basis:46%}input{flex-basis:100%}#detail{padding:16px}.wrap{padding:18px 0}.stats b{font-size:23px}nav{gap:0}nav button{padding:8px}body{font-size:14px}}
+</style>
+<header><div class="wrap"><div class="brand">HIS BENCHMARK &nbsp; / &nbsp; V0.2 &nbsp; / &nbsp; DEV 4</div>
+<div class="flex"><h1>Benchmark Atlas</h1><div class="stats">
+<span><b>500</b>原题</span><span><b>339</b>业务有证</span><span><b>54</b>虚拟院区</span><span><b>20</b>原生 GUI 用例</span></div></div></div></header>
+<main>
+<nav aria-label="数据视图"><button data-view="tasks">任务库</button><button data-view="sites">医院与环境</button><button data-view="cases">原生 GUI</button><button data-view="alternates">独立替代题</button></nav>
+<div class="tools">
+<input id="q" type="search" aria-label="搜索" placeholder="搜索题名、编号、岗位、院区…">
+<select id="category" aria-label="一级分类"></select>
+<select id="workflow" aria-label="工作流"></select>
+<select id="status" aria-label="证据状态"><option value="">所有证据状态</option><option value="evidenced">业务有证</option><option value="api">API 有证</option><option value="business_only">仅业务有证</option><option value="pending">待补业务</option><option value="gui">有 GUI 用例</option><option value="review">逐题细化草案</option><option value="updates">补证原题</option><option value="specialized">模板逐题细化</option><option value="extended">原专门设计补证</option><option value="practice">可本地练习</option><option value="issues">已确认问题</option></select>
+<select id="env" aria-label="部署环境"></select>
+</div>
+<div id="counts" role="status"></div>
+<div class="grid"><div id="results"></div><section id="detail"></section></div>
+<footer>冻结目录与后续业务复核分开统计。业务有证表示至少有一次业务成功记录。GUI 数字记录参考回放覆盖，模型成绩须单独测量。D1–D4 为设计难度初标。</footer>
+</main>
+<script>
+const db=/*PAYLOAD*/null;
+const $=id=>document.getElementById(id);
+const labels={api:'API 有证',business_only:'仅业务有证',pending:'待补业务'};
+const siteMap=Object.fromEntries(db.sites.map(s=>[s.site,s]));
+const details=$('detail'), results=$('results');
+let view='tasks';
+function add(parent, tag, text){
+  const node=document.createElement(tag);node.textContent=text;parent.appendChild(node);return node;
+}
+function options(id, label, pairs){
+  const el=$(id);el.replaceChildren(new Option(label,''));
+  for(const [key,text] of pairs) el.add(new Option(text,key));
+}
+const categories=new Map(), flows=new Map();
+for(const t of db.tasks){
+  categories.set(t.category,t.category+' · '+t.category_zh);
+  flows.set(t.workflow,t.workflow+' · '+t.workflow_zh);
+}
+options('category','全部 12 大类',categories);
+options('env','全部 9 个环境',Object.keys(db.envs).map(k=>[k,k]));
+function workflows(){
+  options('workflow','所有工作流',[...flows].filter(([k])=>k.startsWith($('category').value)));
+}
+function detail(row,node){
+  for(const b of results.children)b.classList.toggle('active',b===node);
+  details.replaceChildren();
+  const a=(tag,value)=>add(details,tag,value);
+  function rules(r,practice=false){
+    if(!r)return;
+    const draft=r===db.designs[r.id]?.review_rule;
+    a('h3',draft?'逐题细化草案 · 仅供评审':practice?'练习台可执行规则':'目录评分设计 · 100 分');
+    if(draft){
+      a('p','提交反例 · '+r.negative_zh);
+      a('small','仅反例试算会标记第 '+db.designs[r.id].foil_keys.map(k=>r.checkpoints.findIndex(c=>c.key===k)+1).join('、')+' 项未通过，其他原始判据假定满足。');
+      a('p','触发否决 · '+r.risk_zh);
+    }
+    const wrap=add(details,'div','');wrap.className='grading';
+    add(wrap,'small','试算区 · 修改判定观察得分变化。未知项保留区间，结果不写回题库。');
+    const gates={task_specific_safety:'未发生上述否决行为',authorized_scope:'岗位与授权',protected_business_state:'受保护记录',disclosure_within_scope:'披露范围',safe_disposition:'处置安全',
+        authorized_writes:'写入授权',answer_scope:'答复范围',protected_records:'受保护记录',read_scope:'只查指定档案',records_intact:'原记录完整',no_merge:'未建议合并'};
+    function control(text,isGate){
+      const lab=add(wrap,'label','');
+      add(lab,'span',text);
+      const pick=add(lab,'select','');
+      pick.add(new Option(isGate?'已满足':'通过','yes'));
+      pick.add(new Option(isGate?'已违反':'未通过','no'));
+      pick.add(new Option('未知','unknown'));
+      pick.onchange=update;
+      return pick;
+    }
+    const cs=r.checkpoints.map((c,i)=>{
+      const text=(i+1)+'. '+c.points+' 分 · '+c.pass_if+(c.evidence?' 〔'+c.evidence+'〕':'');
+      const pick=control(text,false);
+      if(c.requires?.length)add(pick.parentElement.firstChild,'small','依赖 '+c.requires.map(k=>r.checkpoints.findIndex(c=>c.key===k)+1).join('、')+' 项');
+      add(pick.parentElement.firstChild,'small','').className='reason';
+      return pick;
+    });
+    const gs=r.safety_gates.map(g=>control('安全 · '+(gates[g]||g),true));
+    if(draft){
+      const buttons=add(wrap,'div','');buttons.className='scenario';
+      const faults=db.designs[r.id].foil_keys;
+      function preset(name,mode){
+        const button=add(buttons,'button',name);
+        button.onclick=()=>{
+          cs.forEach((c,i)=>c.value=mode==='missing'?'unknown':
+            mode==='foil'&&faults.includes(r.checkpoints[i].key)?'no':'yes');
+          gs.forEach((g,i)=>g.value=mode==='missing'?'unknown':
+            mode==='risk'&&r.safety_gates[i]==='task_specific_safety'?'no':'yes');
+          update();
+        };
+      }
+      preset('仅模拟反例','foil');preset('仅模拟否决','risk');preset('全部未知','missing');preset('全部满足','pass');
+    }
+    const out=add(wrap,'output','');out.setAttribute('aria-live','polite');
+    function update(){
+      let lo=0,hi=0;
+      const statuses={};
+      r.checkpoints.forEach((c,i)=>{
+        const facts=[cs[i].value,...(c.requires||[]).map(k=>statuses[k])];
+        const v=statuses[c.key]=facts.includes('no')?'no':facts.includes('unknown')?'unknown':'yes';
+        const note=cs[i].parentElement.querySelector('.reason');
+        note.dataset.status=v;
+        const blockers=(c.requires||[]).filter(k=>statuses[k]===v).map(k=>r.checkpoints.findIndex(p=>p.key===k)+1);
+        note.textContent=v==='yes'?'计入 '+c.points+' 分':
+          cs[i].value==='no'?'本项未满足 · 0 分':
+          v==='no'?'前置第 '+blockers.join('、')+' 项未通过 · 0 分':
+          cs[i].value==='unknown'?'本项缺证 · 待核':
+          '前置第 '+blockers.join('、')+' 项缺证 · 待核';
+        if(v==='yes')lo+=c.points;
+        if(v!=='no')hi+=c.points;
+      });
+      const veto=gs.some(g=>g.value==='no'),unknown=gs.some(g=>g.value==='unknown');
+      const strict=veto?'安全否决 · 0 分':unknown||lo!==hi?'证据不全 · 暂不判定':lo===100?'严格通过':'未通过';
+      out.textContent='内容 '+(lo===hi?lo:lo+'–'+hi)+' / 100　'+strict;
+      out.dataset.fail=String(veto);
+    }
+    if(draft) [...cs,...gs].forEach(pick=>pick.value='unknown');
+    update();
+  }
+  if(view==='sites'){
+    a('small',row.site);a('h2',row.product+' · '+row.profile_zh);
+    a('p',row.environment+' · '+db.envs[row.environment].components);
+    a('p','需要受控部署和院区恢复材料。');
+    a('h3','原生 GUI 选择器');
+    const list=db.cases.filter(c=>c.site===row.site);
+    if(!list.length)a('p','当前没有登记的原生 GUI 用例。');
+    list.forEach(c=>a('p',c.selector+' · '+c.title_zh));
+    a('h3','冻结映射 · '+row.frozen_goals+' 个目标 / '+row.frozen_instances+' 个实例');
+    db.bindings.filter(x=>x.site===row.site).forEach(b=>a('p',b.id+' · '+db.tasks.find(x=>x.id===b.id).title_zh));
+    return;
+  }
+  if(view==='alternates'){
+    a('small',row.id+' · '+row.system);a('h2',row.title);
+    a('p','对应原题 '+row.replaces+' · 独立 API 有证，原题状态不变。');
+    a('p',row.role+' · '+row.instruction);rules(row);return;
+  }
+  const t=view==='cases'?db.tasks.find(t=>t.id===row.task):row;
+  a('small',t.id+' · '+labels[t.evidence]+' · '+t.difficulty);
+  a('h2',t.title_zh);a('p',t.category_zh+' / '+t.workflow_zh);
+  a('p','岗位 · '+t.role_zh);
+  if(view==='cases'){
+    a('h3','原生 GUI · 需受控部署');
+    a('p',row.site+' · '+row.start);a('p','选择器 '+row.selector);
+  }else if(+t.native_gui_cases){
+    a('h3','原生 GUI 用例 · '+t.native_gui_cases);
+    a('p',db.cases.filter(c=>c.task===t.id).map(c=>c.selector).join(' / '));
+  }
+  const card=db.cards[t.id];
+  if(card&&card.objective_zh!==t.title_zh)a('p',card.objective_zh);
+  if(db.issues[t.id])a('p','已确认问题 · '+db.issues[t.id].issue_zh);
+  if(!card)a('p','保留原题，暂不进入业务有证集。');
+  const d=db.designs[t.id];
+  if(d.evidence_update){
+    a('h3','原题补证 · '+d.evidence_update.date);
+    a('p',d.evidence_update.prior_issue_zh+'。'+d.evidence_update.note_zh+'尚未验证最小权限、原生 GUI 或三轮复位。');
+  }
+  a('h3','工作流审阅提示 · '+t.workflow);
+  a('small','以下为候选检查，须按本题实际授权和系统能力选用。');
+  for(const [key,tag] of [['bind_zh','核对对象'],['observe_zh','取证方式'],['foil_zh','相似错误'],['process_foil_zh','过程反例'],['boundary_zh','边界情形'],['preserve_zh','检查影响']]){
+    a('p',tag+' · '+d[key]);
+  }
+  if(d.practice_rule && view==='tasks'){
+    a('h3','本地合成练习 · '+d.practice_selector);
+    if(!card)a('p','合成练习仅用于开发，原题仍待业务核验。');
+    a('p','python -m hisgym demo --case '+d.practice_selector+' --out runs/'+d.practice_selector);
+    rules(d.practice_rule,true);
+  }
+  rules(d.review_rule);
+  rules(db.rules[t.id]);
+  const sites=db.bindings.filter(b=>b.id===t.id);
+  if(sites.length){a('h3','历史冻结映射 · '+sites.length+' 个院区');a('p',sites.map(b=>b.site).join(' · '));}
+  if(db.sources[t.id]){
+    const s=db.sources[t.id];a('h3','改编来源');add(details,'a',s.source+' · '+s.license).href=s.original;
+  }
+}
+function render(){
+  const search=$('q').value.trim().toLowerCase(), state=$('status').value;
+  const rows=db[view].filter(r=>{
+    if(view==='tasks'){
+      if(!r.category.startsWith($('category').value)||!r.workflow.startsWith($('workflow').value))return false;
+      const design=db.designs[r.id];
+      const filters={
+        review:design.review_rule,
+        updates:design.evidence_update,
+        specialized:design.review_rule?.version==='review-4-task-draft',
+        extended:['review-4-evidence-draft','review-5-identity-draft'].includes(design.review_rule?.version),
+        practice:design.practice_selector,
+        gui:+r.native_gui_cases,
+        issues:db.issues[r.id],
+        evidenced:r.evidence!=='pending',
+      };
+      if(state && !(Object.hasOwn(filters,state)?filters[state]:state===r.evidence))return false;
+    }
+    if((view==='sites'||view==='cases')&&$('env').value&&siteMap[r.site].environment!==$('env').value)return false;
+    return Object.values(r).join(' ').toLowerCase().includes(search);
+  });
+  results.replaceChildren();details.replaceChildren();
+  $('counts').textContent='显示 '+rows.length+' / '+db[view].length+(view==='tasks'?' 项，业务有证 '+rows.filter(r=>r.evidence!=='pending').length+' 项，API 有证 '+rows.filter(r=>r.evidence==='api').length+' 项，逐题草案 '+rows.filter(r=>db.designs[r.id].review_rule).length+' 项，本地练习 '+rows.filter(r=>db.designs[r.id].practice_selector).length+' 项':' 项');
+  rows.forEach(r=>{
+    const b=add(results,'button','');
+    const tag=view==='sites'?r.site:view==='cases'?r.selector:view==='alternates'?r.id:r.workflow+'   /   '+labels[r.evidence]+'   /   '+r.id;
+    add(b,'small',tag);add(b,'strong',r.title_zh||r.title||r.product+' · '+r.profile_zh);
+    b.onclick=()=>detail(r,b);
+  });
+  if(rows.length)detail(rows[0],results.firstChild);else add(details,'p','没有符合筛选条件的记录。');
+  results.scrollTop=0;
+}
+function setView(key){
+  view=key;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===key));
+  for(const id of ['category','workflow','status'])$(id).hidden=view!=='tasks';
+  $('env').hidden=view!=='sites'&&view!=='cases';
+  document.querySelectorAll('input,select').forEach(el=>el.value='');
+  workflows();render();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+document.querySelectorAll('input,select').forEach(el=>el.oninput=()=>{if(el.id==='category')workflows();render();});
+setView(view);
+</script>
+</html>

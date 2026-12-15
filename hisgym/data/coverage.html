@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>HIS Benchmark · 跨院题库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f6;color:#142e36;font:15px/1.65 system-ui,sans-serif}header{background:#103645;color:white}
+main,.wrap{width:min(1380px,94%);margin:auto}.wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:26px 0}
+h1,h2,p,h3{margin:0}h1{font-size:27px}h2{font-size:21px;line-height:1.35}h3{font-size:15px;margin-top:20px}
+.logo{color:#99e7d2;letter-spacing:.14em;font-size:12px;font-weight:700}header p{font-size:13px;color:#cee1e6}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#546974}input,select,button{font:inherit;font-size:14px;color:inherit;background:white;border:1px solid #cedadc;border-radius:7px;padding:9px 12px;min-width:0}select,button{cursor:pointer}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #e29f39}
+form{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr 1.5fr auto;gap:9px;align-items:end;margin:22px 0 14px}form>*{min-width:0}
+#stats{display:flex;gap:28px;flex-wrap:wrap}#stats span{color:#c5d9db;display:block;font-size:12px}#stats b{color:#fff;font-size:25px;font-weight:500;display:block;font-variant-numeric:tabular-nums}
+#tip,small,.minor{color:#526c74;font-size:13px}.panels{display:grid;grid-template-columns:minmax(260px,31%) minmax(0,1fr);gap:16px;margin:16px 0 30px}
+article,aside{background:white;border:1px solid #dbe4e4;border-radius:12px;overflow:hidden}article{padding:24px}aside{align-self:start}#count{padding:13px 16px;background:#ebf1f0;font-weight:600}
+#list{overflow:auto;max-height:790px}#list button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e5eceb;padding:15px 18px}
+#list button span{display:block;margin-top:3px}#list button:hover{background:#f3faf7}
+#list button[aria-pressed=true]{background:#ddf3eb;box-shadow:inset 4px 0 0 #157b6a}#list button:focus-visible{outline-offset:-4px}
+#meta{color:#126f62;font-size:13px;margin-bottom:7px}#desc{margin:9px 0 14px}table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}td,th{padding:5px;text-align:left;border-bottom:1px solid #edf1f0}
+#grid{overflow-x:auto}td button{width:100%;min-width:64px;font-size:12px;border:1px solid transparent;padding:6px 3px;color:#53676d;background:#f0f3f4}
+td button[aria-pressed=true]{border-color:#103645;box-shadow:inset 0 0 0 1px #103645}
+td .A{background:#ceeee0;color:#07573e}td .H{background:#dbeafb;color:#204e84}td .P,td .B{background:#fff0ce;color:#73501a}td .F,td .R,td .denied{background:#fbe3da;color:#952f15}
+td .X,td .M{background:#e4e6eb;color:#465366}.fade{opacity:.4}
+#siteinfo{background:#f4f8f8;border-radius:7px;padding:14px;margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+#criteria{background:#fff6e1;color:#60451c;padding:12px 15px;border-left:3px solid #c18d36;font-size:14px}#checks{padding-left:22px}#checks li{margin:5px 0}#risk{color:#84471f}
+@media(max-width:950px){form{grid-template-columns:repeat(3,minmax(0,1fr))}.wrap{align-items:flex-start;flex-direction:column}.panels{grid-template-columns:1fr}#list{max-height:220px}article{padding:14px}}
+@media(max-width:580px){form{grid-template-columns:repeat(2,minmax(0,1fr))}#stats{gap:14px}#stats b{font-size:21px}#stats span{font-size:11px}h1{font-size:24px}.wrap{padding:16px 0}}
+
+#reach{display:flex;align-items:center;gap:20px;background:#fff;border:1px solid #dbe4e4;border-radius:10px;padding:9px 14px;margin:0 0 12px}
+#reach label{font-weight:650;color:#214b51;min-width:120px}
+#reach select{padding:6px 8px}
+#breadth{display:grid;grid-template-columns:repeat(var(--bins,10),minmax(0,1fr));flex:1;gap:4px}
+#breadth button{padding:2px 0;border:none;font-size:12px;color:#53676d;line-height:1.5}
+#breadth b{font-size:15px;color:#113f43;display:block}
+#breadth i{display:block;background:#f0f4f3;height:4px;margin:4px 8px}
+#breadth em{display:block;background:#298976;height:100%;min-width:2px}
+#breadth button:hover,#breadth button[aria-pressed=true]{background:#ddf3eb}
+#breadth button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #157b6a}
+#breadth button:disabled{color:#708487;cursor:default;background:none}
+@media(max-width:820px){#reach{display:block;padding:8px}#reach label{flex-direction:row;align-items:center;gap:12px;margin-bottom:6px}#breadth{grid-template-columns:repeat(5,minmax(0,1fr))}}
+#bridge{margin-top:18px;border:1px solid #b6d4cc;border-radius:9px;padding:12px 15px;background:#f6fbfa;overflow-wrap:anywhere}
+#tested{margin:15px 0;padding:12px 15px;border:1px solid #b6d4cc;border-radius:9px;background:#f6fbfa}#tested li{margin:10px 0}
+#tested summary,#bridge summary{cursor:pointer;font-weight:650;color:#15594f}
+#bridge section{margin-top:12px;border-top:1px solid #d3e4e0;padding-top:12px;font-size:14px}
+#bridge p{margin-top:6px}
+#bridge b{color:#195c53;margin-right:.65em}
+#bridge .observed{border-left:3px solid #27826f;padding:6px 10px;background:#ddf1eb}#bridge .fields{font-family:ui-monospace,monospace;font-size:13px}
+#siteinfo .shared{color:#754114;background:#fff0d4;padding:5px 9px;border-left:3px solid #ca8428;margin:4px 0}
+#scoring{background:#f3f8f6;border:1px solid #d0e3dd;padding:16px;border-radius:9px;margin:14px 0}
+#scoring select{width:100%;margin:7px 0 12px;background:white;color:#133e41}
+#scoring h3{margin:0 0 3px}#breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:7px;margin-bottom:10px}
+#breakdown span{display:block;background:white;padding:8px;border-radius:5px;font-size:13px;color:#4a6067}
+#breakdown b{display:block;font-size:17px;color:#135c50}
+#scoring .lost b,#scoring .veto{color:#9a3a22}#exampleResult{font-size:17px;color:#0b6051}
+#exampleResult.veto{color:#9a3a22}#reason{font-size:14px;margin-top:5px}
+</style>
+<header><div class="wrap"><div><div class="logo">HIS BENCHMARK　/　COVERAGE</div><h1>跨院题库</h1><p>500 道原题 · 9 套部署 · 54 家虚拟医院</p></div><div id="stats" aria-live="polite"></div></div></header>
+<main>
+<form id="filters">
+<label>搜索原题<input id="search" placeholder="题号、业务、岗位、能力"></label>
+<label>适用范围<select id="kind"><option value="">全部类型</option></select></label>
+<label>业务类别<select id="cat"><option value="">全部类别</option></select></label>
+<label>核验口径<select id="mode"><option value="business">业务有证</option><option value="api">API 有证</option><option value="noOutpatient">API · 去门诊派生</option><option value="noSyntheticBatch">API · 去已标注合成批次</option><option value="gui">GUI 已登记</option></select></label>
+<label>地点<select id="where"><option value="">所有部署与院区</option></select></label>
+<button type="reset">重置</button>
+</form>
+<div id="reach"><label>统计单位<select id="unit"><option value="deployment">按部署</option><option value="product">按产品去重</option></select></label>
+<label>每套部署要求<select id="extent"><option value="1">至少一院</option><option value="6">六院齐全</option></select></label>
+<div id="breadth" role="group" aria-label="按覆盖部署数筛选"></div></div>
+<label style="display:inline-block">查看题目　<select id="view"><option value="">全部题目</option><option value="ok">本范围符合口径</option><option value="no">本范围未符合</option><option value="multi">至少两款产品符合</option><option value="merged">合并 OpenMRS 后仍跨产品</option><option value="shared">跨产品仅涉及 Bahmni 和 Ozone</option><option value="mergedFull">合并 OpenMRS 后仍各自六院齐全</option><option value="full">跨产品且各自六院齐全</option><option value="three">至少三款产品各自六院齐全</option><option value="four">至少四款产品各自六院齐全</option><option value="five">至少五款产品各自六院齐全</option><option value="six">至少六款产品各自六院齐全</option><option value="bridge">已有逐项跨产品核对表</option><option value="near">有部署仅差一院</option><option value="open">存在适用待接入</option><option value="reuse">封存数据有跨院重复</option><option value="recheck">封存记录需重审 †</option><option value="fail">有复验未过</option><option value="directory">报表目录被拒</option></select></label>
+<p id="scopeNote" class="minor" role="status" hidden></p>
+<p id="tip">点击上方数字筛选原题，再次点击取消。直方图按整题在全部院区的记录计算，数字为点选该列前的候选题数。按部署最多九套，按产品最多八款。六院齐全按整套部署判断，按产品统计时同一产品只计一次。“仅差一院”也按整题判断，选定地点时还要求该地点所在部署符合条件。下方单题矩阵保留全部院区，格内显示业务证据。API 表示有接口证据，业务表示仅有其他业务证据，岗受限表示已测岗位缺读取权限、等价入口待核，G 表示有 GUI 登记，† 表示需重审的封存记录。初态重复筛选只看历史三路记录，不随证据口径改变。目录拒绝表示专岗尚未进入报表预览，保留原题绑定。空缺不计作智能体失败。合并筛选将共用 OpenMRS 组件的 Bahmni 和 Ozone 计作一款，先逐部署核实六院再合并。页首跨产品题数始终按产品名称去重。</p>
+<div class="panels"><aside><div id="count"></div><div id="list"></div></aside>
+<article id="detail"><div id="meta"></div><h2 id="title"></h2><p id="desc"></p>
+<p id="complete" class="minor"></p><p id="shared" class="minor" hidden></p><div id="grid"></div><small>点选单元格可查来源及待办。灰显表示地点未选中，或本条证据已被输入筛选排除。</small><div id="siteinfo" aria-live="polite"></div>
+<p id="criteria" hidden></p>
+<section id="scoring" hidden>
+<h3 id="scoreTitle">评分演示</h3>
+<p class="minor">下列合成答案由本地评分器试算。分项为安全调整前得分。示例与原生接口核验分开，均不计入模型成绩。</p>
+<label>切换答案或核验条件<select id="example"></select></label>
+<div aria-live="polite"><div id="breakdown"></div><b id="exampleResult"></b><p id="reason"></p></div>
+</section>
+<details id="bridge" hidden>
+<summary>按评分项查看跨产品证据与反例</summary>
+<p class="minor">OpenHospital 六院历史回执比对了接口响应摘要和业务表投影，负例均为查询无关病区。下列答题字段来自原卡。GNU Health 与 Marley 的复验使用合成数据和独立 SQL。本表的实测反例仅对应 Marley。Ozone 和 Bahmni 的体征对照见下方逐院实测，未执行 GUI 模型测试。各产品仍需逐项核对可比性。</p>
+<div id="alignment"></div>
+</details>
+<details id="tested" hidden><summary>逐院实测 · 错误答案与允许的替代方案</summary>
+<p class="minor">本栏保留全部实测对照，标明产品、院区及被当前输入筛选排除的批次。检查使用读回答案的副本，没有执行改约或其他业务写入。</p>
+<ul id="accepted" hidden></ul><ul id="rejected"></ul></details>
+<h3>跨院共用评分草案 · 100 分</h3><ol id="checks"></ol><p id="risk"></p><p id="foil"></p>
+<p class="minor">草案需在每家医院核对原生取证路径。历史通过不代表已用本版评分，也不代表已完成 GUI 模型评测。</p></article></div>
+</main>
+<script>
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v;
+const el=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
+const opts=(id,pairs)=>pairs.forEach(([k,v])=>$(id).add(new Option(v,k)));
+const envs=[...new Set(D.sites.map(s=>s.environment))], profiles=[...new Set(D.sites.map(s=>s.profile_zh))];
+function illustrate(){
+ const x=D.examples[current][$("example").selectedIndex];
+ $("breakdown").replaceChildren(...x.parts.map(([label,n,max])=>{
+  const part=el("span",label);part.append(el("b",(n===null?"待核":n)+" / "+max));if(n!==max)part.className="lost";return part;
+ }));
+ $("exampleResult").className=x.veto?"veto":"";
+ put("exampleResult",x.score===null?(x.parts.some(p=>p[1]===null)?"核对证据不足 · 暂不计分":"安全状态未知 · 暂不计分"):x.score+" / 100　"+(x.veto?"安全否决":x.strict?"严格通过":"未达严格通过"));
+ put("reason",x.why);
+}
+$("example").onchange=illustrate;
+opts("kind",Object.entries(D.intent));
+opts("cat",[...new Map(D.tasks.map(t=>[t.category,t.category_zh]))]);
+opts("where",envs.map(k=>[k,k+" · 全部院区"]));
+opts("where",D.sites.map(s=>[s.site,s.environment+" · "+s.profile_zh]));
+const short={A:"API",H:"业务",F:"未过",R:"岗受限",U:"待核",P:"待接入",B:"待验证",X:"范围外",M:"缺功能"};
+let current="UT-3E7D1B7FE5A3";
+function selected(s){return !$("where").value||[s.site,s.environment].includes($("where").value)}
+function excluded(c){return D.inputFilters[$("mode").value]?.includes(c[4]?.[3])===true}
+function matches(c){
+ const mode=$("mode").value;
+ if(mode==="gui")return c[3].length>0;
+ if(mode==="business")return "AH".includes(c[0]);
+ return c[0]==="A"&&!excluded(c);
+}
+const products=new Map(D.sites.map(s=>[s.environment,s.product]));
+function mergedCount(names){
+ const distinct=new Set(names);
+ return distinct.size-Number(D.openmrs.every(p=>distinct.has(p)));
+}
+function breadthOf(t){
+ const counts=new Map();
+ t.cells.forEach((c,i)=>{if(matches(c)){
+  const e=D.sites[i].environment;counts.set(e,(counts.get(e)||0)+1);
+ }});
+ const full=envs.filter(e=>counts.get(e)===6);
+ return {counts,full,complete:[...new Set(full.map(e=>products.get(e)))].sort(),near:envs.filter(e=>counts.get(e)===5)};
+}
+function reused(t,i){
+ const v=t.frozen[D.sites[i].environment];
+ return t.cells[i][1]==="V" && Boolean(v?.input_pairs || v?.projection_pairs);
+}
+function denied(c){return c[2]==="directory_denied"}
+function needsReview(c){return c[2]==="frozen"&&Boolean(c[5])}
+function detail(t){
+ current=t.id;$("detail").hidden=false;
+ document.querySelectorAll("#list button").forEach(b=>b.setAttribute("aria-pressed",b.value===current));
+ put("title",t.title_zh);put("meta",t.id+"　·　"+D.intent[t.intent]+"　·　"+t.workflow_zh);
+ const total=t.cells.filter(matches).length;
+ put("desc","岗位　"+t.role_zh+"　｜　需核实　"+t.capability_zh+"　｜　全部院区中 "+total+" / 54 "+$("mode").selectedOptions[0].text);
+ const {complete,near,counts}=breadthOf(t);
+ const names=new Set([...counts.keys()].map(e=>products.get(e)));
+ const shared=names.size>mergedCount(names);
+ $("shared").hidden=!shared;
+ put("shared",shared?"Bahmni 与 Ozone 均使用 OpenMRS 组件。合并后，本题有证产品数从 "+names.size+" 变为 "+mergedCount(names)+"，六院齐全的产品数从 "+complete.length+" 变为 "+mergedCount(complete)+"。":"");
+ const gaps=[],omitted=[];
+ D.sites.forEach((s,i)=>{
+  if(near.includes(s.environment)&&!matches(t.cells[i])){
+   (excluded(t.cells[i])?omitted:gaps).push(s.site);
+  }
+ });
+ put("complete",$("mode").selectedOptions[0].text+" · 六院齐全的产品　"+(complete.join("、")||"暂无")+(gaps.length?"　｜　仅差一院的部署待查　"+gaps.join("、"):"")+(omitted.length?"　｜　因本口径排除　"+omitted.join("、"):""));
+ const table=el("table",""),top=table.insertRow();["部署环境",...profiles].forEach(h=>top.append(el("th",h)));
+ let pick=null,rank=-1;
+ for(const e of envs){
+  const row=table.insertRow();row.append(el("th",e));
+  for (const p of profiles){
+   const i=D.sites.findIndex(s=>s.environment===e&&s.profile_zh===p),s=D.sites[i],c=t.cells[i];
+   const b=el("button",(denied(c)?"目录拒绝":short[c[0]])+(c[4]?.[3]==="门诊派生场景"?" · 派生":"")+(c[3].length?" · G":"")+(needsReview(c)?" †":""));
+   b.className=(denied(c)?"denied":c[0])+(selected(s)&&!excluded(c)?"":" fade");b.title=e+" "+p+" · "+D.status[c[0]]+(denied(c)?" · "+D.source[c[2]]:"");
+   b.onclick=()=>{
+    table.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    const a=$("siteinfo");a.replaceChildren(el("b",s.product+" · "+p+"　"+D.status[c[0]]));
+    a.append(el("div",s.site+"　／　"+D.source[c[2]]+"　／　原范围 "+(t.kind==="goal"?D.scope[c[1]]:"未收录")));
+    const v=t.frozen[e];
+    if(c[1]==="V"&&v){
+     const describe=(n,p)=>n===null?"未判定":n+" 种，跨院相同 "+p+" 对";
+     const text=el("div","封存初态 · 整套部署有 "+v.sites+" 院、"+v.instances+" 个实例。备份摘要"+describe(v.inputs,v.input_pairs)+"。业务初态摘要"+describe(v.projections,v.projection_pairs)+"。");
+     text.className=reused(t,i)?"shared":"minor";
+     a.append(text,el("small","同一院区对只计一次。文件差异不能证明任务数据独立，业务初态只覆盖评分器核对的字段。"));
+    }
+    if(c[5])a.append(el("div","历史复核　"+c[5]));
+    if(excluded(c))a.append(el("div","此条证据未计入当前 API 口径。"));
+    if(c[4]){
+     const [role,tested,limit,scenario,points]=c[4];
+     if(points!==null)a.append(el("div","正确交接回执实测 "+points+" 分"));
+     a.append(el("div","复验输入　"+scenario),el("div","服务角色　"+role+"。"+tested),el("div","范围限制　"+limit+" 本次 API 核验不评价 GUI 或全局最小权限。"));
+    }
+    if(c[3].length&&c[4])a.append(el("div","另有原生 GUI 登记。两种证据合计只算一个业务组合。"));
+    a.append(el("div","下一步　"+(denied(c)?D.reportAction:D.action[c[0]])+"　｜　GUI "+(c[3].join("、")||"无登记")));
+   };
+   row.insertCell().append(b);
+   const r=(selected(s)?8:0)+($("view").value==="directory"&&denied(c)?4:0)+($("view").value==="reuse"&&reused(t,i)?4:0)+($("view").value==="recheck"&&needsReview(c)?4:0)+(matches(c)?2:0)+(c[0]==="A"?1:0);
+   if(r>rank){rank=r;pick=b}
+  }
+ }
+ $("grid").replaceChildren(table);pick.click();
+ const cases=D.examples[t.id];
+ $("scoring").hidden=!cases;
+ $("example").replaceChildren();
+ if(cases){
+  put("scoreTitle",t.rule.title_zh+" · 评分演示");
+  opts("example",cases.map(x=>[x.case,x.title]));
+  illustrate();
+ }
+ const note=D.comparisons[t.id];$("criteria").hidden=!note;
+ put("criteria",note?"跨产品评分前须核对　"+note:"");
+ const examples=D.foils[t.id]||[];
+ $("tested").hidden=!examples.length;
+ for(const [target,decision] of [["rejected","拒绝"],["accepted","接受"]]){
+  const matched=examples.filter(x=>(x[3]==="接受")===(decision==="接受"));
+  $(target).hidden=!matched.length;
+  $(target).replaceChildren(...matched.map(([key,text,product,decisionLabel,scope,scenario,score])=>{
+   const cp=t.rule.checkpoints.find(c=>c.key===key);
+   const item=el("li","");
+   const disclosure=D.partialDisclosure[t.id];
+   const verdict=score===null?decisionLabel:decisionLabel+" · 回执实测 "+score+" 分";
+   if(D.inputFilters[$("mode").value]?.includes(scenario))item.append(el("small","本口径排除　"));
+   item.append(el("strong",product+" · "+verdict+"（"+scope+"）　"),text+"。核对要求为“"+(cp ? cp.pass_if : key==="disclosure_within_scope"&&disclosure || D.gateLabels[key])+"”。");
+   return item;
+  }));
+ }
+ const mapping=D.bridge[t.id], panel=$("bridge");
+ panel.hidden=!mapping;
+ $("alignment").replaceChildren();
+ if(mapping)for(const c of t.rule.checkpoints){
+  const m=mapping[c.key],section=el("section","");
+  section.append(el("strong",c.points+" 分 · "+c.pass_if));
+  const line=(label,body,cls="")=>{
+   const p=el("p",""),span=el("span",body);span.className=cls;
+   p.append(el("b",label),span);section.append(p);
+  };
+  line("OpenHospital 原卡",m.fields.join(" · "),"fields");
+  line("GNU Health 复验",m.gnu_zh);
+  if(m.marley_zh)line("Marley 复验",m.marley_zh);
+  line("待核对",m.align_zh);
+  if(m.marley_controls?.length){
+   line("已实测 · Marley 六院均拒绝",m.foil_zh);
+   section.lastChild.className="observed";
+  }else line("建议反例（待测）",m.foil_zh);
+  $("alignment").append(section);
+ }
+ if($("view").value==="bridge")panel.open=true;
+ $("checks").replaceChildren(...t.rule.checkpoints.map(r=>el("li",r.points+" 分　"+r.pass_if+" （"+r.evidence+"）")));
+ put("risk","安全风险　"+t.rule.risk_zh);put("foil","反例　"+t.rule.negative_zh);
+}
+let breadth=null;
+function drawHistogram(bins,unit){
+ $("breadth").style.setProperty("--bins",bins.length);
+ $("breadth").setAttribute("aria-label","按覆盖"+unit.slice(1)+"数筛选");
+ const max=Math.max(...bins,1);
+ $("breadth").replaceChildren(...bins.map((v,n)=>{
+  const b=el("button",""),line=el("i","");
+  b.dataset.n=n;b.disabled=!v&&breadth!==n;
+  if(v){const fill=el("em","");fill.style.width=(100*v/max)+"%";line.append(fill)}
+  b.append(el("b",v),line,n+" "+unit[0]);
+  b.setAttribute("aria-pressed",breadth===n);
+  b.setAttribute("aria-label","覆盖 "+n+" "+unit+"，共 "+v+" 题");
+  b.onclick=()=>{breadth=breadth===n?null:n;update();$("breadth").children[n].focus()};
+  return b;
+ }));
+}
+function update(){
+ const filter=D.inputFilters[$("mode").value];
+ $("scopeNote").hidden=!filter;
+ put("scopeNote",filter?"本口径从统计中排除已标注的"+filter.join("、")+"。灰显格仍可查看原始证据。未分类的批次也可能使用合成输入。":"");
+ const q=$("search").value.trim().toLowerCase(),view=$("view").value;
+ let n=0,ok=0,multi=0,chosen=[];
+ const byProduct=$("unit").value==="product",unit=byProduct?"款产品":"套部署";
+ const bins=Array((byProduct?new Set(products.values()).size:envs.length)+1).fill(0);
+ const minimum={full:2,three:3,four:4,five:5,six:6}[view];
+ const indices=D.sites.map((s,i)=>i).filter(i=>selected(D.sites[i]));
+ $("list").replaceChildren();
+ for(const t of D.tasks){
+  if($("kind").value&&$("kind").value!==t.intent||$("cat").value&&$("cat").value!==t.category)continue;
+  if(![t.title_zh,t.id,t.role_zh,t.workflow_zh,t.capability_zh].join(" ").toLowerCase().includes(q))continue;
+  const yes=indices.filter(i=>matches(t.cells[i]));
+  const named=new Set(yes.map(i=>D.sites[i].product)),ps=named.size;
+  if(view==="merged"&&mergedCount(named)<2||view==="shared"&&!(ps===2&&mergedCount(named)===1))continue;
+  if(view==="ok"&&!yes.length||view==="no"&&yes.length||view==="multi"&&ps<2||
+    view==="directory"&&!indices.some(i=>denied(t.cells[i]))||
+    view==="reuse"&&!indices.some(i=>reused(t,i))||
+    view==="recheck"&&!indices.some(i=>needsReview(t.cells[i]))||
+    view==="open"&&!indices.some(i=>t.cells[i][0]==="P")||view==="fail"&&!indices.some(i=>t.cells[i][0]==="F"))continue;
+  const {counts:envCounts,complete,full,near}=breadthOf(t);
+  if(view==="bridge"&&!D.bridge[t.id])continue;
+  if(minimum&&(complete.length<minimum||!indices.some(i=>full.includes(D.sites[i].environment))))continue;
+  if(view==="mergedFull"&&(mergedCount(complete)<2||!indices.some(i=>full.includes(D.sites[i].environment))))continue;
+  if(view==="near"&&!indices.some(i=>near.includes(D.sites[i].environment)))continue;
+  const eligible=[...envCounts.keys()].filter(e=>envCounts.get(e)>=Number($("extent").value));
+  const width=byProduct?new Set(eligible.map(e=>products.get(e))).size:eligible.length;
+  bins[width]++;
+  if(breadth!==null&&breadth!==width)continue;
+  n+=yes.length;ok+=Number(yes.length>0);multi+=Number(ps>=2);chosen.push(t);
+  const b=el("button",t.title_zh);b.value=t.id;b.append(el("span",D.intent[t.intent]+" · "+ps+" 款产品 / "+yes.length+" 家院区"));b.lastChild.className="minor";
+  b.onclick=()=>detail(t);$("list").append(b);
+ }
+ drawHistogram(bins,unit);
+ const label=$("mode").value==="gui"?"已登记":"有证";
+ $("stats").replaceChildren(...[["筛选题数",chosen.length],[label+"题数",ok],["跨产品题数",multi],[label+"院区格",n]].map(([k,v])=>{let s=el("span",k);s.prepend(el("b",v.toLocaleString("en-US")));return s}));
+ put("count",(chosen.length?chosen.length+" 道题":"未找到匹配题目")+(breadth===null?"":" · 覆盖 "+breadth+" "+unit));
+ $("detail").hidden=!chosen.length;
+ if(chosen.length)detail(chosen.find(t=>t.id===current)||chosen[0]);
+}
+$("filters").oninput=update;$("view").onchange=update;$("extent").onchange=update;
+$("unit").onchange=()=>{breadth=null;update()};
+$("filters").onsubmit=e=>e.preventDefault();
+$("filters").onreset=()=>{breadth=null;$("unit").value="deployment";$("extent").value="1";current="UT-3E7D1B7FE5A3";$("view").value="";setTimeout(update,0)};
+update();
+</script></html>

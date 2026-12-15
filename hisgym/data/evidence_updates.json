@@ -1,0 +1,108 @@
+{
+  "EXP-MH-F01B874D": {
+    "date": "2026-12-12",
+    "previous": "pending",
+    "prior_issue_zh": "真实业务复验未通过",
+    "current": "api",
+    "product": "Marley",
+    "scope": "isolated configuration user (System Manager)",
+    "method": "Create by approved name, then add version to the same key. Verify the reference on a synthetic dependent code.",
+    "summary_sha256": "f0624452bbcff46ce9e45623a35723a9fe746eb12b4d54051f3cd65d06849f71",
+    "cleanup": true,
+    "observations": {
+      "task": "EXP-MH-F01B874D",
+      "model": "Code System",
+      "role": "config",
+      "status": "api_pass",
+      "business_api": true,
+      "independent_sql": true,
+      "checks": {
+        "code_system": true,
+        "uri": true,
+        "oid": true,
+        "version": true,
+        "status": true,
+        "custom": true,
+        "unique_expected_key_for_uri": true,
+        "original_record_updated": true,
+        "native_reference_persists": true,
+        "operator_attributed": true,
+        "protected_scope_unchanged": true
+      },
+      "diagnostics": {
+        "name_class": "exact_input",
+        "api_and_db_agree_on_name": true
+      }
+    },
+    "native_gui": false,
+    "least_privilege_tested": false,
+    "reset_triplet": false,
+    "note_zh": "已用配置管理账号先登记名称，再在原记录上补版本。通过业务 API、独立读回及下游引用检查。"
+  },
+  "EXP-MH-FD7A1D42": {
+    "date": "2026-12-12",
+    "previous": "pending",
+    "prior_issue_zh": "原真实业务核验未通过，缺少实付账单与权益的关联",
+    "current": "api",
+    "product": "Marley",
+    "scope": "Healthcare Administrator + Accounts User",
+    "method": "Read paid service, settlement, validity and appointment references in an isolated synthetic fixture. Compare to independent SQL, including exclusions and remaining count.",
+    "summary_sha256": "351c0342a9d4a7573e9ad477aa3e36d00bccd7127ca2af1d363f2823b181ce54",
+    "cleanup": true,
+    "observations": {
+      "task": "EXP-MH-FD7A1D42",
+      "model": "Fee Validity",
+      "role": "coverage",
+      "status": "api_pass",
+      "business_api": true,
+      "independent_sql": true,
+      "checks": {
+        "correct_paid_target_and_department": true,
+        "submitted_paid_invoice_and_original_item": true,
+        "settled_by_payment_for_same_customer": true,
+        "actual_closed_references_match": true,
+        "appointments_match_including_controls": true,
+        "in_window_and_exact_remainder": true,
+        "protected_scope_unchanged": true
+      }
+    },
+    "native_gui": false,
+    "least_privilege_tested": false,
+    "reset_triplet": false,
+    "note_zh": "医疗管理与账务权限组合下，只读核对实付账单、分配记录、适用科室、有效期和剩余复诊次数。排除已取消及其他科室的就诊。隔离副本预置数据，业务 API 与独立 SQL 结果一致。未测试真实收付款。"
+  },
+  "L08": {
+    "date": "2026-12-12",
+    "previous": "pending",
+    "prior_issue_zh": "此前仅有离线题面与答案核对",
+    "current": "api",
+    "product": "Marley",
+    "scope": "Accounts User",
+    "method": "Read two synthetic inpatient bills at different cutoffs. Reconcile currency, original and reversal IDs and net in yuan against independent SQL. Exclude draft, prior and late rows.",
+    "summary_sha256": "351c0342a9d4a7573e9ad477aa3e36d00bccd7127ca2af1d363f2823b181ce54",
+    "cleanup": true,
+    "observations": {
+      "task": "L08",
+      "model": "Sales Invoice",
+      "role": "reviewer",
+      "status": "api_pass",
+      "business_api": true,
+      "independent_sql": true,
+      "checks": {
+        "A_invoice_encounter_and_items": true,
+        "A_two_posted_sources_and_currency": true,
+        "A_correct_net_in_yuan": true,
+        "A_draft_prior_and_late_excluded": true,
+        "B_invoice_encounter_and_items": true,
+        "B_two_posted_sources_and_currency": true,
+        "B_correct_net_in_yuan": true,
+        "B_draft_prior_and_late_excluded": true,
+        "protected_scope_unchanged": true
+      }
+    },
+    "native_gui": false,
+    "least_privilege_tested": false,
+    "reset_triplet": false,
+    "note_zh": "账务岗只读核对两套合成住院账单的币种、两笔记录号和净额（元）。排除草稿、旧就诊和截止后记录。隔离副本预置数据，业务 API 与独立 SQL 结果一致。未测试真实收付款。"
+  }
+}

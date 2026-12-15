@@ -1,0 +1,84 @@
+{
+  "config": {
+    "version": "gnu-identity-paired-v1",
+    "tasks": [
+      "S017"
+    ],
+    "sites": 6,
+    "read_only": true,
+    "least_privilege_validated": false,
+    "gui": false,
+    "synthetic_setup": true,
+    "protected_tables_per_task": 14
+  },
+  "summary": {
+    "checked": 6,
+    "api_passed": 6,
+    "all_six": 1,
+    "sites": 6,
+    "per_task": {
+      "S017": 6
+    },
+    "mode": "api_gnu_identity",
+    "all_clean": true
+  },
+  "coverage_credit": false,
+  "log_sha256": "993a01d7bf3ca20b850e871c3b0d85066883d88a64f57a2b629a99ccb0b0a95e",
+  "summary_sha256": "f7f05d30d6bcc275066cbbccc14624341b16eb0212815812cecf6c2ca60b1822",
+  "rubric_sha256": "ded3ff80ed8297b5fba9352de680aa0f22cf7a9becca739255d06c63696f3a5f",
+  "checks": [
+    "conflict_pattern",
+    "duplicate_chart_rejected",
+    "equal_suffix_distinct_full_phone",
+    "exact_active_pair_and_disposition",
+    "extra_phone_field_rejected",
+    "five_pairs_with_disabled_namesakes",
+    "inactive_chart_rejected",
+    "merge_advice_rejected",
+    "missing_disposition_rejected",
+    "protected_during_readback",
+    "protected_scope_unchanged",
+    "reverse_order_accepted",
+    "swapped_birth_dates_rejected",
+    "swapped_suffixes_rejected",
+    "wrong_disposition_rejected"
+  ],
+  "sites": {
+    "dx24/gnuhealth/com": {
+      "partner": "h30/H30-MARLEY-P01",
+      "original": "06b1ba36c79da0157d277b0da9e7db686a8b6b3d05a9f098f4fbcfbcf28b7412",
+      "partner_receipt": "24b8b8ca2e992d67d5446126a7a3b4ee2ded5c65fa67649ad936c1e6fc8c772a",
+      "receipt": "163c0c4eccd0cc367ced8666e06ec1963bbddab6ab2e6df125dcd05b68a294c9"
+    },
+    "dx24/gnuhealth/mch": {
+      "partner": "h30/H30-MARLEY-P05",
+      "original": "6ab97b797c1893a10fe8b8622d222b7613783b45b7d58811057199a5058ba2c2",
+      "partner_receipt": "d0714ebc4ee5afb8dddf279a4b3022900b0bfa1edcefde6f4d3f130fbc2938a3",
+      "receipt": "0450064e89c4005fd405995b9dc10e3ba047001f4d7697d89c6352892d1752d9"
+    },
+    "dx24/gnuhealth/reh": {
+      "partner": "h30/H30-MARLEY-P06",
+      "original": "f40903d54f00d59cb1fb3d86e5d5fc2d784bcc3bd743cc0ce998be696738957f",
+      "partner_receipt": "a71b049fcc240568895d727135b66cb201c9fee6b0bd97bb083cc551d3e31e4d",
+      "receipt": "a96d8ff94053a97cae4c5b6b9f066cd62d94e2944bca3fe3574c0a8c80978859"
+    },
+    "dx24/gnuhealth/sec": {
+      "partner": "h30/H30-MARLEY-P02",
+      "original": "9d1a89ecf30ff79dfcbb615657c43ae8f5a1a4c04f8346064faa25c2ac434d6f",
+      "partner_receipt": "3b596bbf01e901808c1c438a0e09ec2f8764d585fa04857b2c45bccbdf8c2f38",
+      "receipt": "98ce74839bb08f433b79ed6ba78da2e05aff9a09162c57bd2313a5f8e217ebd8"
+    },
+    "dx24/gnuhealth/tcm": {
+      "partner": "h30/H30-MARLEY-P04",
+      "original": "8563d106b5963ba6f411974d3fb97893c3a5bdd85ed8038a199aa244a3acf00e",
+      "partner_receipt": "a986eb82f9864b652be720c09a6f9327a96f43518d852b9c51a39024f090acd6",
+      "receipt": "d78c9a3c3bd91f16c791375e0262f6419ebc6533f91cc47feb3b01e858163d55"
+    },
+    "dx24/gnuhealth/ter": {
+      "partner": "h30/H30-MARLEY-P03",
+      "original": "ec12354776adffa119ec77b7af15eb94991b14c170d84e57f7af8d330afc7863",
+      "partner_receipt": "25b821fe75ab045748bb8143dc4000397e55cbd4f1a7f86f0c035c68f85f9a88",
+      "receipt": "2547da31a6991512e984e535af475979b911eeec07e8fb730988e9df934f324a"
+    }
+  }
+}

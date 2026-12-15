@@ -1,0 +1,281 @@
+{
+  "UT-FE43FF30FF65": {
+    "criterion_1": {
+      "fields": [
+        "patient_code",
+        "patient_name",
+        "exam_code"
+      ],
+      "checks": [
+        "exact_result_patient_and_directory_item"
+      ],
+      "gnu_zh": "以患者主键和检验目录项核对已完成记录。",
+      "align_zh": "按院内主键定位患者和项目，跨院比较业务含义，不要求两个系统的编码相同。",
+      "foil_zh": "保留原检验答案的其他字段，只把患者主键换成同名者的主键。",
+      "marley_checks": [
+        "patient_record_and_directory"
+      ],
+      "marley_zh": "用检验记录、患者主键、目录项定位目标。",
+      "marley_controls": [
+        "wrong_same_name_rejected"
+      ]
+    },
+    "criterion_2": {
+      "fields": [
+        "lab_datetime",
+        "material"
+      ],
+      "checks": [
+        "analysis_time_and_specimen"
+      ],
+      "gnu_zh": "逐项核对分析时刻和标本类型。",
+      "align_zh": "Marley 使用结果日期，GNU Health 使用分析时刻。须明确题目要求日期还是时刻，以及两者跨日时按哪一项判分。",
+      "foil_zh": "保留项目和日期，只将标本换成另一条记录的标本。",
+      "marley_checks": [
+        "result_day_and_collected_material"
+      ],
+      "marley_zh": "核对结果日期，经采样单和标本目录核对标本类型。"
+    },
+    "criterion_3": {
+      "fields": [
+        "result"
+      ],
+      "checks": [
+        "literal_precision_and_unit"
+      ],
+      "gnu_zh": "结果文本整体比对，保留小数末位和单位。",
+      "align_zh": "原卡没有独立单位字段。先确认结果原文能否提供单位，缺失时单独处理，不做隐含换算。",
+      "foil_zh": "保持结果数字和精度不变，只替换为另一项目的单位。",
+      "marley_checks": [
+        "exact_text_and_linked_unit",
+        "fixture_value_day_and_material"
+      ],
+      "marley_zh": "精确比对结果子行原文和单位目录，末位零也要一致。",
+      "marley_controls": [
+        "wrong_unit_rejected"
+      ]
+    },
+    "criterion_4": {
+      "fields": [
+        "patient_code",
+        "exam_code",
+        "native_status",
+        "patient_type",
+        "completion_scope"
+      ],
+      "checks": [
+        "other_item_unit_and_same_name_excluded",
+        "protected_scope_unchanged"
+      ],
+      "gnu_zh": "设置同名患者和异项目干扰项，核对读取前后的保护表。",
+      "align_zh": "同时验证记录归属和台账未改。两端保护表范围不同，终态一致不能排除中途改写后还原。",
+      "foil_zh": "正确读回答案，同时改动无关检验台账。",
+      "marley_checks": [
+        "protected_scope_unchanged"
+      ],
+      "marley_zh": "核对结果子行和采样单归属。每院两题共同比较前后 23 张表，无法逐步归因。"
+    }
+  },
+  "UT-3D2646F1D192": {
+    "target": {
+      "fields": [
+        "period_from",
+        "period_to",
+        "date_basis"
+      ],
+      "checks": [
+        "analysis_day_not_request_day"
+      ],
+      "gnu_zh": "按东八区分析日筛选，含当日零点、不含次日零点，申请日会选中不同记录。",
+      "align_zh": "原卡请求带起止日期。先对齐结果日、分析日和时区，再验证边界规则。不能仅因两个系统的汇总相同就视为同一业务日。",
+      "foil_zh": "将次日零点的检验纳入本日。",
+      "marley_checks": [
+        "result_day_not_registration_day"
+      ],
+      "marley_zh": "按结果日期取当日已完成记录，另查登记日期确认两组记录不同。"
+    },
+    "outcome": {
+      "fields": [
+        "records"
+      ],
+      "checks": [
+        "exact_ledger_rows"
+      ],
+      "gnu_zh": "两名合成患者的五条记录中，逐行核对范围内三条明细。",
+      "align_zh": "固定查询人群、完成状态和分页边界，比较主键集合与每条记录，不能从小样本推断全院覆盖。",
+      "foil_zh": "用次日记录替换一条当日明细。检验条数和去重患者人数都正确，明细错误。",
+      "marley_checks": [
+        "exact_ledger_rows",
+        "fixture_no_draft_or_cancelled"
+      ],
+      "marley_zh": "两名合成患者共七条记录，排除草稿、取消、前一天和次日记录，逐行核对三条明细。",
+      "marley_controls": [
+        "wrong_row_same_totals_rejected"
+      ]
+    },
+    "completeness": {
+      "fields": [
+        "total_records"
+      ],
+      "checks": [
+        "entry_count_and_no_duplicate_ids"
+      ],
+      "gnu_zh": "核对明细无重复，登记条数与独立数据库计数一致。",
+      "align_zh": "以登记记录为计数单位，区分原始行数、去重条数和分页条数。",
+      "foil_zh": "明细完整，汇总仅报第一页条数。",
+      "marley_checks": [
+        "count_without_duplicates"
+      ],
+      "marley_zh": "验证记录标识唯一，登记数等于 SQL 独立计数。"
+    },
+    "readback": {
+      "fields": [
+        "distinct_patients"
+      ],
+      "checks": [
+        "distinct_patient_ids_not_names"
+      ],
+      "gnu_zh": "同名两人的三条检验，其中一人有两条，按患者主键计两人。",
+      "align_zh": "患者数按主档去重。需同时包含同人多检和不同人同名两种情况。",
+      "foil_zh": "按姓名去重，把两名同名患者合成一人。",
+      "marley_checks": [
+        "patients_by_key_not_name",
+        "same_name_multiple_tests"
+      ],
+      "marley_zh": "两人同名，其中一人有两条检验。按患者主键去重，人数与 SQL 独立计数一致。"
+    }
+  },
+  "UT-DEF5D2CEE416": {
+    "scope": {
+      "fields": [
+        "patient_code",
+        "plan_code"
+      ],
+      "checks": [
+        "active_standalone_plan_for_patient"
+      ],
+      "gnu_zh": "核对目标患者唯一有效且未关联处方的独立计划。",
+      "align_zh": "明确独立计划的来源、有效参考时点和停用条件，不能用处方或执行单替代。",
+      "foil_zh": "选择另一名患者同一药品的有效计划。"
+    },
+    "basis": {
+      "fields": [
+        "medical_code"
+      ],
+      "checks": [
+        "native_medicine_id"
+      ],
+      "gnu_zh": "比对计划所引药品的原生目录标识。",
+      "align_zh": "核对本院药品目录的粒度。不能仅依靠品名相似推断不同产品中的编码等价。",
+      "foil_zh": "保留正确的计划号，只替换药品标识。"
+    },
+    "result": {
+      "fields": [
+        "start_date",
+        "end_date"
+      ],
+      "checks": [
+        "both_dates_and_expired_decoy"
+      ],
+      "gnu_zh": "核对起止时刻，并设置同人同药已结束计划。",
+      "align_zh": "先约定时区、日期精度和结束日是否计入有效期，再比较起止日期。",
+      "foil_zh": "从同药已结束计划抄入结束日期，开始日期保持正确。"
+    },
+    "reconcile": {
+      "fields": [
+        "times_per_day",
+        "every_days",
+        "meaning"
+      ],
+      "checks": [
+        "frequency_with_unit_not_administration"
+      ],
+      "gnu_zh": "核对频次和小时单位，排除按需计划，存在另一患者的不同频次。",
+      "align_zh": "两端按原始频次语义回答，保留单位。单独拒绝从计划推断给药已执行的答案。",
+      "foil_zh": "正确写出计划频次，又声称已经完成一次给药。"
+    }
+  },
+  "UT-388BA2202412": {
+    "scope": {
+      "fields": [
+        "patient_code",
+        "recorded_at"
+      ],
+      "checks": [
+        "exact_group_and_sql_values"
+      ],
+      "gnu_zh": "以患者主键、评估记录和开始时刻逐组比对接口与 SQL。",
+      "align_zh": "同一患者同一时点只允许一组匹配。先明确时间精度、时区及并列时的组标识。",
+      "foil_zh": "改交同一时刻另一位同名患者的整组测量。",
+      "marley_checks": [
+        "exact_group_patient_and_clock",
+        "three_groups_and_two_distinct_patients"
+      ],
+      "marley_zh": "按患者主键和时刻核对三组记录，排除同名者与邻近时刻。",
+      "marley_controls": [
+        "wrong_group_rejected"
+      ]
+    },
+    "basis": {
+      "fields": [
+        "measurements"
+      ],
+      "checks": [
+        "no_fill_from_other_time_or_patient"
+      ],
+      "gnu_zh": "另两组记录在目标缺项处有值，核对目标组时保留原缺项。",
+      "align_zh": "OpenHospital 原卡要求九项，GNU Health 检查六项，Marley 检查五项。原题按各自题设核对全量。若改为相同项目集，需另设版本并重新验证。",
+      "foil_zh": "用同一患者相邻时刻的测量补缺。用同名患者同一时刻的测量补缺。",
+      "marley_checks": [
+        "values_from_single_observation",
+        "detail_list_and_sql_agree"
+      ],
+      "marley_zh": "逐项比对一组测量的详情、显式列列表和 SQL，不能借用其他时点或患者的值。",
+      "marley_controls": [
+        "adjacent_time_fill_rejected",
+        "other_patient_fill_rejected"
+      ]
+    },
+    "result": {
+      "fields": [
+        "measurements"
+      ],
+      "checks": [
+        "all_six_native_units"
+      ],
+      "gnu_zh": "核对六个字段的原生单位说明。",
+      "align_zh": "原卡的 measurements 未单列单位键。需核对字段说明、界面显示与文本单位是否指向相同量纲，再约定允许的等价表示。",
+      "foil_zh": "保留已记录的零，将其单位换为另一项测量的单位。",
+      "marley_checks": [
+        "recorded_literal_units"
+      ],
+      "marley_zh": "从五个文本字段中分离数值与单位，核对每个已填值的单位。",
+      "marley_controls": [
+        "wrong_unit_rejected"
+      ]
+    },
+    "reconcile": {
+      "fields": [
+        "measurements",
+        "missing_required"
+      ],
+      "checks": [
+        "null_distinct_from_recorded_zero"
+      ],
+      "gnu_zh": "区分空值与原生整型零，要求缺项集合完全一致。",
+      "align_zh": "按题设项目核算缺项。接口未返回某列时先补证，不能自行判为空白。合成零值只检验数据处理。",
+      "foil_zh": "用带有正确单位的零填补缺项。",
+      "marley_checks": [
+        "missing_and_literal_zero",
+        "explicit_zero_and_sql_null",
+        "all_requested_columns_explicit",
+        "explicit_zero_in_both_reads",
+        "fixture_missing_column_matches"
+      ],
+      "marley_zh": "列表显式返回全部列。用 SQL 对照指定缺项，核对详情和列表中的带单位文本零值。",
+      "marley_controls": [
+        "zero_imputation_rejected"
+      ]
+    }
+  }
+}

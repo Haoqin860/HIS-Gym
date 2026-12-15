@@ -1,0 +1,125 @@
+{
+  "batch": {
+    "summary_sha256": "86f23bd8553d8b9c1e2f7d711fe1c2ded5a47b6d6a0f142acba9958814b61a67",
+    "log_sha256": "fe1478ec55f13bb99a2884f905fcb33b145e8f1e6e41dfb1ea31ea0116cea4cc",
+    "version": "mrs-g11-ozone-period-v1",
+    "stage": "definitions",
+    "view": "full",
+    "http_status": 403,
+    "mode": "api_mrs_period",
+    "planned_cells": 13,
+    "checked": 13,
+    "api_passed": 0,
+    "per_task": {},
+    "failed_cells": [
+      {
+        "site": "H30-OZONE-P02",
+        "task": "UT-DF2CC9475BE3"
+      },
+      {
+        "site": "H30-OZONE-P03",
+        "task": "UT-DF2CC9475BE3"
+      },
+      {
+        "site": "H30-OZONE-P05",
+        "task": "UT-DF2CC9475BE3"
+      },
+      {
+        "site": "H30-OZONE-P02",
+        "task": "UT-702CA3EB4BD6"
+      },
+      {
+        "site": "H30-OZONE-P04",
+        "task": "UT-702CA3EB4BD6"
+      },
+      {
+        "site": "H30-OZONE-P05",
+        "task": "UT-702CA3EB4BD6"
+      },
+      {
+        "site": "H30-OZONE-P02",
+        "task": "UT-6916FF64AC38"
+      },
+      {
+        "site": "H30-OZONE-P04",
+        "task": "UT-6916FF64AC38"
+      },
+      {
+        "site": "H30-OZONE-P05",
+        "task": "UT-6916FF64AC38"
+      },
+      {
+        "site": "H30-OZONE-P06",
+        "task": "UT-6916FF64AC38"
+      },
+      {
+        "site": "H30-OZONE-P02",
+        "task": "UT-B4B86E930852"
+      },
+      {
+        "site": "H30-OZONE-P04",
+        "task": "UT-B4B86E930852"
+      },
+      {
+        "site": "H30-OZONE-P05",
+        "task": "UT-B4B86E930852"
+      }
+    ],
+    "skipped_cells": [],
+    "sites": 5,
+    "all_clean": false,
+    "receipts": []
+  },
+  "diagnostic": {
+    "summary_sha256": "e4098104f1ed3633ada2009900f44ac09d0fe4d7dc01e8b4ba0e52fa1640b5cb",
+    "log_sha256": "e1769f41678278ddd4aafa0a207c18be8fbc4d7cf6076df384bfe78d3d508390",
+    "mode": "api_mrs_report_access",
+    "version": "mrs-period-directory-only-v1",
+    "site": "H30-OZONE-P02",
+    "task": "UT-DF2CC9475BE3",
+    "views": [
+      "full",
+      "default"
+    ],
+    "role": "Benchmark Period Report Reader",
+    "grants": [
+      "Run Reports",
+      "View Report Objects",
+      "View Reports"
+    ],
+    "preview": false,
+    "benchmark_credit": false,
+    "gui": false,
+    "full_status": 403,
+    "default_status": 403,
+    "responses": 2,
+    "denied": 2,
+    "listed": 0,
+    "catalogue_access": [
+      {
+        "view": "full",
+        "status": 403,
+        "title_match": null,
+        "response_labels": [
+          "authorization_error",
+          "user"
+        ],
+        "server_labels": []
+      },
+      {
+        "view": "default",
+        "status": 403,
+        "title_match": null,
+        "response_labels": [
+          "authorization_error",
+          "user"
+        ],
+        "server_labels": []
+      }
+    ],
+    "verified_cold": true,
+    "cleanup": true,
+    "protected_scope_unchanged": true,
+    "receipt_sha256": "2a7ceaccbb32d017e0ba6e3d514b634893387faf8c19bae4dbe5e4c3be0e3d79"
+  }
+}

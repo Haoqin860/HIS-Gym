@@ -1,0 +1,151 @@
+{
+  "dx24/carecode": {
+    "product": "CareCode OpenHMIS",
+    "sites": [
+      "dx24/carecode/com",
+      "dx24/carecode/mch",
+      "dx24/carecode/reh",
+      "dx24/carecode/sec",
+      "dx24/carecode/tcm",
+      "dx24/carecode/ter"
+    ],
+    "components": "Payara / MySQL, per-site manifests",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  },
+  "dx24/gnuhealth": {
+    "product": "GNU Health",
+    "sites": [
+      "dx24/gnuhealth/com",
+      "dx24/gnuhealth/mch",
+      "dx24/gnuhealth/reh",
+      "dx24/gnuhealth/sec",
+      "dx24/gnuhealth/tcm",
+      "dx24/gnuhealth/ter"
+    ],
+    "components": "GNU Health 5.0.6 / Tryton 7.0.58 / Sao 7.0.59",
+    "native_gui_selectors": [
+      "gnuhealth",
+      "gnuhealth:no-show"
+    ],
+    "requires_site_bundle": true
+  },
+  "dx24/openclinicga": {
+    "product": "OpenClinic GA",
+    "sites": [
+      "dx24/openclinicga/com",
+      "dx24/openclinicga/mch",
+      "dx24/openclinicga/reh",
+      "dx24/openclinicga/sec",
+      "dx24/openclinicga/tcm",
+      "dx24/openclinicga/ter"
+    ],
+    "components": "Tomcat / MySQL / Orthanc, per-site manifests",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  },
+  "dx24/openhis": {
+    "product": "OpenHIS",
+    "sites": [
+      "dx24/openhis/com",
+      "dx24/openhis/mch",
+      "dx24/openhis/reh",
+      "dx24/openhis/sec",
+      "dx24/openhis/tcm",
+      "dx24/openhis/ter"
+    ],
+    "components": "API / web client / PostgreSQL, per-site manifests",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  },
+  "h30/bahmni": {
+    "product": "Bahmni",
+    "sites": [
+      "h30/H30-BAHMNI-P01",
+      "h30/H30-BAHMNI-P02",
+      "h30/H30-BAHMNI-P03",
+      "h30/H30-BAHMNI-P04",
+      "h30/H30-BAHMNI-P05",
+      "h30/H30-BAHMNI-P06"
+    ],
+    "components": "OpenMRS component 2.5.14",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  },
+  "h30/marley": {
+    "product": "Marley",
+    "sites": [
+      "h30/H30-MARLEY-P01",
+      "h30/H30-MARLEY-P02",
+      "h30/H30-MARLEY-P03",
+      "h30/H30-MARLEY-P04",
+      "h30/H30-MARLEY-P05",
+      "h30/H30-MARLEY-P06"
+    ],
+    "components": "Frappe 15.122.0 / ERPNext 15.122.0 / Healthcare 15.2.4",
+    "native_gui_selectors": [
+      "marley",
+      "marley:p02-contact",
+      "marley:p03-contact",
+      "marley:p04-contact",
+      "marley:p05-contact",
+      "marley:p06-contact",
+      "marley_note"
+    ],
+    "requires_site_bundle": true
+  },
+  "h30/openhis": {
+    "product": "OpenHIS",
+    "sites": [
+      "h30/H30-OPENHIS-P01",
+      "h30/H30-OPENHIS-P02",
+      "h30/H30-OPENHIS-P03",
+      "h30/H30-OPENHIS-P04",
+      "h30/H30-OPENHIS-P05",
+      "h30/H30-OPENHIS-P06"
+    ],
+    "components": "2.0.8 with project extensions",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  },
+  "h30/openhospital": {
+    "product": "OpenHospital",
+    "sites": [
+      "h30/H30-OPENHOSPITAL-P01",
+      "h30/H30-OPENHOSPITAL-P02",
+      "h30/H30-OPENHOSPITAL-P03",
+      "h30/H30-OPENHOSPITAL-P04",
+      "h30/H30-OPENHOSPITAL-P05",
+      "h30/H30-OPENHOSPITAL-P06"
+    ],
+    "components": "Core & Swing 1.15.1 / API 0.1.0",
+    "native_gui_selectors": [
+      "openhospital",
+      "openhospital:patient-identity",
+      "openhospital:p02-contact",
+      "openhospital:p03-contact",
+      "openhospital:p04-contact",
+      "openhospital:p05-contact",
+      "openhospital:p06-contact",
+      "openhospital_identity",
+      "openhospital_dedup",
+      "openhospital_lab",
+      "openhospital_lab:same-name"
+    ],
+    "requires_site_bundle": true
+  },
+  "h30/ozone": {
+    "product": "Ozone",
+    "sites": [
+      "h30/H30-OZONE-P01",
+      "h30/H30-OZONE-P02",
+      "h30/H30-OZONE-P03",
+      "h30/H30-OZONE-P04",
+      "h30/H30-OZONE-P05",
+      "h30/H30-OZONE-P06"
+    ],
+    "components": "OpenMRS component 2.7.7",
+    "native_gui_selectors": [],
+    "requires_site_bundle": true
+  }
+}

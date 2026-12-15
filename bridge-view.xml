@@ -1,0 +1,14 @@
+<signal name="source_pins" label="核对的源码入口" digits="0" />
+<signal name="sites_intact" label="恢复文件完整的院区" digits="0" better="higher" />
+<signal name="files_intact" label="通过哈希的文件数" digits="0" />
+<signal name="archive_pins" label="历史校准归档" digits="0" />
+<signal name="control_passes" label="空操作如期独立判零" digits="0" better="higher" />
+<signal name="verified_cases" label="通过工程检查的入口" digits="0" better="higher" />
+<signal name="paired_profiles" label="指令相同的跨产品院型" digits="0" better="higher" />
+<signal name="project_copy_verified" label="共享盘归档通过" digits="0" better="higher" />
+<view headline="verified_cases control_passes sites_intact">
+  <chart phase="rollout" y="control_passes" ghost="false"/>
+  <stats of="source_pins sites_intact files_intact archive_pins"/>
+  <stats of="verified_cases paired_profiles project_copy_verified"/>
+  <text>无模型工程对照。空操作正确的独立分数为 0，历史正反例另以归档摘要核对。</text>
+</view>

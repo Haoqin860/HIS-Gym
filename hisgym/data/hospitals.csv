@@ -1,0 +1,55 @@
+site,environment,product,profile,profile_zh,original_cards,frozen_goals,frozen_instances,component_count,component_manifest_sha256
+dx24/carecode/com,dx24/carecode,CareCode OpenHMIS,community,一级／社区,23,6,6,4,c3eb39816ccc33f81f9ee77105ea15de0c0d2f33541b1e4d7a08ae336d990800
+dx24/carecode/mch,dx24/carecode,CareCode OpenHMIS,maternal_child,妇幼,21,6,6,4,2f4b9d21f97e0b44509cd9c0fedb3593400dc6a414145c0a0ab4a771973fc376
+dx24/carecode/reh,dx24/carecode,CareCode OpenHMIS,rehabilitation,康复,21,6,6,4,d782b0737c9508531215f45622fda6f4996a7ed12a903d170233849263bd610d
+dx24/carecode/sec,dx24/carecode,CareCode OpenHMIS,secondary,二级综合,17,6,6,4,7b571e62e38c67bcd7d719391e6724fc222447b027bd369ec35b73982bef805f
+dx24/carecode/tcm,dx24/carecode,CareCode OpenHMIS,traditional_medicine,中医,21,6,6,4,a43c67d47d71d0ac8f3e75e4ecbc6b3270422e6a4c9152a5b4daeb5e63fe078d
+dx24/carecode/ter,dx24/carecode,CareCode OpenHMIS,tertiary,三级综合,17,6,6,4,62ff5b3ff38b5cfd9ad6af9867067a47b12e407b6f97c0dcd4bce1f007b3321c
+dx24/gnuhealth/com,dx24/gnuhealth,GNU Health,community,一级／社区,12,23,23,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/gnuhealth/mch,dx24/gnuhealth,GNU Health,maternal_child,妇幼,16,26,29,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/gnuhealth/reh,dx24/gnuhealth,GNU Health,rehabilitation,康复,25,31,36,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/gnuhealth/sec,dx24/gnuhealth,GNU Health,secondary,二级综合,16,30,30,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/gnuhealth/tcm,dx24/gnuhealth,GNU Health,traditional_medicine,中医,18,27,29,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/gnuhealth/ter,dx24/gnuhealth,GNU Health,tertiary,三级综合,16,36,36,60,c60fc092389dee2b488a2a39ae1ee911f398269da45a5a1a3c000b8a42776965
+dx24/openclinicga/com,dx24/openclinicga,OpenClinic GA,community,一级／社区,33,6,6,248,12f13bbcf859e8e6fbe5fa8f0b333d044243294bde3fe86c7a70f3d946311a80
+dx24/openclinicga/mch,dx24/openclinicga,OpenClinic GA,maternal_child,妇幼,29,6,6,248,ebd22c8365af941b62044146a91a2a74e26cd55fed4f38a8ca76b67b60d2f741
+dx24/openclinicga/reh,dx24/openclinicga,OpenClinic GA,rehabilitation,康复,29,6,6,248,fe3254888bb6290dd32b87e2b3cb85e7558631d55a17d9779486ab8031e02562
+dx24/openclinicga/sec,dx24/openclinicga,OpenClinic GA,secondary,二级综合,25,6,6,248,66c56786e0fb5eae0945809dd2f2e37246df96e9cdf1dc2de32943e6e5e06a9d
+dx24/openclinicga/tcm,dx24/openclinicga,OpenClinic GA,traditional_medicine,中医,29,6,6,248,8027ac6632efa4d9c6f002701432efeb9404c1bc5de317a85b0bb758555771c4
+dx24/openclinicga/ter,dx24/openclinicga,OpenClinic GA,tertiary,三级综合,25,6,6,248,4734cbf04de5b8d59b959e0f7f4be3dec65e280bbaf7b872a69b504086ac1997
+dx24/openhis/com,dx24/openhis,OpenHIS,community,一级／社区,57,43,45,4,ed6ca529d74605d77a0cd8cf8cf72329ca6bcd0d76fe1929fbc9d45b2ad4a182
+dx24/openhis/mch,dx24/openhis,OpenHIS,maternal_child,妇幼,54,42,44,4,73343da5be3408df5940b6ae5e379621153741528bdb7ce5a5d74382628c0292
+dx24/openhis/reh,dx24/openhis,OpenHIS,rehabilitation,康复,54,42,44,4,73343da5be3408df5940b6ae5e379621153741528bdb7ce5a5d74382628c0292
+dx24/openhis/sec,dx24/openhis,OpenHIS,secondary,二级综合,61,48,51,4,73343da5be3408df5940b6ae5e379621153741528bdb7ce5a5d74382628c0292
+dx24/openhis/tcm,dx24/openhis,OpenHIS,traditional_medicine,中医,54,42,44,4,73343da5be3408df5940b6ae5e379621153741528bdb7ce5a5d74382628c0292
+dx24/openhis/ter,dx24/openhis,OpenHIS,tertiary,三级综合,55,43,45,4,73343da5be3408df5940b6ae5e379621153741528bdb7ce5a5d74382628c0292
+h30/H30-BAHMNI-P01,h30/bahmni,Bahmni,community,一级／社区,16,11,11,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-BAHMNI-P02,h30/bahmni,Bahmni,secondary,二级综合,32,28,28,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-BAHMNI-P03,h30/bahmni,Bahmni,tertiary,三级综合,39,32,32,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-BAHMNI-P04,h30/bahmni,Bahmni,traditional_medicine,中医,16,14,14,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-BAHMNI-P05,h30/bahmni,Bahmni,maternal_child,妇幼,19,17,17,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-BAHMNI-P06,h30/bahmni,Bahmni,rehabilitation,康复,20,18,18,7,614852700415975b0eb860733ad6d796bcb32bebafe9c283aad2c048a449ed3c
+h30/H30-MARLEY-P01,h30/marley,Marley,community,一级／社区,19,20,21,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-MARLEY-P02,h30/marley,Marley,secondary,二级综合,28,29,35,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-MARLEY-P03,h30/marley,Marley,tertiary,三级综合,28,29,32,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-MARLEY-P04,h30/marley,Marley,traditional_medicine,中医,28,29,30,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-MARLEY-P05,h30/marley,Marley,maternal_child,妇幼,28,29,30,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-MARLEY-P06,h30/marley,Marley,rehabilitation,康复,33,33,35,2,dbfad90723b80f9f74bf6d9793e61310e67dcab7cd9ffaa016caf9e90a5b67a8
+h30/H30-OPENHIS-P01,h30/openhis,OpenHIS,community,一级／社区,43,35,43,8,1f37da922ff130c364c0e5dcf63fdaed21b948423eea00bec54b575ad1399e9b
+h30/H30-OPENHIS-P02,h30/openhis,OpenHIS,secondary,二级综合,56,43,56,8,4985124519194697f5f042f66f72fe3b39bdcfbdb1e51a88c7d28a576a25e1bb
+h30/H30-OPENHIS-P03,h30/openhis,OpenHIS,tertiary,三级综合,61,48,61,8,1657ec76aca7a8f697fa3a381ab2e49d883456f5b362fd69b05df9a86b60b2cd
+h30/H30-OPENHIS-P04,h30/openhis,OpenHIS,traditional_medicine,中医,61,49,61,8,87f13ee28fc904b3eb48b0eb8177cf69cc3aac772e27d5ec7d7f7500e21a69fe
+h30/H30-OPENHIS-P05,h30/openhis,OpenHIS,maternal_child,妇幼,61,48,61,8,18ece3cde464ec249d0bc285b09fc118c44c28e644060879ee41811d2824d047
+h30/H30-OPENHIS-P06,h30/openhis,OpenHIS,rehabilitation,康复,57,45,57,8,c9723c616b17e76c380e42f716cdcb98a0b9df43b23e0e01dad915183eb46b6b
+h30/H30-OPENHOSPITAL-P01,h30/openhospital,OpenHospital,community,一级／社区,35,34,38,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OPENHOSPITAL-P02,h30/openhospital,OpenHospital,secondary,二级综合,42,39,44,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OPENHOSPITAL-P03,h30/openhospital,OpenHospital,tertiary,三级综合,42,39,44,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OPENHOSPITAL-P04,h30/openhospital,OpenHospital,traditional_medicine,中医,41,38,43,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OPENHOSPITAL-P05,h30/openhospital,OpenHospital,maternal_child,妇幼,42,40,44,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OPENHOSPITAL-P06,h30/openhospital,OpenHospital,rehabilitation,康复,41,38,43,1,35afb7833b78a98922080618c2c931337a56338fe33075e54191f2f68e55a2f5
+h30/H30-OZONE-P01,h30/ozone,Ozone,community,一级／社区,28,12,12,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e
+h30/H30-OZONE-P02,h30/ozone,Ozone,secondary,二级综合,40,20,20,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e
+h30/H30-OZONE-P03,h30/ozone,Ozone,tertiary,三级综合,45,19,19,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e
+h30/H30-OZONE-P04,h30/ozone,Ozone,traditional_medicine,中医,40,24,25,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e
+h30/H30-OZONE-P05,h30/ozone,Ozone,maternal_child,妇幼,42,9,9,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e
+h30/H30-OZONE-P06,h30/ozone,Ozone,rehabilitation,康复,40,6,6,7,cd45f447305b6771a77855177f2acbde28a57c88087635587dc589d71885007e

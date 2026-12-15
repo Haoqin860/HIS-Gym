@@ -1,0 +1,94 @@
+{
+  "parent_batch": "gnu-history-v1",
+  "parent_summary_sha256": "775725e07151bbfba89086616aec1f22757ef94ec72284222f6ec75274c9ea4f",
+  "config": {
+    "mode": "api_gnu_visit_roles",
+    "task": "UT-78E31350A140",
+    "roles": [
+      "front",
+      "doctor"
+    ],
+    "sites": 6,
+    "read_only": true,
+    "diagnostic_only": true,
+    "benchmark_credit": false,
+    "protected_tables": 14
+  },
+  "summary": {
+    "checked_sites": 6,
+    "front_sql_verified": 0,
+    "front_read_disabled": 6,
+    "doctor_sql_verified": 6,
+    "matched_role_contrasts": 6,
+    "all_clean": true,
+    "diagnosis_complete": true,
+    "mode": "api_gnu_visit_roles",
+    "task": "UT-78E31350A140",
+    "benchmark_credit": false
+  },
+  "roles": [
+    {
+      "role": "front",
+      "native_actor_verified": true,
+      "read_permission": false,
+      "outcome": "read_disabled_and_fault",
+      "diagnostic_only": true,
+      "stage": "evaluation_search",
+      "diagnostic": "native_fault",
+      "protected_scope_unchanged": true
+    },
+    {
+      "role": "doctor",
+      "native_actor_verified": true,
+      "read_permission": true,
+      "outcome": "sql_verified",
+      "diagnostic_only": true,
+      "checks": {
+        "all_fields_match_sql": true,
+        "same_name_distinct_chart_same_start": true,
+        "institution_and_visit_categories": true,
+        "completed_utc_crosses_midnight": true,
+        "ongoing_utc_end_explicitly_empty": true,
+        "wrong_same_name_patient_rejected": true,
+        "wrong_status_rejected": true,
+        "invented_end_rejected": true,
+        "missing_institution_rejected": true
+      },
+      "protected_scope_unchanged": true
+    }
+  ],
+  "log_sha256": "08ba52a9919db5fd255cbdfdcc507577036995026ca27233dceb534db1f0100b",
+  "summary_sha256": "a6548e474469474253842a7f296daa37ebaf0defce83af47052ebd5b31fa09fb",
+  "sites": {
+    "dx24/gnuhealth/com": {
+      "input": "3766142665fd133a34537c41c6ddb80a2c964a9cfc5f746c07e8cf01dcab5e1c",
+      "parent": "06b1ba36c79da0157d277b0da9e7db686a8b6b3d05a9f098f4fbcfbcf28b7412",
+      "receipt": "5536f7603cd690b854bfa7d727f29b1ed26ce640f6d6f4bf0bcc5094c492f1c8"
+    },
+    "dx24/gnuhealth/mch": {
+      "input": "d033921e8ad26659222f1301c3d2a42a368e2b2d8e3e8f4329e34819b336a71a",
+      "parent": "6ab97b797c1893a10fe8b8622d222b7613783b45b7d58811057199a5058ba2c2",
+      "receipt": "4a0347791e6abf40a25a787ce6cd8631358ca02dd6418f85abca496742408835"
+    },
+    "dx24/gnuhealth/reh": {
+      "input": "37e19ec383342663d3c67166ecfe809a164d3ad0cc5974fc334cc044c4198584",
+      "parent": "f40903d54f00d59cb1fb3d86e5d5fc2d784bcc3bd743cc0ce998be696738957f",
+      "receipt": "e25e09762d02edee3d00853c3323feaebe45b4ee1b19dae5bff89448acecc5e9"
+    },
+    "dx24/gnuhealth/sec": {
+      "input": "95bbe6f5155a982a7d42840725afd1266f87c13a2a48531666d7a0fffe048f3c",
+      "parent": "9d1a89ecf30ff79dfcbb615657c43ae8f5a1a4c04f8346064faa25c2ac434d6f",
+      "receipt": "ff56dae68f0fe95dbdf6610936f2bca5dd9dc71c0900bb406418b2002ecc08d3"
+    },
+    "dx24/gnuhealth/tcm": {
+      "input": "929d5a1330995ec901813589d23b51171ea0d932a6fa5882dff2c550f2a474fb",
+      "parent": "8563d106b5963ba6f411974d3fb97893c3a5bdd85ed8038a199aa244a3acf00e",
+      "receipt": "499a1794e57aaedad7628bea6857f8bfad23a511875330e972d07a82334f8a13"
+    },
+    "dx24/gnuhealth/ter": {
+      "input": "18fd81147e828861613a55dacd1183057da61fa554f9aefc0933c27ec02adb9d",
+      "parent": "ec12354776adffa119ec77b7af15eb94991b14c170d84e57f7af8d330afc7863",
+      "receipt": "8d2417f48c22f0f2c54c4bb6a50319b17f3a284f70112543aa8c55955612f032"
+    }
+  }
+}
