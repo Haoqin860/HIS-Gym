@@ -283,7 +283,8 @@ def install(site, password, demo, zone):
             check(frappe.has_permission(ENTRY, op, user=ACTOR), "posting_no_" + op)
         for model in ("User", "Patient", "Patient Encounter", "Journal Entry", "Payment Entry"):
             for op in ("write", "create", "submit", "delete"):
-                check(not frappe.has_permission(model, op, user=ACTOR), "posting_elevated_role")
+                label = model.lower().replace(" ", "_")
+                check(not frappe.has_permission(model, op, user=ACTOR), f"posting_elevated_{label}_{op}")
         stage("catalog", _seed, frappe, demo["records"])
     finally:
         frappe.destroy()
