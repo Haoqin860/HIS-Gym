@@ -31,26 +31,34 @@ def sql_fixture(r, db, *, authors=False):
     cols = [*r.rows[0], *adapter._TEMPLATE, *adapter._NULLS]
     assert len(set(cols)) == len(cols) == 35
     r.fields = {"oh_patient": cols, "oh_session_audit": ["SEA_US_ID_A"],
+                "oh_patient_consensus": list(adapter._CONSENSUS_COLUMNS),
                 "oh_user": ["US_ID_A", "US_LAST_LOGIN", "US_ACTIVE"]}
-    r.fields.update({f"t{i}": ["id"] for i in range(61)})
+    r.fields.update({f"t{i}": ["id"] for i in range(60)})
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("CREATE TABLE oh_user(US_ID_A TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE oh_patient (" + ",".join(c + " TEXT" for c in cols)
                + ", PRIMARY KEY(PAT_ID), FOREIGN KEY(PAT_CREATED_BY) REFERENCES oh_user(US_ID_A),"
                  " FOREIGN KEY(PAT_LAST_MODIFIED_BY) REFERENCES oh_user(US_ID_A))")
+    db.execute("CREATE TABLE oh_patient_consensus (PTC_ID INTEGER PRIMARY KEY, PTC_PAT_ID TEXT UNIQUE "
+               "REFERENCES oh_patient(PAT_ID), PTC_CONSENSUS INTEGER, PTC_SERVICE INTEGER,"
+               "PTC_CREATED_BY TEXT REFERENCES oh_user(US_ID_A), PTC_CREATED_DATE TEXT,"
+               "PTC_LAST_MODIFIED_BY TEXT REFERENCES oh_user(US_ID_A), PTC_LAST_MODIFIED_DATE TEXT,"
+               "PTC_ACTIVE INTEGER)")
     db.execute("INSERT INTO oh_user VALUES ('bootstrap')")
     author = "bootstrap" if authors else None
     db.execute("INSERT INTO oh_patient(PAT_ID,PAT_ACTIVE,PAT_DELETED,PAT_MOTH,PAT_FATH,PAT_ESTA,PAT_PTOGE,"
                "PAT_CREATED_BY,PAT_LAST_MODIFIED_BY,PAT_NOTE,PAT_TAXCODE,PAT_MOTH_NAME,PAT_ALLERGIES,"
                "PAT_PROFESSION,PAT_MAR_STAT) VALUES ('1','1','N','Y','N','N','N',?,?,"
                "'exclude','exclude','exclude','exclude','example','category')", (author, author))
+    db.execute("INSERT INTO oh_patient_consensus VALUES (70,'1',1,1,?,NULL,?,NULL,1)", (author, author))
 
     def snapshot():
         tables = {name: [] for name in r.fields}
-        tables["oh_patient"] = sorted(
-            (tuple(adapter._hex(v) if v is not None else None for v in row)
-             for row in db.execute("SELECT * FROM oh_patient")), key=repr,
-        )
+        for table in ("oh_patient", "oh_patient_consensus"):
+            tables[table] = sorted(
+                (tuple(adapter._hex(str(v)) if v is not None else None for v in row)
+                 for row in db.execute("SELECT * FROM " + table)), key=repr,
+            )
         return tables
 
     def execute(sql):
@@ -110,6 +118,10 @@ class OpenHospitalReader(unittest.TestCase):
                         ).fetchall(), [("0", "Y", 2), ("1", "N", 2)])
                         self.assertTrue({p["code"] for p in result["records"]}
                                         == {p["PAT_ID"] for p in r.rows[:2]})
+                        self.assertEqual(db.execute(
+                            "SELECT COUNT(*) FROM oh_patient JOIN oh_patient_consensus ON PTC_PAT_ID=PAT_ID "
+                            "WHERE PAT_ACTIVE='1' AND PTC_ACTIVE=1 AND PTC_CONSENSUS=0 AND PTC_SERVICE=0"
+                        ).fetchone(), (2,))
                         # Reducer wiring only. A real reference must read the two Swing forms.
                         for negative in (False, True):
                             answer = reply(result["records"], negative=negative)
@@ -144,6 +156,45 @@ class OpenHospitalReader(unittest.TestCase):
         r._sql = Mock()
         with self.assertRaisesRegex(ValueError, "oh_setup_readback"):
             r._derive_initial(source)
+
+    def test_settings_are_separate_protected_rows_without_positive_consent(self):
+        r = reader(1, 4)
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        src = sql_fixture(r, db, authors=True)
+        self.assertEqual(db.execute(
+            "SELECT PTC_CONSENSUS,PTC_SERVICE,PTC_ACTIVE FROM oh_patient_consensus ORDER BY PTC_ID"
+        ).fetchall(), [(1, 1, 1), (0, 0, 1), (0, 0, 1), (0, 0, 0)])
+        self.assertTrue(set(src["oh_patient_consensus"]) <= set(r.initial["oh_patient_consensus"]))
+        r._sql = Mock()
+        for change in ("UPDATE oh_patient_consensus SET PTC_SERVICE=1 WHERE PTC_ID=71",
+                       "DELETE FROM oh_patient_consensus WHERE PTC_ID=70",
+                       "DELETE FROM oh_patient_consensus WHERE PTC_ID=72"):
+            db.execute("SAVEPOINT trial")
+            db.execute(change)
+            with self.assertRaisesRegex(ValueError, "oh_consensus_readback"):
+                r._derive_initial(src)
+            self.assertFalse(r.verify()["preserved"])
+            db.execute("ROLLBACK TO trial")
+            db.execute("RELEASE trial")
+        self.assertTrue(r.verify()["preserved"])
+
+    def test_existing_settings_link_or_wrong_schema_stops_before_install(self):
+        r = reader()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        src = sql_fixture(r, db)
+        r._sql = Mock()
+        prior = list(src["oh_patient_consensus"][0])
+        prior[1] = adapter._hex(r.rows[0]["PAT_ID"])
+        changed = {**src, "oh_patient_consensus": [tuple(prior)]}
+        r.source_fingerprint = oh.digest(r.fixture_sha.encode() + oh.projection_bytes(changed))
+        with self.assertRaisesRegex(ValueError, "oh_consensus_collision"):
+            r._derive_initial(changed)
+        r.fields["oh_patient_consensus"].pop()
+        with self.assertRaisesRegex(ValueError, "oh_consensus_schema"):
+            r._derive_initial(changed)
+        r._sql.assert_not_called()
 
     def test_template_missing_or_code_collision_stops_before_insert(self):
         r = reader()
@@ -610,3 +661,17 @@ class OpenHospitalReader(unittest.TestCase):
             self.assertEqual(r._editor_failure(), "oh_editor_browser_only")
             handle.read.return_value = b"redacted\n at x.AdmittedPatientBrowser.reloadSelectedPatient"
             self.assertEqual(r._editor_failure(), "oh_editor_browser_only_trace_reload")
+
+    def test_constructor_diagnostics_never_echo_arbitrary_frames_or_text(self):
+        ctor = b"\n at org.isf.patient.gui.PatientInsertExtended.<init>(redacted)"
+        for trace, expected in (
+            (b"java.util.NoSuchElementException: redacted\n at java.util.Optional.get(redacted)" + ctor,
+             "_trace_missing_optional"),
+            (ctor + b"\nCaused by: java.lang.IllegalStateException\n at org.isf.patconsensus.manager.redacted",
+             "_trace_state_consensus"),
+            (b" at org.isf.patient.gui.PatientInsertExtended.getJProfessionPanel(redacted)" + ctor,
+             "_trace_profession"),
+            (b"redactedException\n at redacted.redacted" + ctor, "_trace_construct"),
+            (b"java.util.NoSuchElementException: redacted\n at java.util.Optional.get(redacted)", ""),
+        ):
+            self.assertEqual(adapter._editor_trace(trace), expected)

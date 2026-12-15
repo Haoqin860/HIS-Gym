@@ -33,6 +33,12 @@ class ViewTest(unittest.TestCase):
             r._form(clicks.append, {}, set())
 
     @patch("native_ext.party.time.sleep")
+    def test_no_raw_diagnostic(self, _):
+        raw = [{"name":"redacted","field_text_blank":3,"date_text_readable":"private",
+                 "date_unpaired":True,"code_text_narrow":67,"field_calendar_other":1}]
+        self.assertEqual(party._sanitized(raw),[{"field_text_blank":3,"field_calendar_other":1}])
+
+    @patch("native_ext.party.time.sleep")
     def test_redacted_error(self, _):
         r = party.Reader(Path(), Path(), 1, 4)
         r.date_format = "%m/%d/%Y"

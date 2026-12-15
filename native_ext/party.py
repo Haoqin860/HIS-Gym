@@ -7,6 +7,7 @@ may inspect visible control geometry. Every click and scroll uses the driver.
 from __future__ import annotations
 
 import time
+import json
 
 from pilot.runner import EpisodeError
 from . import gnuhealth as base
@@ -90,20 +91,39 @@ for (let n=iter.nextNode();n;n=iter.nextNode()){
         }
     }
 }
+// Only click an explicitly named, actually visible sidebar toggle while the
+// left navigation still takes space. A generic menu button is never sufficient.
+let widen=null;
+const rect=root.getBoundingClientRect();
+if(rect.left>115) {
+    for(const button of document.querySelectorAll('button,a[role=button]')) {
+        if(root.contains(button)||button.disabled) continue;
+        const label=[button.title,button.getAttribute('aria-label'),
+            button.getAttribute('data-original-title'),button.innerText];
+        if(!label.some(v=>/^(?:toggle|hide|collapse|show\/hide) (?:main )?(?:menu|side ?bar|navigation)\b/i.test((v||'').trim()))) continue;
+        const r=button.getBoundingClientRect(), x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);
+        const hit=document.elementFromPoint(x,y);
+        if(r.width && r.height && hit && button.contains(hit) && clip(button)){
+            widen={type:'click',x,y};break;
+        }
+    }
+}
 // Find the outer scroller via visible hit tests. A hit inside a phone
 // subtable is unsuitable even when the outer form is its ancestor.
-const areas=new Set();
-for (const a of root.querySelectorAll('div, section, form, main, fieldset')) {
+
+const containers=new Set(root.querySelectorAll('div, section, form, main, fieldset, .tab-content'));
+for(let ancestor=root; ancestor;ancestor=ancestor.parentElement) containers.add(ancestor);
+for (const a of containers) {
     const s=getComputedStyle(a), r=a.getBoundingClientRect();
     if (!r.width||!r.height||r.width<200||r.height<110||!clip(a)||
-        a.closest('table,.treeview,.dropdown-menu'))continue;
+        a.closest('.treeview,.dropdown-menu'))continue;
     const moreY=/auto|scroll/.test(s.overflowY) && a.scrollHeight>a.clientHeight+6;
     const moreX=/auto|scroll/.test(s.overflowX) && a.scrollWidth>a.clientWidth+6;
     if (!moreX&&!moreY) continue;
     for (const fx of [.04,.65,.25,.9]) {
         const x=Math.floor(r.left+fx*a.clientWidth), y=Math.floor(r.top+.42*a.clientHeight);
         const h=document.elementFromPoint(x,y);
-        if (!h||!a.contains(h)||h.closest('table,.treeview'))continue;
+        if (!h||!a.contains(h)||h.closest('.treeview,td[data-title],.dropdown-menu'))continue;
         if(moreY && a.scrollTop+a.clientHeight<a.scrollHeight-2) plan.push({x,y,dx:0,dy:215});
         if(moreX && a.scrollLeft+a.clientWidth<a.scrollWidth-2) plan.push({x,y,dx:220,dy:0});
         if(moreY && a.scrollTop>1) plan.push({x,y,dx:0,dy:-350});
@@ -111,7 +131,36 @@ for (const a of root.querySelectorAll('div, section, form, main, fieldset')) {
         break;
     }
 }
-return {values:[...values],flags:[...flags],plan};
+
+// This summary never contains a label, a DOM identifier, a row value or a
+// caller-supplied string. Only rendered labels and field boxes participate.
+const stats = {};
+const inc = k => stats[k]=Math.min(40,(stats[k]||0)+1);
+const inputs = [];
+for (const el of root.querySelectorAll('input:not([type=hidden]):not([type=password]),textarea,select')) {
+    const r=el.getBoundingClientRect();
+    if (!r.width||!r.height||!clip(el))continue;
+    const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    if (!hit || !(hit===el||el.contains(hit)||hit.contains(el))) continue;
+    const typ=el.type==='date'?'calendar':el.type==='text'?'text':el.type==='number'?'numeric':'other';
+    const result=el.value===''?'blank':el.clientWidth+2<el.scrollWidth?'narrow':values.has(el.value.trim())?'readable':'other';
+    inputs.push({r,typ,result});
+    inc('field_'+typ+'_'+result);
+}
+for (const el of root.querySelectorAll('label,.form-label,.control-label')) {
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height||!clip(el)||!painted(el,r))continue;
+    const t=el.innerText.trim();
+    const k=/^(?:(?:party |patient )?code|puid|party id|unique (?:id|identifier))\b/i.test(t)?'code':
+        /\b(?:date of birth|birth ?date|dob|born)\b/i.test(t)?'date':null;
+    if (!k)continue;
+    const toRight=inputs.filter(v=>v.r.left>=r.right-3 && v.r.left<r.right+145 &&
+        v.r.top<=r.top+.5*r.height && v.r.bottom>=r.top+.5*r.height)
+        .sort((a,b)=>a.r.left-b.r.left);
+    const v=toRight[0];
+    inc(k+'_'+(v?v.typ+'_'+v.result:'unpaired'));
+}
+return {values:[...values],flags:[...flags],plan,stats,widen};
 """
 
 
@@ -119,17 +168,26 @@ class Reader(base.Reader):
     def _form(self, perform, details, path):
         tried = set()
         flags = set()
+        seen=[]
         moves = 0
+        widened = False
         for turn in range(26):
-            time.sleep(0.32)
+            time.sleep(0.8 if turn in (0,1) else 0.45)
             ui = self._visible("form")
             path.update(ui.get("flags", ()))
             extra = self.gui.script(_PAINT)
             flags.update(extra["flags"])
+            stats=extra.get("stats",{})
+            if stats and stats not in seen:
+                seen.append(stats)
             base._collect(details, ui["values"] + extra["values"], self.date_format)
             if len(details) == 3:
                 return
             if turn < 2:
+                continue
+            if extra.get("widen") and not widened:
+                widened=True
+                perform(extra["widen"])
                 continue
             tab = next(
                 (
@@ -156,4 +214,17 @@ class Reader(base.Reader):
             moves += 1
         codes = ("input", "painted", "narrow", "obscured", "hscroll", "vscroll")
         suffix = "".join(x[0] for x in codes if x in flags) or "none"
+        if seen:
+            print("GNU_PARTY_WIDGETS",json.dumps(_sanitized(seen),sort_keys=True),flush=True)
         raise EpisodeError(base._missing(details, path) + "_" + suffix)
+
+
+
+def _sanitized(items):
+    labels={"field","code","date"}
+    kinds={"numeric","text","calendar","other"}
+    outcomes={"blank","narrow","readable","other"}
+    allowed={"_".join((label,k,r)) for label in labels for k in kinds for r in outcomes}
+    allowed.update({"code_unpaired","date_unpaired"})
+    return [{k:v for k,v in view.items() if k in allowed and type(v) is int and 0<v<=40}
+            for view in items[:10]]

@@ -37,7 +37,12 @@ _FLAGS = ("PAT_MOTH", "PAT_FATH", "PAT_ESTA", "PAT_PTOGE")
 _TEMPLATE = (*_FLAGS, "PAT_LEDU", "PAT_PROFESSION", "PAT_MAR_STAT", "PAT_BTYPE",
              "PAT_CREATED_BY", "PAT_LAST_MODIFIED_BY")
 _NULLS = ("PAT_NEXT_KIN", "PAT_PROFILE_PHOTO_ID", "PAT_ALLERGIES", "PAT_ANAMNESIS")
-_RECIPE = "S017-gui-v3-openhospital-4"
+_CODE_NAMESPACE = "S017-gui-v3-openhospital-4"
+_RECIPE = "S017-gui-v3-openhospital-5"
+_CONSENSUS = "oh_patient_consensus"
+_CONSENSUS_COLUMNS = ("PTC_ID", "PTC_PAT_ID", "PTC_CONSENSUS", "PTC_SERVICE",
+                      "PTC_CREATED_BY", "PTC_CREATED_DATE", "PTC_LAST_MODIFIED_BY",
+                      "PTC_LAST_MODIFIED_DATE", "PTC_ACTIVE")
 _STAMP = "2026-01-01 00:00:00"
 
 
@@ -283,7 +288,7 @@ def _check_pins():
 def _seed(profile, pattern):
     """Match the two-digit pilot width. Codes are independent of the contrast."""
     rows = []
-    codes = sorted(range(40, 100), key=lambda n: fingerprint([_RECIPE, VERSION, profile, n]))
+    codes = sorted(range(40, 100), key=lambda n: fingerprint([_CODE_NAMESPACE, VERSION, profile, n]))
     for i, case in enumerate(fixture(profile, pattern)):
         name, dob, tel = case["name"], case["birthDate"], case["telephone"]
         require(re.fullmatch(r"Case [a-zA-Z0-9]+", name)
@@ -328,6 +333,39 @@ def _template(columns, patients):
     return code, {k: chosen[k] for k in _TEMPLATE}
 
 
+def _consensus_seed(columns, old, patients, template):
+    """Pair each synthetic chart with its own native settings before any login.
+
+    Presence and consent are distinct. Never copy another chart's preferences,
+    grant consent, or let the read-only GUI create these records on demand.
+    """
+    require(len(columns) == len(_CONSENSUS_COLUMNS) and set(columns) == set(_CONSENSUS_COLUMNS),
+            "oh_consensus_schema")
+    ids = {_hex(row["PAT_ID"]) for row in patients}
+    last = 0
+    for raw in old:
+        require(raw[columns.index("PTC_PAT_ID")] not in ids, "oh_consensus_collision")
+        key = bytes.fromhex(raw[columns.index("PTC_ID")]).decode("ascii")
+        require(re.fullmatch("[0-9]+", key), "oh_consensus_key")
+        last = max(last, int(key))
+    queries, expected = [], list(old)
+    fields = ",".join(map(oh.identifier, _CONSENSUS_COLUMNS))
+    for index, row in enumerate(patients, 1):
+        key, pid = str(last + index), row["PAT_ID"]
+        queries.append(
+            f"INSERT INTO oh_patient_consensus ({fields}) "
+            f"SELECT {key},PAT_ID,0,0,PAT_CREATED_BY,PAT_CREATED_DATE,"
+            f"PAT_LAST_MODIFIED_BY,PAT_LAST_MODIFIED_DATE,PAT_ACTIVE FROM oh_patient WHERE PAT_ID={pid}"
+        )
+        values = dict(zip(_CONSENSUS_COLUMNS, (
+            _hex(key), _hex(pid), _hex("0"), _hex("0"), template["PAT_CREATED_BY"],
+            _hex(row["PAT_CREATED_DATE"]), template["PAT_LAST_MODIFIED_BY"],
+            _hex(row["PAT_LAST_MODIFIED_DATE"]), _hex(row["PAT_ACTIVE"]),
+        ), strict=True))
+        expected.append(tuple(values[k] for k in columns))
+    return queries, sorted(expected, key=repr)
+
+
 def _sql_phase(data):
     """Classify pinned calls in memory. No query fragments leave the adapter."""
     head = data[:128].lstrip().upper()
@@ -362,6 +400,67 @@ def _sql_reason(stderr):
         b"1451": "parent_referenced", b"1452": "foreign_key",
         b"2002": "socket", b"2013": "disconnected", b"4025": "check_constraint",
     }.get(match[1], "statement")
+
+
+def _editor_trace(tail):
+    """Classify only the last relevant Java stack, with no dynamic text in the result."""
+    anchors = list(re.finditer(rb"(?:PatientInsertExtended\.|AdmittedPatientBrowser\.)", tail))
+    if not anchors:
+        return "_trace_event" if b'Exception in thread "AWT-EventQueue-' in tail else ""
+    end = anchors[-1].end()
+    # Include nested causes printed after the constructor and long Spring stacks.
+    start = max(0, end - 32768, tail.rfind(b'Exception in thread "', 0, end))
+    stack = tail[start:end + 8192]
+    frame = ""
+    for marker, name in (
+        (b"org.isf.patconsensus.", "consensus"),
+        (b"PatientInsertExtended.getJConsensus", "consensus"),
+        (b"PatientInsertExtended.getJProfessionPanel", "profession"),
+        (b"PatientInsertExtended.getJMarital", "marital"),
+        (b"PatientInsertExtended.getJBirthDate", "birthdate"),
+        (b"PatientInsertExtended.calcAge", "age"),
+        (b"PatientInsertExtended.getJPhoto", "photo"),
+        (b"java.util.Optional.get(", "optional"),
+        (b"java.util.Optional.orElseThrow(", "optional"),
+    ):
+        if marker in stack:
+            frame = "_" + name
+            break
+    for marker, reason in (
+        (b"NoSuchElementException", "missing"),
+        (b"EmptyResultDataAccessException", "empty"),
+        (b"NonUniqueResultException", "multiple"),
+        (b"EntityNotFoundException", "entity"),
+        (b"ObjectNotFoundException", "entity"),
+        (b"LazyInitializationException", "lazy"),
+        (b"DataIntegrityViolationException", "integrity"),
+        (b"NumberFormatException", "number"),
+        (b"NullPointerException", "null"),
+        (b"MissingResourceException", "resource"),
+        (b"IllegalArgumentException", "argument"),
+        (b"IllegalStateException", "state"),
+        (b"DateTimeException", "datetime"),
+        (b"IndexOutOfBoundsException", "bounds"),
+        (b"ClassCastException", "cast"),
+        (b"AccessDeniedException", "denied"),
+        (b"SecurityException", "security"),
+        (b"UnsupportedOperationException", "unsupported"),
+        (b"UnsatisfiedLinkError", "link"),
+        (b"NoClassDefFoundError", "dependency"),
+        (b"ExceptionInInitializerError", "init"),
+        (b"SQLException", "sql"),
+        (b"DataAccessException", "data"),
+        (b"OHServiceException", "service"),
+    ):
+        if marker in stack:
+            return "_trace_" + reason + frame
+    if frame:
+        return "_trace" + frame
+    if b"AdmittedPatientBrowser.reloadSelectedPatient" in stack:
+        return "_trace_reload"
+    if b"PatientInsertExtended.<init>" in stack:
+        return "_trace_construct"
+    return ""
 
 
 def _read_form(payload):
@@ -523,6 +622,10 @@ class Reader(identity.Adapter):
             fresh = oh.sql_strings([row[k] for k in keys])
             statements.append(f"INSERT INTO oh_patient ({insert}) SELECT {fresh},{inherited},{nulls} "
                               f"FROM oh_patient WHERE PAT_ID={template_id}")
+        settings, expected_settings = _consensus_seed(
+            self.fields.get(_CONSENSUS, ()), source.get(_CONSENSUS, ()), self.rows, template
+        )
+        statements.extend(settings)
         self._sql(
             "START TRANSACTION; UPDATE oh_patient SET PAT_ACTIVE=0,PAT_DELETED='Y'; "
             + "; ".join(statements) + "; COMMIT;"
@@ -530,7 +633,9 @@ class Reader(identity.Adapter):
         actual = self._snapshot()
         installed = [row for row in actual["oh_patient"] if row[index] in new_ids]
         original = [row for row in actual["oh_patient"] if row[index] not in new_ids]
-        require({**actual, "oh_patient": original} == {**source, "oh_patient": sorted(archived, key=repr)},
+        require(actual.get(_CONSENSUS) == expected_settings, "oh_consensus_readback")
+        require({**actual, "oh_patient": original} ==
+                {**source, "oh_patient": sorted(archived, key=repr), _CONSENSUS: expected_settings},
                 "oh_setup_collateral")
         expected = []
         for row in self.rows:
@@ -551,6 +656,7 @@ class Reader(identity.Adapter):
         except ValueError as exc:
             safe = {"oh_helper_pin", "oh_cold_pin", "oh_patient_schema", "oh_seed_collision",
                     "oh_template_code", "oh_template_missing",
+                    "oh_consensus_schema", "oh_consensus_collision", "oh_consensus_key", "oh_consensus_readback",
                     "oh_setup_collateral", "oh_setup_readback", "oh_active_keys", "oh_setup_grants",
                     "oh_station_collateral"}
             raise EpisodeError(str(exc) if str(exc) in safe else "oh_restore_format") from None
@@ -726,32 +832,11 @@ class Reader(identity.Adapter):
                         tail = log.read(65536)
                 except OSError:
                     continue
-                if b"AdmittedPatientBrowser.reloadSelectedPatient" in tail:
-                    fallback = "_trace_reload"
-                elif b"PatientInsertExtended.<init>" in tail and not fallback:
-                    fallback = "_trace_construct"
-                elif b'Exception in thread "AWT-EventQueue-' in tail and not fallback:
-                    fallback = "_trace_event"
-                for marker, reason in (
-                    (b"NullPointerException", "null"),
-                    (b"MissingResourceException", "resource"),
-                    (b"IllegalArgumentException", "argument"),
-                    (b"DateTimeException", "datetime"),
-                    (b"IndexOutOfBoundsException", "bounds"),
-                    (b"EntityNotFoundException", "entity"),
-                    (b"ObjectNotFoundException", "entity"),
-                    (b"ClassCastException", "cast"),
-                    (b"DataAccessException", "data"),
-                    (b"AccessDeniedException", "denied"),
-                    (b"OHServiceException", "service"),
-                    (b"UnsatisfiedLinkError", "link"),
-                    (b"NoClassDefFoundError", "dependency"),
-                    (b"ExceptionInInitializerError", "init"),
-                    (b"SQLException", "sql"),
-                ):
-                    if any(b"PatientInsertExtended." in block[:4096] or b"AdmittedPatientBrowser." in block[:4096]
-                           for block in tail.split(marker)[1:]):
-                        return self._editor_gate + "_trace_" + reason
+                diagnostic = _editor_trace(tail)
+                if diagnostic and diagnostic not in {"_trace_construct", "_trace_reload", "_trace_event"}:
+                    return self._editor_gate + diagnostic
+                if diagnostic and fallback in {"", "_trace_event"}:
+                    fallback = diagnostic
         return self._editor_gate + fallback
 
     def _visible_profile(self):
