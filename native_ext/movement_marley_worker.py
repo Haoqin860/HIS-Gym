@@ -285,7 +285,27 @@ for(const c of all(control)){
             const indices=all(".grid-form-heading .grid-form-row-index",wrapper).filter(box);
             if(indices.length!==1) return {missing:"detail_index"};
             const index=indices[0];
-            if(!hit(index)) return move(index)?{action:move(index)}:{missing:"detail_covered"};
+            // Firefox may report scrollWidth > clientWidth for an inline
+            // ordinal without clipping the actual glyph. Check the painted
+            // text bounds and all three hit points, accepting transparent
+            // labels only when their immediate heading is the hit surface.
+            const heading=index.closest(".grid-form-heading");
+            const region=document.createRange();
+            region.selectNodeContents(index);
+            const rects=[...region.getClientRects()].filter(r=>r.width && r.height);
+            if(rects.length!==1) return {missing:"detail_glyph"};
+            const r=rects[0];
+            if(r.top<0 || r.bottom>innerHeight || r.left<0 || r.right>innerWidth)
+                return move(index)?{action:move(index)}:{missing:"detail_offscreen"};
+            let surface=index;
+            while(surface!==heading && getComputedStyle(surface).pointerEvents==="none")
+                surface=surface.parentElement;
+            const hits=[0.15,0.5,0.85].map(k=>document.elementFromPoint(
+                Math.floor(r.x+k*r.width),Math.floor(r.y+r.height/2)));
+            if(!hits.every(e=>e && (index.contains(e) || e===surface)))
+                return hits.some(e=>e?.id==="freeze")?{missing:"detail_backdrop"}
+                    :move(index)?{action:move(index)}
+                    :{missing:hits.some(e=>e && heading.contains(e))?"detail_inside":"detail_covered"};
             if(index.innerText.trim()!==String(cursor+1)) return {missing:"detail_heading"};
             const collapse=all(".grid-form-heading button.grid-collapse-row", wrapper)
                 .filter(e=>!e.disabled && click(e));
@@ -295,7 +315,7 @@ for(const c of all(control)){
             // ordinal, never the surrounding action buttons.
             if(!collapse.length && index.closest("a,button,[role=button],.row-actions,input,select"))
                 return {missing:"detail_unsafe_target"};
-            close=click(collapse[0]||index);
+            close=collapse.length?click(collapse[0]):click(surface,r);
             if(!close) return {missing:"detail_collapse"};
         }
         let bed,area;

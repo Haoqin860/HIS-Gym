@@ -300,6 +300,15 @@ class Matched(unittest.TestCase):
                         probe(0)["close"],
                     )
                 )
+                ordinal = page.locator(".grid-form-row-index")
+                ordinal.evaluate("e=>e.style.pointerEvents='none'")
+                self.assertTrue(page.evaluate(
+                    "a=>document.elementFromPoint(a.x,a.y).matches('.grid-form-heading')", probe(0)["close"]
+                ))
+                ordinal.evaluate("e=>e.style.pointerEvents=''")
+                page.locator("#freeze").evaluate("e=>e.style.zIndex='5'")
+                self.assertEqual(probe(0), {"missing": "detail_backdrop"})
+                page.locator("#freeze").evaluate("e=>e.style.zIndex=''")
                 page.locator(".grid-form-row-index").evaluate("e=>e.setAttribute('role','button')")
                 self.assertEqual(probe(0), {"missing": "detail_unsafe_target"})
                 page.locator(".grid-form-row-index").evaluate("e=>e.removeAttribute('role')")
