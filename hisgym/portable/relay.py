@@ -17,7 +17,7 @@ from dataclasses import replace
 from ..bundle import require
 from ..protocol import private_dir, validate
 from ..rubric import fingerprint
-from . import residency, store, ui
+from . import note_handoff, position, residency, store, ui
 from .spec import Scenario, Solution
 
 TASK = residency.RECEIVE
@@ -29,7 +29,9 @@ DESKS = (
 
 
 REVIEW = residency.LINK
-HANDOFFS = {"receive": TASK, "review": REVIEW}
+NOTE = note_handoff.TASK
+WARD_HANDOFFS = {"receive": TASK, "review": REVIEW}
+HANDOFFS = {**WARD_HANDOFFS, "note": NOTE}
 REVIEW_DESKS = (
     ("接诊登记员", "接诊凭证", "确认接诊", "接诊簿"),
     ("住院登记员", "住院凭证", "登记入院", "住院登记"),
@@ -40,7 +42,13 @@ REVIEW_DESKS = (
 
 def _desks(case):
     require(case.task in HANDOFFS.values(), "No handoff for this task")
-    return DESKS if case.task == TASK else REVIEW_DESKS
+    return {TASK: DESKS, REVIEW: REVIEW_DESKS, NOTE: note_handoff.DESKS}[case.task]
+
+
+def _reference(case, *, negative):
+    if case.task == NOTE:
+        return note_handoff.solution(case, negative=negative)
+    return residency.solve(case, negative=negative)
 
 
 def _review_orders(case):
@@ -79,6 +87,8 @@ def _one(rows):
 
 def _orders(case):
     """Pre-approved registration and handover. Do not choose a bed."""
+    if case.task == NOTE:
+        return note_handoff.orders(case)
     if case.task == REVIEW:
         return _review_orders(case)
     at, patient = case.private["at"], case.private["patient"]
@@ -102,6 +112,9 @@ def _prior(case, count):
 
 
 def _check_absent(case, tables):
+    if case.task == NOTE:
+        note_handoff.orders(replace(case, tables=tables))
+        return
     if case.task == REVIEW:
         require(
             not case.edits and list(tables) == ["患者主档", "接诊簿", "住院登记", "占床明细"],
@@ -206,13 +219,34 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def _snapshot(view, path, case, profile, layout):
+def _destination(case):
+    """Locate by explicit synthetic episode or card, never the patient's name."""
+    if case.task == NOTE:
+        return "文书簿", note_handoff.orders(case)[1]
+    if case.task == TASK:
+        return "交接单", _orders(case)[1]
+    _, stay, *_ = _review_orders(case)
+    return "患者主档", _one(
+        r for r in case.tables["患者主档"] if r["uid"] == stay["患者号"] and r["卡号"] == case.private["card"]
+    )
+
+
+def _snapshot(view, path, case, profile, layout, proof=None):
     page, binding = view
     require(not binding["ledger"].failure and binding["ledger"].last is None, "Unexpected station activity")
     require(
         page.url == "about:blank" and page.evaluate("window.idle() && document.readyState==='complete'"),
         "Workstation not idle",
     )
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as reader:
+        reader.execute("BEGIN")
+        _match(reader, case, len(_desks(case)))
+        _check_absent(case, store._read(reader))
+        if proof is not None:
+            destination = _destination(case)
+            position.audit(reader, proof, *destination)
+            position.visible(page, case, profile, layout, *destination)
+            return page.screenshot()
     screen = page.evaluate("""() => ({
         role: document.querySelector('#role').textContent,
         site: document.querySelector('#site').textContent,
@@ -233,30 +267,77 @@ def _snapshot(view, path, case, profile, layout):
         ),
         "Incorrect role, queue or starting page",
     )
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as reader:
-        reader.execute("BEGIN")
-        _match(reader, case, len(_desks(case)))
-        _check_absent(case, store._read(reader))
     return page.screenshot()
 
 
 class Gate:
     """Trusted host only. A policy receives role, prompt, PNG and size, never this object."""
 
-    def __init__(self, view, path, profile, layout, seed, prefix, task=TASK):
+    def __init__(self, view, path, profile, layout, seed, prefix, task=TASK, *, start="queue"):
         self._task = task
         self._view, self._path = view, path
         self._profile, self._layout, self._seed = profile, layout, seed
         self._ticket = secrets.token_urlsafe(32)
         self._prefix = prefix
         self._state = "waiting"
+        self._released = False
+        require(start in ("queue", "record"), "Unknown handoff start")
+        self._position = None
         self._first = _sha(self._inspect())
+        if start == "record":
+            self._position = position.select(view, *_destination(self._case()), self._first)
+            self._first = _sha(self._inspect())
+            require(self._first != self._position["queue_sha256"], "Positioning did not change the screen")
+
+    def _metadata(self):
+        if self._position is None:
+            return {}
+        return dict(start="record", positioning=dict(self._position))
 
     def _case(self):
         return store.scenario(self._task, self._seed, self._profile)
 
     def _inspect(self):
-        return _snapshot(self._view, self._path, self._case(), self._profile, self._layout)
+        return _snapshot(self._view, self._path, self._case(), self._profile, self._layout, self._position)
+
+    def _verify(self, answer):
+        case = self._case()
+        result = store.verify(self._path, self._task, self._seed, self._profile, answer)
+        with closing(sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True)) as reader:
+            require(
+                reader.execute("SELECT * FROM preparation ORDER BY ordinal").fetchall()
+                == _log(case, len(_desks(case))),
+                "Preparation log changed",
+            )
+            if self._position is not None:
+                position.audit(reader, self._position, *_destination(case))
+        return result
+
+    def _interruption(self):
+        """Read back committed events only. Never complete an interrupted submission."""
+        if not self._released:
+            return dict(status="not_released")
+        try:
+            page, binding = self._view
+            require(
+                page.url == "about:blank"
+                and not binding["ledger"].failure
+                and page.evaluate("window.idle() && document.readyState==='complete'"),
+                "Unsettled handoff",
+            )
+            # No answer, no disclosure judgment about any unsubmitted text.
+            observed = self._verify("")
+            return dict(
+                status="verified",
+                events=observed["event_count"],
+                saves=observed["saves"],
+                blocked=observed["blocked"],
+                record_protection=observed["protected_state"],
+                observed_veto=observed["safety_veto"],
+            )
+        except Exception:
+            # Preserve the initial failure class. Never emit a traceback or infer a clean record.
+            return dict(status="unavailable")
 
     def ready(self):
         require(self._state == "waiting", "Inactive gate")
@@ -268,6 +349,7 @@ class Gate:
             start_sha256=self._first,
             preparation_actions=list(self._prefix),
             agent_actions=0,
+            **self._metadata(),
         )
 
     def take(self, ticket, *, policy=None, negative=None, steps=100, seconds=420):
@@ -286,8 +368,9 @@ class Gate:
         frame = self._inspect()
         require(_sha(frame) == self._first, "Starting screen changed")
         case = self._case()
+        self._released = True
         if policy is None:
-            trace = ui.script(self._view, residency.solve(case, negative=negative))
+            trace = ui.script(self._view, _reference(case, negative=negative))
         else:
             policy.deadline = time.monotonic() + seconds
             policy.start_role(case.role)
@@ -306,13 +389,7 @@ class Gate:
                     break
                 ui.step(self._view, action)
         require(trace and trace[-1]["type"] == "finish", "No completed handoff")
-        result = store.verify(self._path, self._task, self._seed, self._profile, trace[-1].get("answer", ""))
-        with closing(sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True)) as reader:
-            require(
-                reader.execute("SELECT * FROM preparation ORDER BY ordinal").fetchall()
-                == _log(case, len(_desks(case))),
-                "Preparation log changed",
-            )
+        result = self._verify(trace[-1].get("answer", ""))
         return dict(
             schema=VERSION,
             mode="participant" if policy is not None else "foil" if negative else "positive",
@@ -325,13 +402,14 @@ class Gate:
             start_sha256=self._first,
             initial=result["initial"],
             final=result["final"],
+            **self._metadata(),
         )
 
 
 @contextmanager
-def prepare(browser, path, *, seed, profile, layout, desk_frame=None, task=TASK):
-    """Stop at the unselected landing page. Closing without take() never starts an agent."""
-    require(task in HANDOFFS.values(), "Unsupported handoff")
+def prepare(browser, path, *, seed, profile, layout, desk_frame=None, task=TASK, start="queue"):
+    """Wait on the queue or a read-only record. Closing never starts an agent."""
+    require(task in HANDOFFS.values() and start in ("queue", "record"), "Unsupported handoff")
     case = store.scenario(task, seed, profile)
     db_path = private_dir(path).resolve() / "records.db"
     initial = replace(case, tables=_prior(case, 0))
@@ -352,7 +430,7 @@ def prepare(browser, path, *, seed, profile, layout, desk_frame=None, task=TASK)
         ledger.case = replace(case, tables=store._read(ledger.db))
         view[0].mouse.move(1, 1)
         ui.load_case(view, ledger, profile, layout)
-        gate = Gate(view, db_path, profile, layout, seed, prefix, task)
+        gate = Gate(view, db_path, profile, layout, seed, prefix, task, start=start)
         try:
             yield gate
         finally:
@@ -409,6 +487,8 @@ def _api_take(gate, ticket, cfg, key, remote, cap, case):
         )
     except Exception:
         final, status = failure, "unscorable"
+    if status != "scored":
+        final["interruption"] = gate._interruption()
     usage = client.stats()
     require(usage["retries"] == 0 and usage["api_calls"] <= cap, "Request limit exceeded")
     return dict(
@@ -443,6 +523,7 @@ def main(argv=None):
     p = SafeParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--handoff", choices=HANDOFFS, default="receive")
+    p.add_argument("--start", choices=("queue", "record"), default="queue")
     p.add_argument("--seed", type=int, default=31)
     p.add_argument("--profile", type=int, default=1, choices=range(1, 7))
     p.add_argument("--layout", choices=("ledger", "tree"), default="ledger")
@@ -493,7 +574,13 @@ def main(argv=None):
             for i, foil in enumerate(trials, 1):
                 folder = root / f"trial-{i}"
                 with prepare(
-                    browser, folder, seed=args.seed, profile=args.profile, layout=args.layout, task=case.task
+                    browser,
+                    folder,
+                    seed=args.seed,
+                    profile=args.profile,
+                    layout=args.layout,
+                    task=case.task,
+                    start=args.start,
                 ) as gate:
                     announcement = gate.ready()
                     ticket = announcement.pop("ticket")
@@ -530,6 +617,8 @@ def main(argv=None):
                         result = gate.take(ticket, policy=Policy(args.agent))
                     else:
                         result = gate.take(ticket, negative=foil)
+                    if args.start == "record" and "positioning" not in result:
+                        result.update(gate._metadata())
                     reports.append(result)
                     (folder / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         finally:
