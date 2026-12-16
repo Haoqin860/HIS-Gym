@@ -1,6 +1,6 @@
 {
-  "family": "reschedules",
+  "family": "reservations",
   "selectors": [
-    "reschedules:marley-p01-retime"
+    "reservations:marley-p01-reserve"
   ]
 }
