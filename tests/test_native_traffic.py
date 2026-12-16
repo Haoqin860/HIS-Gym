@@ -278,3 +278,101 @@ class ArchiveLookup(unittest.TestCase):
         self.assertEqual(audit.selected(inventory, "sample"), ["a", "c", "d"])
         with self.assertRaises(ValueError):
             audit.selected(inventory, "some")
+
+
+class PublicProjection(unittest.TestCase):
+    def setUp(self):
+        from tools import verify_traffic as v
+
+        d = TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name).resolve()
+        c, _ = example(self.root)
+        self.cases = {"example": c}
+        self.v = v
+        self.run = "00112233-4455-6677-abcd-001122334455"
+        data = audit.aggregate([[audit.replay(self.root / str(i), c, i) for i in range(3)]])
+        self.cfg = dict(
+            schema=audit.SCHEMA,
+            mode="all",
+            source="a" * 40,
+            scripts={n: v.digest(v.ROOT / n) for n in v.FILES},
+            registry=v.qualification.PIN,
+            inputs="b" * 64,
+            roster=fingerprint(list(self.cases)),
+            planned=1,
+            arms=16,
+        )
+        self.products = {"marley": data}
+        self.issues = []
+        self.summary = audit.total(self.products, 1)
+        for name, mock in (
+            ("inventory", v.qualification),
+            ("_inputs", v.study_plan),
+            ("complete", audit),
+            ("_cases", v),
+        ):
+            bound = patch.object(
+                mock, name, return_value=self.cfg["inputs"] if name == "_inputs" else self.cases
+            )
+            bound.start()
+            self.addCleanup(bound.stop)
+
+    def _extract(self):
+        v = self.v
+        obj = dict(config=self.cfg, issues=self.issues, products=self.products, summary=self.summary)
+        events = [("TRACE_CONFIG", self.cfg)]
+        for product, r in self.products.items():
+            events.append(
+                ("TRACE_PRODUCT", dict(product=product, **{k: x for k, x in r.items() if k != "arms"}))
+            )
+            events.extend(("TRACE_VARIANT", dict(product=product, **z)) for z in r["arms"])
+        events.extend(("TRACE_ISSUE", z) for z in self.issues)
+        events.extend(
+            [
+                ("TRACE_SUMMARY", dict(self.summary, sha256=fingerprint(obj))),
+                ("BENCHMARK_STORAGE", v._archive(obj)),
+            ]
+        )
+        raw = "".join(label + " " + json.dumps(o, sort_keys=True) + "\n" for label, o in events).encode()
+        return v.reconstruct(self.run, raw, v._digest(raw))
+
+    def test_reproduce_aggregate_and_reject_omissions(self):
+        v = self.v
+        proof = self._extract()
+        self.assertEqual(v.validate(proof, current=True), self.summary)
+        for change in (
+            lambda d: d["archive"].update(bytes=4),
+            lambda d: d["config"].update(inputs="c" * 64),
+            lambda d: d.update(issues=[{"error": "other"}]),
+            lambda d: d["members"].pop(),
+            lambda d: d["summary"].update(model_requests=1),
+            lambda d: d["products"]["marley"]["arms"].pop(),
+        ):
+            w = deepcopy(proof)
+            change(w)
+            with self.assertRaises(ValueError):
+                v.validate(w, current=True)
+        f = self.root / "series"
+        f.mkdir()
+        put(f / (self.run + ".json"), proof)
+        pins = self.root / "pins.json"
+        p = {self.run: dict(full=True, log=proof["log_sha256"], proof=fingerprint(proof))}
+        put(pins, p)
+        self.assertEqual(v.collection(f, pins=pins), (proof, []))
+        p[self.run]["full"] = False
+        put(pins, p)
+        with self.assertRaises(ValueError):
+            v.collection(f, pins=pins)
+
+    def test_unreadable_candidate_stays_in_the_denominator(self):
+        self.products = {}
+        self.issues = [dict(selector="example", error="ValueError", trial=1, location="native_traffic:1")]
+        self.summary = audit.total({}, 1)
+        proof = self._extract()
+        self.assertEqual(self.v.validate(proof)["missing"], 1)
+        with self.assertRaises(ValueError):
+            self.v.validate(proof, current=True)
+        self.issues[0]["location"] = "private-path"
+        with self.assertRaises(ValueError):
+            self._extract()

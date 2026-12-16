@@ -233,9 +233,13 @@ class RecordedVision(vision.Vision):
         )
 
 
+def _track(case):
+    return "portable" if case["family"] == "portable" else "native"
+
+
 def _policies(case, stages):
     for fmt, manual, window in ARMS:
-        card = study_plan.guide(dict(manual=manual, track="native", product=case["product"]))
+        card = study_plan.guide(dict(manual=manual, track=_track(case), product=case["product"]))
         client = RecordedVision(fmt, window)
         policy = takeover.GuardedPolicy(
             None, client=client, roles=[x["role"] for x in stages], case=case, guide=card
@@ -247,6 +251,29 @@ def _policies(case, stages):
 def replay(folder, case, i):
     """Return private counters and hashes for a complete, independently sealed control."""
     stages, steps = _check_episode(folder, case, i)
+
+    def frame(step, idx, stage, role):
+        png = _regular(folder, f"frame-{idx:04}.png").read_bytes()
+        return png, _action(step, idx, stage, role, png)
+
+    return _run(case, stages, steps, frame)
+
+
+def worksheet(case, layout, images, actions):
+    """Run the same wire checks on an independently matched public Chromium trace."""
+    require(
+        len(images) == len(actions) and 1 <= len(images) <= BUDGET["steps"], "Wrong worksheet frame count"
+    )
+    spec = dict(product=layout, family="portable", stage=fingerprint([case.role, case.prompt]))
+    return _run(
+        spec,
+        [dict(role=case.role, instruction=case.prompt)],
+        actions,
+        lambda action, i, *_: (images[i], action),
+    )
+
+
+def _run(case, stages, steps, frame):
     policies = list(_policies(case, stages))
     stage = 0
     previous = []
@@ -262,11 +289,11 @@ def replay(folder, case, i):
         require(stage < len(stages), "Action after final role")
         role = stages[stage]["role"]
         instruction = stages[stage]["instruction"]
-        png = _regular(folder, f"frame-{idx:04}.png").read_bytes()
+        png, action = frame(step, idx, stage, role)
+        tag = hashlib.sha256(png).hexdigest()
         w, h = _size(png)
-        action = _action(step, idx, stage, role, png)
         if not previous:
-            opened.append(step["sha256"])
+            opened.append(tag)
             for policy, _, _ in policies:
                 policy.start_role(role)
         expected = (expected + [base64.b64encode(png).decode("ascii")])[-max(WINDOWS) :]
@@ -284,7 +311,7 @@ def replay(folder, case, i):
             observed = policy.choose(role, instruction, png, (w, h))
             _same(observed, action)
             require(policy.client.expected is None, "No outbound body")
-        frames.append(step["sha256"])
+        frames.append(tag)
         dimensions.append((w, h))
         screen_bytes.append(len(png))
         replies.append(len(json.dumps(action, ensure_ascii=False, separators=(",", ":")).encode()))
@@ -525,7 +552,7 @@ def _check_region(d, cases):
         )
         by_arm[(fmt, manual, w)] = row
         if manual:
-            guide = study_plan.guide(dict(track="native", manual=True, product=cases[0]["product"]))
+            guide = study_plan.guide(dict(track=_track(cases[0]), manual=True, product=cases[0]["product"]))
             # The text is embedded in a second JSON string before transmission.
             addition = len(json.dumps(json.dumps("\nUI guide. " + guide, ensure_ascii=False)[1:-1])) - 2
             base = by_arm[(fmt, False, w)]
