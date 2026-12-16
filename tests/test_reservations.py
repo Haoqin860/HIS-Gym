@@ -235,7 +235,7 @@ class Desk(unittest.TestCase):
         )
         entry = dict(
             name="b",
-            _comments='[{"name": "c"}]',
+            _comments=json.dumps([dict(comment=title + " - Demo", by=m.ACTOR, name="c")]),
             owner=m.ACTOR,
             modified_by=m.ACTOR,
             subject=title + " - Demo",
@@ -257,6 +257,8 @@ class Desk(unittest.TestCase):
             reference_name="b",
             status="Linked",
             subject=entry["subject"],
+            content=entry["subject"],
+            owner=m.ACTOR,
             sender=m.ACTOR,
             communication_date=q["start"],
             name="c",
@@ -350,6 +352,17 @@ class Desk(unittest.TestCase):
             self.assertFalse(m._timeline_index(alt))
             self.assertEqual("unsafe", m.transitions(self.trace, alt))
             self.assertEqual("index", m._related(alt, self.q))
+        for field, value in (("comment", "rogue"), ("by", "other"), ("name", "d"), ("extra", 1)):
+            bad = deepcopy(self.added)
+            event = bad[m.EVENT]["b"]
+            data = json.loads(event["_comments"])
+            data[0][field] = value
+            event["_comments"] = json.dumps(data)
+            self.assertEqual("unsafe", m.transitions(self.trace, bad))
+        for field in ("content", "sender", "owner", "reference_name"):
+            bad = deepcopy(self.added)
+            bad[m.HISTORY]["c"][field] = "other"
+            self.assertEqual("unsafe", m.transitions(self.trace, bad))
         t = self.trace
         for altered in (
             t[:-3] + t[-2:],

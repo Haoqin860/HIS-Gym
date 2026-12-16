@@ -352,19 +352,29 @@ def _trace_label(trace, added, facts, status):
 
 
 def _timeline_index(added):
-    # Require exactly the one native communication and no extra key, message
-    # text, duplicate reference or additional recipient in the display cache.
+    # Exact native v15 snapshot (frappe/core/doctype/comment/comment.py,
+    # update_comment_in_doc). Its event counter stores the system title,
+    # sender and internal name. Never allow a free-text comment or a second key.
     if len(added[EVENT]) != 1 or len(added[HISTORY]) != 1:
         return False
     event, row = next(iter(added[EVENT].items()))
     key, msg = next(iter(added[HISTORY].items()))
+    title = row.get("subject")
+    if not (
+        type(title) is str
+        and title
+        and title == row.get("description") == msg.get("subject") == msg.get("content")
+    ):
+        return False
+    cached = title[:97] + "..." if len(title) > 100 else title
     return (
         type(key) is str
         and bool(key)
         and key == msg.get("name")
         and row.get("name") == msg.get("reference_name") == event
         and msg.get("reference_doctype") == "Event"
-        and row.get("_comments") == json.dumps([{"name": key}])
+        and msg.get("sender") == msg.get("owner") == ACTOR
+        and row.get("_comments") == json.dumps([{"comment": cached, "by": ACTOR, "name": key}])
     )
 
 
