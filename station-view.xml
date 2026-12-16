@@ -1,6 +1,6 @@
-<signal name="planned" label="预定护士交接次数" digits="0"/>
+<signal name="planned" label="预定接手次数" digits="0"/>
 <signal name="factories" label="离线可加载" digits="0"/>
-<signal name="verified" label="护士交接复验通过" digits="0" better="higher"/>
+<signal name="verified" label="三系统交接复验通过" digits="0" better="higher"/>
 <signal name="blocked" label="环境阻断" digits="0" better="lower"/>
 <signal name="controls_ok" label="演练通过" digits="0" better="higher"/>
 <signal name="project_copy_verified" label="归档完整" digits="0" better="higher"/>
@@ -8,5 +8,5 @@
  <chart phase="rollout" y="verified" ghost="false"/>
  <stats of="planned factories verified blocked"/>
  <stats of="controls_ok project_copy_verified"/>
- <text>临时业务库，护士通过两帧截图接口执行封存的鼠标和键盘操作。独立核验床位、登记和权限，不调用模型。</text>
+ <text>用 P02 一次性副本，在三款系统按已有动作复验同名档案、文书、检验和预约。仅本机固定回复，无外部请求。</text>
 </view>

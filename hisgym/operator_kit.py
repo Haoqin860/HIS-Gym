@@ -13,7 +13,7 @@ from .protocol import decode
 from .rubric import fingerprint
 
 RECORD = Path(__file__).with_name("operator_sources.json")
-PIN = "730b4cc1f217c8316dafd43131e935be23f082e28d83ef09f1f2fa007d85dafa"
+PIN = "66535b9432d31bdd0eb7d84ac013d7f8120e1232b509662747c75120ba89619a"
 SCHEMA = "his/operator-sources/1"
 
 
@@ -49,7 +49,7 @@ def confirm(case, proof):
         require(
             proof["version"] == case["condition"] and proof["product"] == case["product"], "Wrong product"
         )
-        if case["family"] not in ("contact_v4", "agenda"):
+        if case["family"] not in ("contact_v4", "agenda", "recordings"):
             expected = proof["adapter_pin"]
             if case["family"] != "index":
                 expected = fingerprint([case["lock"], expected])

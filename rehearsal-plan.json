@@ -1,13 +1,12 @@
 {
-  "kit": "730b4cc1f217c8316dafd43131e935be23f082e28d83ef09f1f2fa007d85dafa",
+  "kit": "66535b9432d31bdd0eb7d84ac013d7f8120e1232b509662747c75120ba89619a",
   "selectors": [
-    "occupancies:marley-p03-admit",
-    "occupancies:marley-p03-transfer",
-    "occupancies:marley-p04-admit",
-    "occupancies:marley-p04-transfer",
-    "occupancies:marley-p05-admit",
-    "occupancies:marley-p05-transfer",
-    "occupancies:marley-p06-admit",
-    "occupancies:marley-p06-transfer"
+    "index:gnuhealth-p02-c01",
+    "index:marley-p02-c01",
+    "index:openhospital-p02-c01",
+    "recordings:marley-p02",
+    "recordings:openhospital-p02",
+    "reservations:gnuhealth-p02-reserve",
+    "reservations:marley-p02-reserve"
   ]
 }

@@ -303,6 +303,10 @@ def _live(request, case, m, factory, stack):
         _, order, pin, _, _ = m._binding(name)
         m._mobile(project, order)
         require(pin["initial_sha256"] == case["initial"], "Wrong order")
+    if case["family"] == "recordings":
+        pin = m.preflight(project, name)
+        require(pin["adapter_sha256"] == case["adapter_sha256"] and pin["initial_sha256"] == case["initial"],
+                "Wrong original record")
     if case["family"] == "agenda":
         require(m.preflight(project, name)["adapter_sha256"] == case["adapter_sha256"], "Wrong calendar")
     require(type(request["manual"]) is bool, "Invalid guide condition")

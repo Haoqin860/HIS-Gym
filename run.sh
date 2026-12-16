@@ -5,4 +5,4 @@ umask 077
 export TZ=Asia/Shanghai
 export PYTHONDONTWRITEBYTECODE=1
 export TOKENIZERS_PARALLELISM=false
-exec python3 -u -m tools.nurse_loopback
+exec python3 -u -m tools.native_delivery
