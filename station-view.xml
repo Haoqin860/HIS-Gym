@@ -1,9 +1,9 @@
-<signal name="scheduled" label="预先指定题卡" digits="0"/>
-<signal name="matched" label="原卡与来源一致" digits="0" better="higher"/>
-<signal name="unresolved" label="尚未证实" digits="0" better="lower"/>
-<signal name="complete" label="满足静态前提" digits="0" better="higher"/>
-<view headline="complete matched">
- <chart phase="rollout" y="matched" ghost="false"/>
- <stats of="scheduled matched unresolved"/>
- <text>仅比较临床文书与检验录入的已封存来源和字段。未启动应用，无法据此认定可在界面完成。</text>
+<signal name="scheduled" label="还原计划" digits="0"/>
+<signal name="verified" label="已核对状态" digits="0" better="higher"/>
+<signal name="unresolved" label="未完成" digits="0" better="lower"/>
+<signal name="complete" label="两次状态一致的题卡" digits="0" better="higher"/>
+<view headline="complete verified">
+ <chart phase="rollout" y="verified" ghost="false"/>
+ <stats of="scheduled verified unresolved"/>
+ <text>仅比较独立临时库中两次原始状态及完整约束。未进入业务界面或登录。</text>
 </view>

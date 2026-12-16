@@ -1,1 +1,1 @@
-{"plan":[{"phase":"preflight","of":1,"unit":"checks"},{"phase":"rollout","of":12,"unit":"bindings"},{"phase":"export","of":1,"unit":"checks"}]}
+{"plan": [{"phase": "preflight", "of": 1, "unit": "checks"}, {"phase": "rollout", "of": 24, "unit": "databases"}, {"phase": "export", "of": 1, "unit": "checks"}]}
