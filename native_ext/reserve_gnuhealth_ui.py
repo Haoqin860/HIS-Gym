@@ -15,7 +15,7 @@ _FORM = (
     + r"""
 const field=arguments[2], wanted=arguments[3];
 if(mode==="create"){
-    if(!filter) return null;
+    if(filter || !all('input[name=appointment_date]',root).some(target)) return null;
     for (const re of [/^create a new record$/i,/^new(?: record)?$/i]){
         const choices=all("button,a,[role=button]",root).filter(e=>target(e)&&!e.closest(".tab-domain,.treeview,.dropdown-menu")&&
             [e.title,e.innerText,e.getAttribute("aria-label"),e.getAttribute("data-original-title")]
@@ -132,8 +132,27 @@ class Desk(retime.Desk):
             raise
 
     def _reserve(self, perform, q, negative):
-        self._queue()
+        # The appointment tree is editable. New in list view opens a grid
+        # row without a full two-clock editor. Switch before creating anything.
+        rows = self._queue()
+        if not rows[0]["selected"]:
+            perform(rows[0]["action"])
+        _wait(
+            lambda: [i for i, r in enumerate(self.probe("rows") or []) if r["selected"]] == [0],
+            "reserve_first_selection",
+        )
+        perform(_wait(lambda: self.probe("switch"), "reserve_switch"))
+        _wait(lambda: self.clock("start") and self.clock("end"), "reserve_existing_form", 7)
         perform(_wait(lambda: self.widget("create"), "reserve_new"))
+        _wait(
+            lambda: (
+                not self.widget("read", "patient")
+                and not self.widget("read", "name")
+                and self.widget("entry", "patient")
+            ),
+            "reserve_blank",
+            7,
+        )
         for field, value in (("patient", q["patient"]), ("healthprof", q["doctor"])):
             perform(_wait(lambda: self.widget("entry", field), "reserve_field_" + field))
             perform({"type": "press", "key": "Ctrl+a"})

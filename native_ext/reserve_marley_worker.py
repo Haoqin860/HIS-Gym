@@ -692,6 +692,8 @@ if(mode==="diagnose"){
         all(document,".awesomplete li").some(visible)?"suggestions":"",
         all(document,"[data-fieldname="+(field||"patient")+"] input").some(visible)?"control":"",
         all(document,".datepicker").some(box)?"picker":"",
+        all(document,"[data-fieldname="+(field||"patient")+"] input").some(e=>visible(e)&&e.value===value)?"typed":"",
+        all(document,"[data-fieldname="+(field||"patient")+"] input").some(e=>visible(e)&&document.activeElement===e)?"focus":"",
         /not found|missing/i.test(label)?"missing":"",
         /not available|unavailable/i.test(label)?"unavailable":""
     ].filter(Boolean).join("_")||"none";
@@ -720,9 +722,14 @@ if(mode==="picked"){
     return group.some(g=>all(g,".control-value,.like-disabled-input").some(e=>visible(e)&&text(e)===value))?{shown:true}:null;
 }
 if(mode==="select"){
-    const options=all(pane,".awesomplete li,ul[role=listbox] li").filter(e=>shown(e)&&visible(e)&&
-        e.innerText.split(/[\n\t]+/).some(s=>s.trim()===value));
-    return options.length===1?click(options[0]):null;
+    if(!item||!visible(item)||item.value!==value||item.scrollLeft!==0||document.activeElement!==item)return null;
+    const menu=item.closest(".awesomplete")||item.parentElement;
+    const options=all(menu,"li").filter(e=>shown(e)&&visible(e)&&
+        (e.innerText.split(/[\n\t]+/).some(s=>s.trim()===value)
+         ||all(e,"strong,b").some(node=>visible(node)&&text(node)===value)));
+    if(options.length===1)return click(options[0]);
+    // Desk validates an exact typed Link on Tab, including when a picker is absent.
+    return !all(menu,"li").some(shown)?{type:"press",key:"Tab"}:null;
 }
 return null;
 """
