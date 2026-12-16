@@ -1,7 +1,13 @@
 {
   "kit": "730b4cc1f217c8316dafd43131e935be23f082e28d83ef09f1f2fa007d85dafa",
   "selectors": [
-    "occupancies:marley-p02-admit",
-    "occupancies:marley-p02-transfer"
+    "occupancies:marley-p03-admit",
+    "occupancies:marley-p03-transfer",
+    "occupancies:marley-p04-admit",
+    "occupancies:marley-p04-transfer",
+    "occupancies:marley-p05-admit",
+    "occupancies:marley-p05-transfer",
+    "occupancies:marley-p06-admit",
+    "occupancies:marley-p06-transfer"
   ]
 }
