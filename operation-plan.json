@@ -1,0 +1,7 @@
+{
+  "family": "recordings",
+  "selectors": [
+    "recordings:marley-p02",
+    "recordings:openhospital-p02"
+  ]
+}

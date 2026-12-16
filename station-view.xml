@@ -1,9 +1,13 @@
-<signal name="scheduled" label="还原计划" digits="0"/>
-<signal name="verified" label="已核对状态" digits="0" better="higher"/>
-<signal name="unresolved" label="未完成" digits="0" better="lower"/>
-<signal name="complete" label="两次状态一致的题卡" digits="0" better="higher"/>
-<view headline="complete verified">
- <chart phase="rollout" y="verified" ghost="false"/>
- <stats of="scheduled verified unresolved"/>
- <text>仅比较独立临时库中两次原始状态及完整约束。未进入业务界面或登录。</text>
+<signal name="planned_cells" label="计划校准组合" digits="0" />
+<signal name="verified_sources" label="站点与来源通过" digits="0" better="higher" />
+<signal name="verified_controls" label="界面与独立判分一致" digits="0" better="higher" />
+<signal name="blocked" label="未入场" digits="0" better="lower" />
+<signal name="confirmed" label="正例、反例、重置均通过" digits="0" better="higher" />
+<signal name="verified_pairs" label="同指令档案编辑配对" digits="0" better="higher" />
+<signal name="project_copy_verified" label="归档完整" digits="0" better="higher" />
+<view headline="confirmed verified_controls">
+  <chart phase="rollout" y="verified_controls" ghost="false"/>
+  <stats of="planned_cells verified_sources verified_controls blocked"/>
+  <stats of="confirmed project_copy_verified"/>
+  <text>脚本校准全程不调用模型。正例及复验为 100 分，近错反例须严格判零。</text>
 </view>
