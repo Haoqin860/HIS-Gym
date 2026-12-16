@@ -137,27 +137,45 @@ def match(project, product, i, materials):
         release = project.parent / "yangwang" / FROZEN / "runtime"
         paths = []
         candidates = []
-        for base in sorted(release.glob("marley-w[0-9]*")):
+        aliases = 0
+        skipped = 0
+        waves = sorted(release.glob("marley-w[0-9]*"), key=lambda f: (f.name != "marley-w5", f.name))
+        for base in waves:
             if not re.fullmatch("marley-w[0-9]+", base.name):
                 continue
             folder = base / "operator-private/fixtures" / h
             if not folder.is_dir():
                 continue
             for f in sorted(folder.glob("*/native.sql.gz")):
-                require(
-                    f.resolve().is_relative_to(folder.resolve())
-                    and f.resolve().is_relative_to(release.resolve()),
-                    "site_path",
+                # A different wave may contain a link to the original site folder.
+                # Skip unrelated links without reading them. A binding still needs
+                # both the exact historical receipt and the exact card identity.
+                target = f.resolve()
+                owned = target.is_relative_to(folder.resolve()) and target.is_relative_to(release.resolve())
+                same_site = (
+                    target.is_relative_to(release.parent.resolve())
+                    and h in target.parts
+                    and target.name == "native.sql.gz"
                 )
+                addressed = target.name == pin and target.is_relative_to(project.parent.resolve())
+                if not (owned or same_site or addressed) or not target.is_file():
+                    skipped += 1
+                    continue
                 candidates.append(f)
-                if digest(f) == pin:
-                    paths.append(f)
+                if digest(target) == pin:
+                    if any(existing.samefile(target) for existing in paths):
+                        aliases += 1
+                    else:
+                        paths.append(f)
         blob_file = (
             project / "benchmarks/his-gym-preflight-assets-20261201/source-material/objects" / pin[:2] / pin
         )
         obj = blob_file.is_file() and digest(blob_file) == pin
         details.update(
             has_source=bool(candidates),
+            aliases=aliases,
+            skipped=skipped,
+            candidates=len(candidates),
             one_cold=len(paths) == 1,
             archive_object=obj,
             wave5=any(f.parents[4].name == "marley-w5" for f in paths),
@@ -217,7 +235,7 @@ def main():
     emit(phase="preflight", step=0, of=1, unit="checks")
     print(
         "PROFILE_CONFIG",
-        json.dumps(dict(version=2, revision=os.environ["ORX_COMMIT"], planned=12, services=0, requests=0)),
+        json.dumps(dict(version=3, revision=os.environ["ORX_COMMIT"], planned=12, services=0, requests=0)),
     )
     try:
         materials = sources(PROJECT)
