@@ -1,6 +1,6 @@
 {
   "schema": "his/operator-sources/1",
-  "registry": "c3dbcbc0ac955dcbb65d22b99c570b1db3ad12965eb5548dd24f1a60c3962974",
+  "registry": "f5e0f86e27f389cad722839edf59b1411707ebadbebd2394d812774888902356",
   "groups": {
     "1dbaeea6ce8694403f1b11e9d48e96bec2b72a22d15b514a9ebe0be52a34d2a7": {
       "version": null,
@@ -727,6 +727,17 @@
       "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
       "files": 46,
       "tree_sha256": "cce72575eaec82d255750b8a91803f7ec2b25e942b57d59473b9fbe55f814534"
+    },
+    "52f9fa056792e1e7f3e226a2e9f1584466bcb8739684b19bfc427c0dacb5f85a": {
+      "version": "namesakes-1",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_pin": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "revision": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "family": "index",
+      "product": "gnuhealth",
+      "pilot_revision": "92019e258f1367b84896cb6d3e8d9113632c90a2",
+      "files": 32,
+      "tree_sha256": "cb774998078dcb93cce8c76e148dfb47d01296c479fe7faa8197ca1d05c909d3"
     },
     "d02b76a97307e2a2db8651c5b83325bea482c8cce40e7ac1c583940836004588": {
       "version": "namesakes-1",

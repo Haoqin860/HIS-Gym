@@ -18,7 +18,17 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import comparisons, event_groups, sensitivity, study_native, vision
+from . import (
+    comparisons,
+    event_groups,
+    identity_sets,
+    joint_success,
+    read_evidence,
+    sensitivity,
+    study_native,
+    vision,
+    write_evidence,
+)
 from . import study_plan as plan
 from .bundle import digest, require
 from .portable import store, ui
@@ -264,14 +274,25 @@ def _reservation(row, previous):
     return dict(attempt=row["id"], previous=previous)
 
 
-def _result(row, reservation, folder, b, seeds, kind):
+def _result(row, reservation, folder, b, seeds, kind, *, support=None):
     path = folder / "evidence"
     usage = None
     if kind == "reported":
         summary = read(path / "summary.json")
         outcome, usage = _outcome(row, summary, b, seeds)
         if row["track"] == "portable" and summary["status"] != "environment_error":
-            ui.recheck(path, summary)
+            verified = ui.recheck(path, summary)
+            # Only the post-seal analysis supplies a collector. Never gate the
+            # original score, credentialed run, checkpoint or seal on a script.
+            if support is not None:
+                readers, writers = support
+                reading = row["task"] in read_evidence.read_tasks()
+                if reading and readers is not None and outcome["score"] == 1:
+                    case = store.scenario(row["task"], _seed(row, seeds), row["profile"])
+                    readers[row["id"]] = read_evidence.check(path / "records.db", case, verified)
+                elif not reading and writers is not None:
+                    case = store.scenario(row["task"], _seed(row, seeds), row["profile"])
+                    writers[row["id"]] = write_evidence.check(path / "records.db", case, verified)
     else:
         require(kind in {"interrupted", "exception"}, "Unknown trial kind")
         outcome = _missing(row, "environment_error")
@@ -290,7 +311,7 @@ def _result(row, reservation, folder, b, seeds, kind):
     )
 
 
-def _read_prefix(study, job, ticket, *, kit=None, deep=False):
+def _read_prefix(study, job, ticket, *, kit=None, deep=False, support=None):
     """Only an exact prefix is valid. A reservation with no result is consumed."""
     b = _binding(study, job, ticket)
     seeds = _seed_map(study)
@@ -316,7 +337,7 @@ def _read_prefix(study, job, ticket, *, kit=None, deep=False):
             "Mismatched trial record",
         )
         if deep:
-            current = _result(row, reservation, folder, b, seeds, result["kind"])
+            current = _result(row, reservation, folder, b, seeds, result["kind"], support=support)
             require(_same(current, result), "Result or private evidence changed")
             if row["track"] == "native" and result["kind"] == "reported":
                 replay.append((row["selector"], folder / "evidence"))
@@ -551,8 +572,8 @@ def _totals(records):
     return totals
 
 
-def _manifest(study, job, ticket, kit, *, close=False, sealing=False):
-    records, prev, unfinished = _read_prefix(study, job, ticket, kit=kit, deep=True)
+def _manifest(study, job, ticket, kit, *, close=False, sealing=False, support=None):
+    records, prev, unfinished = _read_prefix(study, job, ticket, kit=kit, deep=True, support=support)
     if unfinished:
         require(close and sealing, "Interrupted attempt requires explicit closure")
         row = study["schedule"][len(records)]
@@ -597,16 +618,30 @@ def seal(study, job, ticket, *, kit=None, close=False):
         )
 
 
-def verify(study, job, receipt, *, kit=None):
+def verify(study, job, receipt, *, kit=None, _support=None, _writes=None):
+    """Only expose diagnostics once the entire original seal has matched."""
+    targets = (_support, _writes)
+    for collector in targets:
+        if collector is not None:
+            require(type(collector) is dict and not collector, "Expected an empty evidence collector")
+    require(_support is None or _support is not _writes, "Expected distinct evidence collectors")
+    support = None
+    if any(t is not None for t in targets):
+        support = tuple({} if t is not None else None for t in targets)
     saved = read(job / SEAL)
     require(fingerprint(saved) == receipt, "Wrong receipt commitment")
-    data = _manifest(study, job, saved["ticket"], kit, close=bool(saved["blocked"]))
+    data = _manifest(study, job, saved["ticket"], kit, close=bool(saved["blocked"]), support=support)
     require(_same(data, saved), "Evidence changed since sealing")
+    if support is not None:
+        for target, confirmed in zip(targets, support, strict=True):
+            if target is not None:
+                target.update(confirmed)
     return data
 
 
 def analyse(study, job, receipt, *, kit=None, draws=10_000):
-    data = verify(study, job, receipt, kit=kit)
+    support, writes = {}, {}
+    data = verify(study, job, receipt, kit=kit, _support=support, _writes=writes)
     analysis = comparisons.summarise(study["schedule"], data["outcomes"], draws=draws)
     return dict(
         receipt=receipt,
@@ -614,13 +649,23 @@ def analyse(study, job, receipt, *, kit=None, draws=10_000):
         deployment=read(job / "binding.json")["deployment"],
         usage=data["usage"],
         analysis=analysis,
-        event_sensitivity=event_groups.review(analysis, draws=draws) if study["cohort"] in plan.NATIVE else None,
+        event_sensitivity=event_groups.review(analysis, draws=draws)
+        if study["cohort"] in plan.NATIVE
+        else None,
         practice_sensitivity=sensitivity.replay(study, data["outcomes"], draws=draws),
+        joint=joint_success.summarise(study["schedule"], data["outcomes"]),
+        identity=identity_sets.summarise(study, data["outcomes"]),
+        writes=write_evidence.replay(study, (data["outcomes"], writes)),
+        read_sensitivity=read_evidence.replay(study, (data["outcomes"], support), draws=draws),
     )
 
 
 def compare(study, left, right, *, kit=None, draws=10_000):
-    data = [verify(study, p, r, kit=kit) for p, r in (left, right)]
+    support, writes = [{}, {}], [{}, {}]
+    data = [
+        verify(study, p, r, kit=kit, _support=support[i], _writes=writes[i])
+        for i, (p, r) in enumerate((left, right))
+    ]
     a, b = [read(p / "binding.json") for p, r in (left, right)]
     require(
         a["deployment"] != b["deployment"]
@@ -634,8 +679,16 @@ def compare(study, left, right, *, kit=None, draws=10_000):
         left=dict(receipt=left[1], deployment=a["deployment"]),
         right=dict(receipt=right[1], deployment=b["deployment"]),
         analysis=analysis,
-        event_sensitivity=event_groups.review(analysis, draws=draws) if study["cohort"] in plan.NATIVE else None,
+        event_sensitivity=event_groups.review(analysis, draws=draws)
+        if study["cohort"] in plan.NATIVE
+        else None,
         practice_sensitivity=sensitivity.replay(study, *(d["outcomes"] for d in data), draws=draws),
+        joint=joint_success.summarise(study["schedule"], *(d["outcomes"] for d in data)),
+        identity=identity_sets.summarise(study, *(d["outcomes"] for d in data)),
+        writes=write_evidence.replay(study, *((d["outcomes"], writes[i]) for i, d in enumerate(data))),
+        read_sensitivity=read_evidence.replay(
+            study, *((d["outcomes"], support[i]) for i, d in enumerate(data)), draws=draws
+        ),
     )
 
 

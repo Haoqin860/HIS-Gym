@@ -1,0 +1,102 @@
+{
+  "gnuhealth": [
+    20,
+    20,
+    20
+  ],
+  "gnuhealth:no-show": [
+    11,
+    11,
+    11
+  ],
+  "marley": [
+    6,
+    6,
+    6
+  ],
+  "marley:p02-contact": [
+    6,
+    6,
+    6
+  ],
+  "marley:p03-contact": [
+    6,
+    6,
+    6
+  ],
+  "marley:p04-contact": [
+    6,
+    6,
+    6
+  ],
+  "marley:p05-contact": [
+    6,
+    6,
+    6
+  ],
+  "marley:p06-contact": [
+    6,
+    6,
+    6
+  ],
+  "marley_note": [
+    7,
+    7,
+    7
+  ],
+  "openhospital": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:p02-contact": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:p03-contact": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:p04-contact": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:p05-contact": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:p06-contact": [
+    8,
+    8,
+    8
+  ],
+  "openhospital:patient-identity": [
+    8,
+    8,
+    8
+  ],
+  "openhospital_dedup": [
+    8,
+    8,
+    8
+  ],
+  "openhospital_identity": [
+    8,
+    8,
+    8
+  ],
+  "openhospital_lab": [
+    24,
+    24,
+    37
+  ],
+  "openhospital_lab:same-name": [
+    24,
+    24,
+    24
+  ]
+}

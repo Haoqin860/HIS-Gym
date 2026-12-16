@@ -132,8 +132,8 @@ input, select {
   background: white; color: var(--ink); border: 1px solid #99b0bd; border-radius: 3px;
   width: 100%; min-width: 0; padding: 6px 10px; height: 38px; font-size: 16px;
 }
-/* Keep native controls pixel-stable as the option popup opens. */
-select { border-radius: 0 }
+/* Avoid subpixel corner changes when Chromium repaints an active field. */
+input:focus, select { border-radius: 0 }
 select:has(option:checked[value=""]) { color: var(--sub) }
 option { color: var(--ink) }
 /* Keep native options in the page's screenshot and pointer coordinate space. */

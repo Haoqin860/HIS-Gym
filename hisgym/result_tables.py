@@ -7,7 +7,7 @@ import math
 import tempfile
 from pathlib import Path
 
-from . import event_groups, study_plan
+from . import event_groups, identity_sets, joint_success, read_evidence, study_plan, write_evidence
 from .bundle import digest, require
 from .rubric import fingerprint
 
@@ -209,6 +209,12 @@ def build(data):
     sources = [("full", data["analysis"])]
     schema = data["analysis"]["schema"]
     require(schema in (ONE, TWO), "Unsupported study analysis")
+    if data.get("joint") is not None:
+        tables.update(joint_success.tables(data["joint"], data["analysis"]["planned"], paired=schema == TWO))
+    if data.get("identity") is not None:
+        tables.update(identity_sets.tables(data["identity"], data["analysis"]["planned"], paired=schema == TWO))
+    if data.get("writes") is not None:
+        tables.update(write_evidence.tables(data["writes"], data["analysis"]["planned"], paired=schema == TWO))
     supplement = data.get("practice_sensitivity")
     if supplement is not None:
         require(
@@ -218,6 +224,44 @@ def build(data):
             "Inconsistent sensitivity denominator",
         )
         sources.append(("practice_sensitivity", supplement["analysis"]))
+    evidence = data.get("read_sensitivity")
+    if evidence is not None:
+        bands = read_evidence.BANDS
+        arms = ("model",) if schema == ONE else ("left", "right")
+        n = evidence["read_planned"]
+        require(
+            not data.get("event_sensitivity")
+            and evidence["schema"] == read_evidence.SCHEMA
+            and evidence["probe_sha256"] == read_evidence.PROBE_SHA256
+            and 0 < n <= evidence["planned"] == data["analysis"]["planned"]
+            and set(evidence["views"]) == set(read_evidence.VIEWS),
+            "Inconsistent read sensitivity plan",
+        )
+        counts = {}
+        for r in evidence["tasks"]:
+            key = (r["arm"], r["task"])
+            require(
+                key not in counts
+                and key[0] in arms
+                and key[1] in read_evidence.read_tasks()
+                and set(r) == {"arm", "task", "planned", "valid", "strict", *bands}
+                and all(type(r[c]) is int and r[c] >= 0 for c in ("valid", "strict", "planned", *bands))
+                and sum(r[c] for c in bands) == r["strict"] <= r["valid"] <= r["planned"]
+                and r["planned"] > 0,
+                "Invalid read evidence counts",
+            )
+            counts[key] = r["planned"]
+        for arm in arms:
+            require(
+                sum(c for (a, _), c in counts.items() if a == arm) == n
+                and all(counts.get((arm, t)) == c for (_, t), c in counts.items()),
+                "Missing read task or arm",
+            )
+        tables["read_evidence"] = evidence["tasks"]
+        for view in read_evidence.VIEWS:
+            analysis = evidence["views"][view]
+            require(analysis["planned"] == evidence["planned"], "A read view dropped attempts")
+            sources.append((view, analysis))
     for view, analysis in sources:
         require(analysis["schema"] == schema, "Inconsistent analysis")
         if schema == ONE:
