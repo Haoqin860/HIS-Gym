@@ -376,3 +376,38 @@ class PublicProjection(unittest.TestCase):
         self.issues[0]["location"] = "private-path"
         with self.assertRaises(ValueError):
             self._extract()
+
+
+class DatedSample(unittest.TestCase):
+    def test_historical_display_only_satisfies_the_exact_earlier_sampling_roster(self):
+        from copy import deepcopy
+
+        from tools import verify_traffic as v
+
+        cfg = dict(mode="sample", registry="f5e0f86e27f389cad722839edf59b1411707ebadbebd2394d812774888902356")
+        now = v.qualification.inventory()
+        before = deepcopy(now)
+        snapshot = v._historical_members(now, cfg, current=False)
+        key = "index:marley-p01-c04"
+        self.assertEqual([k for k in snapshot if snapshot[k] != now[k]], [key])
+        self.assertEqual(snapshot[key]["run"], "4878a9e5-6c1a-4b5e-a0b7-13ddbba1d7a4")
+        self.assertEqual(
+            fingerprint(snapshot[key]), "946cee710481aea57d1f7b85b9fc7f1f130b9c1ca75a92d475d67cb22ac9eae3"
+        )
+        self.assertEqual(now, before)
+        for mode, registry, current in (
+            ("sample", cfg["registry"], True),
+            ("all", cfg["registry"], False),
+            ("sample", v.qualification.PIN, False),
+        ):
+            self.assertIs(
+                v._historical_members(now, dict(mode=mode, registry=registry), current=current), now
+            )
+        now[key]["points"] = [100, 1, 100]
+        with self.assertRaises(ValueError):
+            v._historical_members(now, cfg, current=False)
+        data = v.qualification.evidence()
+        held = next(x for x in data["withheld"] if x["reason"] == "earlier_user_date_display")
+        held["initial"] = "0" * 64
+        with patch.object(v.qualification, "evidence", return_value=data), self.assertRaises(ValueError):
+            v._historical_members(before, cfg, current=False)

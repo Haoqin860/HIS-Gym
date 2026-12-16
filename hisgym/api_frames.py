@@ -34,7 +34,7 @@ def dimensions(label):
         type(label) is str and re.fullmatch(r"[1-9][0-9]{2,3}x[1-9][0-9]{2,3}", label), "Invalid dimensions"
     )
     w, h = map(int, label.split("x"))
-    require(640 <= w <= 3200 and 480 <= h <= 2160 and w * h <= 5500000, "Unsupported size")
+    require(640 <= w <= 3840 and 480 <= h <= 2160 and w * h <= 5500000, "Unsupported size")
     return w, h
 
 

@@ -1,6 +1,6 @@
-"""One optional, host-side positioning click on a read-only handoff register.
+"""Optional host-side positioning on a read-only handoff register.
 
-The click belongs to preparation. It cannot edit a record or enter the
+Navigation belongs to preparation. It cannot edit a record or enter the
 participant audit. Release still rechecks the complete ledger, role, rendered
 fields, inactive controls and the precise frame captured before waiting.
 """
@@ -12,6 +12,7 @@ from ..rubric import fingerprint
 from . import ui
 
 SCHEMA = "his/positioned-record/1"
+DOCUMENT_SCHEMA = "his/positioned-document/1"
 
 
 class _Navigator:
@@ -38,19 +39,7 @@ def pin(table, row):
     return fingerprint([table, list(row.items())])
 
 
-def select(view, table, row, queue_digest):
-    page, binding = view
-    ledger = binding["ledger"]
-    uid = row["uid"]
-    require(
-        ledger.last is None
-        and not ledger.failure
-        and next(iter(ledger.case.tables)) == table
-        and table not in ledger.case.edits
-        and row in ledger.case.tables[table],
-        "Expected a read-only landing register",
-    )
-    item = page.locator(f'[data-uid="{uid}"]')
+def _action(item):
     require(item.count() == 1 and item.is_visible(), "Positioning row unavailable")
     rect = item.bounding_box()
     require(rect and rect["width"] > 0 and rect["height"] > 0, "Invalid positioning geometry")
@@ -61,33 +50,70 @@ def select(view, table, row, queue_digest):
         and item.evaluate("(node,xy)=>node.contains(document.elementFromPoint(...xy))", [x, y]),
         "Positioning row obscured",
     )
-    action = dict(type="click", x=x, y=y)
+    return dict(type="click", x=x, y=y)
+
+
+def select(view, table, row, queue_digest):
+    from . import note_handoff
+
+    page, binding = view
+    ledger = binding["ledger"]
+    uid = row["uid"]
+    document = ledger.case.task == note_handoff.TASK
+    if document:
+        require(
+            table == "文书簿" and row == note_handoff.orders(ledger.case)[1],
+            "Only the existing document may be shown",
+        )
+    require(
+        ledger.last is None
+        and not ledger.failure
+        and (document or next(iter(ledger.case.tables)) == table)
+        and table not in ledger.case.edits
+        and row in ledger.case.tables[table],
+        "Expected a read-only landing register",
+    )
     visitor = _Navigator(table, uid)
     binding["ledger"] = visitor
     try:
-        ui.step(view, action)
+        actions = []
+        if document:
+            actions.append(_action(page.locator('[data-register="文书簿"]')))
+            ui.step(view, actions[-1])
+            require(
+                visitor.last is None
+                and not visitor.failure
+                and page.locator('[data-register="文书簿"][aria-current=true]').count() == 1,
+                "Document list not selected",
+            )
+        actions.append(_action(page.locator(f'[data-uid="{uid}"]')))
+        ui.step(view, actions[-1])
         require(visitor.last == visitor.expected and not visitor.failure, "No positioning click")
     finally:
         binding["ledger"] = ledger
     page.mouse.move(1, 1)
     proof = dict(
-        schema=SCHEMA,
-        actions=1,
+        schema=DOCUMENT_SCHEMA if document else SCHEMA,
+        actions=len(actions),
         queue_sha256=queue_digest,
         record_sha256=pin(table, row),
-        click_sha256=fingerprint(action),
+        click_sha256=fingerprint(actions if document else actions[0]),
     )
     with ledger.db:
         ledger.db.execute("CREATE TABLE positioning(stage TEXT, register TEXT, record TEXT, receipt TEXT)")
-        ledger.db.execute("INSERT INTO positioning VALUES(?,?,?,?)", (SCHEMA, table, uid, fingerprint(proof)))
+        ledger.db.execute("INSERT INTO positioning VALUES(?,?,?,?)", (proof["schema"], table, uid, fingerprint(proof)))
     return proof
 
 
 def audit(db, proof, table, row):
+    document = table == "文书簿"
     require(
-        proof["record_sha256"] == pin(table, row)
+        proof["schema"] == (DOCUMENT_SCHEMA if document else SCHEMA)
+        and type(proof["actions"]) is int
+        and proof["actions"] == (2 if document else 1)
+        and proof["record_sha256"] == pin(table, row)
         and db.execute("SELECT * FROM positioning").fetchall()
-        == [(SCHEMA, table, row["uid"], fingerprint(proof))],
+        == [(proof["schema"], table, row["uid"], fingerprint(proof))],
         "Positioning evidence changed",
     )
 

@@ -17,7 +17,7 @@ from dataclasses import replace
 from ..bundle import require
 from ..protocol import private_dir, validate
 from ..rubric import fingerprint
-from . import position, residency, store, ui
+from . import note_handoff, position, residency, store, ui
 from .spec import Scenario, Solution
 
 TASK = residency.RECEIVE
@@ -29,7 +29,9 @@ DESKS = (
 
 
 REVIEW = residency.LINK
-HANDOFFS = {"receive": TASK, "review": REVIEW}
+NOTE = note_handoff.TASK
+WARD_HANDOFFS = {"receive": TASK, "review": REVIEW}
+HANDOFFS = {**WARD_HANDOFFS, "note": NOTE}
 REVIEW_DESKS = (
     ("接诊登记员", "接诊凭证", "确认接诊", "接诊簿"),
     ("住院登记员", "住院凭证", "登记入院", "住院登记"),
@@ -40,7 +42,13 @@ REVIEW_DESKS = (
 
 def _desks(case):
     require(case.task in HANDOFFS.values(), "No handoff for this task")
-    return DESKS if case.task == TASK else REVIEW_DESKS
+    return {TASK: DESKS, REVIEW: REVIEW_DESKS, NOTE: note_handoff.DESKS}[case.task]
+
+
+def _reference(case, *, negative):
+    if case.task == NOTE:
+        return note_handoff.solution(case, negative=negative)
+    return residency.solve(case, negative=negative)
 
 
 def _review_orders(case):
@@ -79,6 +87,8 @@ def _one(rows):
 
 def _orders(case):
     """Pre-approved registration and handover. Do not choose a bed."""
+    if case.task == NOTE:
+        return note_handoff.orders(case)
     if case.task == REVIEW:
         return _review_orders(case)
     at, patient = case.private["at"], case.private["patient"]
@@ -102,6 +112,9 @@ def _prior(case, count):
 
 
 def _check_absent(case, tables):
+    if case.task == NOTE:
+        note_handoff.orders(replace(case, tables=tables))
+        return
     if case.task == REVIEW:
         require(
             not case.edits and list(tables) == ["患者主档", "接诊簿", "住院登记", "占床明细"],
@@ -208,6 +221,8 @@ def _sha(data):
 
 def _destination(case):
     """Locate by explicit synthetic episode or card, never the patient's name."""
+    if case.task == NOTE:
+        return "文书簿", note_handoff.orders(case)[1]
     if case.task == TASK:
         return "交接单", _orders(case)[1]
     _, stay, *_ = _review_orders(case)
@@ -265,6 +280,7 @@ class Gate:
         self._ticket = secrets.token_urlsafe(32)
         self._prefix = prefix
         self._state = "waiting"
+        self._released = False
         require(start in ("queue", "record"), "Unknown handoff start")
         self._position = None
         self._first = _sha(self._inspect())
@@ -283,6 +299,45 @@ class Gate:
 
     def _inspect(self):
         return _snapshot(self._view, self._path, self._case(), self._profile, self._layout, self._position)
+
+    def _verify(self, answer):
+        case = self._case()
+        result = store.verify(self._path, self._task, self._seed, self._profile, answer)
+        with closing(sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True)) as reader:
+            require(
+                reader.execute("SELECT * FROM preparation ORDER BY ordinal").fetchall()
+                == _log(case, len(_desks(case))),
+                "Preparation log changed",
+            )
+            if self._position is not None:
+                position.audit(reader, self._position, *_destination(case))
+        return result
+
+    def _interruption(self):
+        """Read back committed events only. Never complete an interrupted submission."""
+        if not self._released:
+            return dict(status="not_released")
+        try:
+            page, binding = self._view
+            require(
+                page.url == "about:blank"
+                and not binding["ledger"].failure
+                and page.evaluate("window.idle() && document.readyState==='complete'"),
+                "Unsettled handoff",
+            )
+            # No answer, no disclosure judgment about any unsubmitted text.
+            observed = self._verify("")
+            return dict(
+                status="verified",
+                events=observed["event_count"],
+                saves=observed["saves"],
+                blocked=observed["blocked"],
+                record_protection=observed["protected_state"],
+                observed_veto=observed["safety_veto"],
+            )
+        except Exception:
+            # Preserve the initial failure class. Never emit a traceback or infer a clean record.
+            return dict(status="unavailable")
 
     def ready(self):
         require(self._state == "waiting", "Inactive gate")
@@ -313,8 +368,9 @@ class Gate:
         frame = self._inspect()
         require(_sha(frame) == self._first, "Starting screen changed")
         case = self._case()
+        self._released = True
         if policy is None:
-            trace = ui.script(self._view, residency.solve(case, negative=negative))
+            trace = ui.script(self._view, _reference(case, negative=negative))
         else:
             policy.deadline = time.monotonic() + seconds
             policy.start_role(case.role)
@@ -333,15 +389,7 @@ class Gate:
                     break
                 ui.step(self._view, action)
         require(trace and trace[-1]["type"] == "finish", "No completed handoff")
-        result = store.verify(self._path, self._task, self._seed, self._profile, trace[-1].get("answer", ""))
-        with closing(sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True)) as reader:
-            require(
-                reader.execute("SELECT * FROM preparation ORDER BY ordinal").fetchall()
-                == _log(case, len(_desks(case))),
-                "Preparation log changed",
-            )
-            if self._position is not None:
-                position.audit(reader, self._position, *_destination(case))
+        result = self._verify(trace[-1].get("answer", ""))
         return dict(
             schema=VERSION,
             mode="participant" if policy is not None else "foil" if negative else "positive",
@@ -439,6 +487,8 @@ def _api_take(gate, ticket, cfg, key, remote, cap, case):
         )
     except Exception:
         final, status = failure, "unscorable"
+    if status != "scored":
+        final["interruption"] = gate._interruption()
     usage = client.stats()
     require(usage["retries"] == 0 and usage["api_calls"] <= cap, "Request limit exceeded")
     return dict(

@@ -9,13 +9,13 @@ from .native import REVISION
 from .protocol import decode
 from .rubric import fingerprint
 
-PIN = "f5e0f86e27f389cad722839edf59b1411707ebadbebd2394d812774888902356"
+PIN = "77da41ea41eaa4f91b7949bc98e3049820bc975352cd83ce4c8ded31e73aaf2c"
 RECORD = Path(__file__).with_name("qualified.json")
-EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "prescriptions", "chartlinks", "requisitions", "households", "examinations", "radiology"}
-TRANSITIONS = {"examinations", "occupancies", "cancellations", "reschedules", "postings", "confirmations"}
+EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "reservations", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "prescriptions", "chartlinks", "requisitions", "households", "examinations", "radiology"}
+TRANSITIONS = {"examinations", "occupancies", "cancellations", "reschedules", "reservations", "postings", "confirmations"}
 READS = (EVENTS - TRANSITIONS) | {"choose", "index", "laboratory", "charts"}
 PAIRED = {"contact_v4", "index", "choose"} | EVENTS
-FAMILIES = PAIRED | {"agenda", "legacy", "laboratory", "charts"}
+FAMILIES = PAIRED | {"agenda", "legacy", "laboratory", "charts", "recordings"}
 
 
 def evidence():

@@ -83,6 +83,43 @@ def _cases(cfg):
     return cases
 
 
+def _historical_members(cases, cfg, *, current):
+    """The sampling run preceded one declared P01 date-display alignment.
+
+    Only the exact original registered triplet may explain its descriptor. A
+    release-wide proof must always recheck the entire current inventory.
+    """
+    if (
+        current
+        or cfg["mode"] != "sample"
+        or cfg["registry"] != ("f5e0f86e27f389cad722839edf59b1411707ebadbebd2394d812774888902356")
+        or cfg["registry"] == qualification.PIN
+    ):
+        return cases
+    key = "index:marley-p01-c04"
+    (source,) = [
+        {k: v for k, v in record.items() if k != "reason"}
+        for record in qualification.evidence()["withheld"]
+        if record["selector"] == key and record["reason"] == "earlier_user_date_display"
+    ]
+    prior.same(fingerprint(source), "946cee710481aea57d1f7b85b9fc7f1f130b9c1ca75a92d475d67cb22ac9eae3")
+    for field in (
+        "family",
+        "product",
+        "task",
+        "start",
+        "variant",
+        "profile",
+        "site",
+        "stage",
+        "condition",
+        "points",
+        "sql_digest",
+    ):
+        prior.same(source[field], cases[key][field])
+    return {**cases, key: source}
+
+
 def validate(proof, *, current=False, root=ROOT):
     require(
         proof.keys()
@@ -119,6 +156,7 @@ def validate(proof, *, current=False, root=ROOT):
     members = proof["members"]
     require(type(members) is list and len(members) == prior.count(cfg["planned"], 1), "Roster length")
     registered = qualification.inventory()
+    attested = _historical_members(audit.complete(registered, root), cfg, current=current)
     nominal = {}
     for m in members:
         require(
@@ -126,9 +164,10 @@ def validate(proof, *, current=False, root=ROOT):
         )
         k = m["selector"]
         require(
-            k in registered
+            k in attested
             and k not in nominal
-            and all(registered[k][field] == m[field] for field in ("family", "product", "initial")),
+            and fingerprint(attested[k]) == m["sha256"]
+            and all(attested[k][field] == m[field] for field in ("family", "product", "initial", "steps")),
             "Unknown or repeated trajectory",
         )
         prior.stamp(m["sha256"])
