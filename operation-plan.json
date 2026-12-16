@@ -1,7 +1,13 @@
 {
   "family": "recordings",
   "selectors": [
-    "recordings:marley-p02",
-    "recordings:openhospital-p02"
+    "recordings:marley-p03",
+    "recordings:marley-p04",
+    "recordings:marley-p05",
+    "recordings:marley-p06",
+    "recordings:openhospital-p03",
+    "recordings:openhospital-p04",
+    "recordings:openhospital-p05",
+    "recordings:openhospital-p06"
   ]
 }
