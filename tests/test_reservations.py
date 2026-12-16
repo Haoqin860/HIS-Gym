@@ -385,6 +385,10 @@ class Desk(unittest.TestCase):
                     return page.evaluate("s=>new Function(s)('match',6,'patient','PT111111')", g._FORM)
 
                 self.assertEqual("click", match()["type"])
+                status = lambda: page.evaluate("s=>new Function(s)('why',6,'patient')", g._STATUS)
+                self.assertIn("one", status())
+                page.locator("input[name=patient]").evaluate("e=>e.readOnly=true")
+                self.assertIn("ro", status())
                 page.locator("#choice").evaluate("e=>e.style.display='none'")
                 self.assertIsNone(match())
                 doc = """<!doctype html><div class=page-head>
@@ -410,6 +414,12 @@ class Desk(unittest.TestCase):
                     )
 
                 self.assertTrue(run("picked"))
+                self.assertIsNone(run("select"))
+                page.locator("input[value=PT111111]").focus()
+                self.assertEqual(run("select"), {"type": "press", "key": "Tab"})
+                page.locator("input[value=PT111111]").evaluate("e=>e.value='PT1111111'")
+                self.assertIsNone(run("select"))
+                page.locator("input[value=PT111111]").evaluate("e=>e.value='PT111111'")
                 self.assertTrue(run("scheduled"))
                 self.assertFalse(run("confirmed"))
                 self.assertTrue(run("status"))

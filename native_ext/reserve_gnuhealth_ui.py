@@ -16,15 +16,17 @@ _FORM = (
 const field=arguments[2], wanted=arguments[3];
 if(mode==="create"){
     if(!filter) return null;
-    return all("button,a,[role=button]",root).filter(e=>
-        [e.title,e.innerText,e.getAttribute("aria-label"),e.getAttribute("data-original-title")]
-          .some(t=>/^(?:new|new record|create a new record)$/i.test((t||"").trim())))
-        .map(target).find(Boolean)||null;
+    for (const re of [/^create a new record$/i,/^new(?: record)?$/i]){
+        const choices=all("button,a,[role=button]",root).filter(e=>target(e)&&!e.closest(".tab-domain,.treeview,.dropdown-menu")&&
+            [e.title,e.innerText,e.getAttribute("aria-label"),e.getAttribute("data-original-title")]
+              .some(t=>re.test((t||"").trim())));
+        if(choices.length===1)return target(choices[0]);
+    }
+    return null;
 }
-if(filter) return null;
 const inputs=name=>all("input,select",root).filter(e=>e.name===name&&!e.closest(".treeview,.filter-box"));
 if(mode==="entry"){
-    const items=inputs(field).filter(e=>target(e)&&!e.readOnly);
+    const items=inputs(field).filter(e=>target(e)&&!e.readOnly&&!e.closest(".treeview,.filter-box"));
     return items.length===1?target(items[0]):null;
 }
 if(mode==="match"){
@@ -41,6 +43,33 @@ if(mode==="read"){
     return vals.length===1?vals[0]:null;
 }
 return null;
+"""
+)
+
+
+_STATUS = (
+    booking._VIEW.split('if(mode==="login")')[0]
+    + r"""
+const dialogs=all(".modal.in,.modal.show,[role=dialog],.alert").filter(e=>target(e));
+if(dialogs.length){
+    const has=re=>dialogs.some(e=>re.test(e.innerText||""));
+    return "modal_"+(has(/access denied|insufficient|permission|not allowed/i)?"access":
+        has(/traceback|server error/i)?"server":has(/warning/i)?"warn":has(/institution/i)?"facility":
+        has(/not found/i)?"missing":has(/invalid/i)?"invalid":has(/save/i)?"save":"other");
+}
+const root=document.querySelector("#tabs");
+if(!root)return "no_tab";
+const field=arguments[2];
+const inputs=all("input,select,textarea",root).filter(e=>target(e));
+const names=inputs.filter(e=>e.name===field);
+const grid=all(".filter-box input[placeholder=Search]",root).some(target);
+const flags=[grid?"list":"view",inputs.some(e=>e.name==="appointment_date")?"clock":"",
+    inputs.some(e=>e.closest(".form-many2one"))?"links":"",
+    names.length?(names.length>1?"many":names[0].readOnly?"ro":"one"):"none",
+    all(".dropdown-menu li:not(.action) a",root).some(target)?"suggest":"",
+    all(".dropdown-menu li.action a",root).some(target)?"menu":"",
+    all(".has-error input,.is-invalid",root).some(target)?"invalid":""];
+return flags.filter(Boolean).join("_");
 """
 )
 
@@ -88,6 +117,21 @@ class Desk(retime.Desk):
         return True
 
     def reserve(self, perform, q, negative):
+        try:
+            return self._reserve(perform, q, negative)
+        except EpisodeError as error:
+            if not re.fullmatch("reserve_[a-z_]+", str(error)):
+                raise
+            field = next(
+                (f for f in ("patient", "healthprof", "appointment_date", "name") if f in str(error)),
+                "patient",
+            )
+            status = self.gui.script(_STATUS, "why", self.expected, field)
+            if type(status) is str and re.fullmatch("[a-z_]{1,65}", status):
+                raise EpisodeError(str(error) + "_" + status) from None
+            raise
+
+    def _reserve(self, perform, q, negative):
         self._queue()
         perform(_wait(lambda: self.widget("create"), "reserve_new"))
         for field, value in (("patient", q["patient"]), ("healthprof", q["doctor"])):
