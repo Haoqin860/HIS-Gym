@@ -1,6 +1,10 @@
 {
   "family": "reservations",
   "selectors": [
-    "reservations:marley-p01-reserve"
+    "reservations:marley-p02-reserve",
+    "reservations:marley-p03-reserve",
+    "reservations:marley-p04-reserve",
+    "reservations:marley-p05-reserve",
+    "reservations:marley-p06-reserve"
   ]
 }
