@@ -277,26 +277,67 @@ def _trace_sql(columns, q):
            AND NEW.docstatus=0 AND NEW.patient='{q["patient"]}' AND NEW.practitioner='{q["doctor"]}'
            AND NEW.service_unit='Room-{q["doctor"]}' AND NEW.department='{booking.DEPT}'
            AND NEW.appointment_type='{TYPE}' AND NEW.duration=30 AND NEW.appointment_datetime='{q["start"]}'
-           AND NEW.appointment_datetime=TIMESTAMP(NEW.appointment_date,NEW.appointment_time),'scheduled','invalid'))""",
+           AND NEW.appointment_datetime=TIMESTAMP(NEW.appointment_date,NEW.appointment_time),'scheduled','insert'))""",
         f"""CREATE TRIGGER reserve_transition AFTER UPDATE ON `{APP}` FOR EACH ROW
          INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{APP}',NEW.name,CASE
          WHEN {_same(cols)} THEN 'receipt'
-         WHEN BINARY NEW.modified_by!='{ACTOR}' OR NEW.modified_by IS NULL THEN 'invalid'
+         WHEN BINARY NEW.modified_by!='{ACTOR}' OR NEW.modified_by IS NULL THEN 'actor'
+         WHEN {_same(stable)} THEN 'touch'
          WHEN {same_link} AND OLD.status='Scheduled' AND COALESCE(OLD.event,'')='' AND COALESCE(NEW.event,'')!=''
           AND COALESCE(NEW.google_meet_link,'')='' THEN 'linked'
          WHEN {same_confirm} AND OLD.status='Scheduled' AND NEW.status='Confirmed' AND COALESCE(NEW.event,'')!=''
           THEN 'confirmed'
-         ELSE 'invalid' END)""",
+         ELSE 'update' END)""",
         f"""CREATE TRIGGER reserve_erase AFTER DELETE ON `{APP}` FOR EACH ROW
-          INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{APP}',OLD.name,'invalid')""",
+          INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{APP}',OLD.name,'delete')""",
     ]
     for index, table in enumerate(CHILDREN):
         for op in ("INSERT", "UPDATE", "DELETE"):
             obj = "OLD" if op == "DELETE" else "NEW"
-            phase = "child" if op == "INSERT" else "invalid"
+            phase = "'child'" if op == "INSERT" else "'delete'"
+            if op == "UPDATE":
+                fields = set(columns[table])
+                same = _same(fields)
+                kept = _same(fields - {"modified", "modified_by"})
+                phase = f"CASE WHEN {same} THEN 'identical' WHEN {kept} THEN 'touch' ELSE 'update' END"
             result.append(f"""CREATE TRIGGER reserve_child_{index}_{op} AFTER {op} ON `{table}` FOR EACH ROW
-              INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{table}',{obj}.name,'{phase}')""")
+              INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{table}',{obj}.name,{phase})""")
     return result
+
+
+def _trace_label(trace, added, facts, status):
+    """Encode observed operation classes only. No record values or identifiers."""
+    reasons = [field for field in ("subject", "resource", "interval", "unique") if not facts[field]]
+    if status not in ("Scheduled", "Confirmed"):
+        reasons.append("state")
+    if any(len(added[t]) != n for t, n in COUNTS.items()):
+        reasons.append("counts")
+    ops = []
+    categories = {EVENT: "e", GUEST: "p", HISTORY: "h", EDGE: "l"}
+    for item, key, phase in trace:
+        own = key in added.get(item, {})
+        if item == APP:
+            op = {
+                "scheduled": "s",
+                "confirmed": "c",
+                "linked": "b",
+                "receipt": "r",
+                "insert": "i",
+                "actor": "a",
+                "touch": "t",
+                "delete": "d",
+                "update": "u",
+            }.get(phase, "x")
+        else:
+            op = categories.get(item, "x") + {
+                "child": "",
+                "update": "u",
+                "delete": "d",
+                "identical": "r",
+                "touch": "t",
+            }.get(phase, "x")
+        ops.append(op if own else "o" + op)
+    return "trace_" + "_".join([*reasons, "".join(ops)[:48] or "none"])
 
 
 def transitions(trace, added):
@@ -542,7 +583,7 @@ class Oracle(session.Oracle):
             diffs = {kinds.get(t, "other") for t, data in after.items() if data != self.before[t]}
             cause = "seen" if not seen else next(iter(diffs)) if len(diffs) == 1 else "multiple"
         elif not facts["scope_safe"] and cause == "ok":
-            cause = "trace"
+            cause = _trace_label(trace, added, facts, status)
         return dict(
             role=authority,
             read_only=not trace and not any(added.values()),

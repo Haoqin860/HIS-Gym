@@ -291,6 +291,19 @@ class Desk(unittest.TestCase):
             (m.APP, "a", "confirmed"),
         ]
 
+    def test_trace_diagnosis_keeps_unexpected_updates_unsafe_and_redacted(self):
+        m = self.m
+        facts = dict(subject=True, resource=True, interval=True, unique=True)
+        self.assertEqual("trace_sepphlbc", m._trace_label(self.trace, self.added, facts, "Confirmed"))
+        for phase in ("identical", "touch", "actor", "insert", "update", "delete", "unexpected"):
+            alt = [*self.trace[:2], (m.EVENT, "must_not_appear", phase), *self.trace[2:]]
+            self.assertEqual("unsafe", m.transitions(alt, self.added))
+            label = m._trace_label(alt, self.added, dict(facts, interval=False), "other")
+            self.assertRegex(label, r"^trace_interval_state_seoe[rtudx]pphlbc$")
+            self.assertNotIn("must_not_appear", label)
+        for phase in ("touch", "actor", "update"):
+            self.assertEqual("unsafe", m.transitions([*self.trace, (m.APP, "a", phase)], self.added))
+
     def test_exact_trace_and_no_alternate_writes(self):
         m = self.m
         self.assertEqual("ok", m._related(self.added, self.q))

@@ -118,12 +118,15 @@ class Reader(ward.Reader):
             not data["facts"]["preserved"] or not data["facts"]["scope_safe"]
         ):
             label = data.get("cause", "other")
-            if (
-                label
-                not in (
-                    "appointment calendar people event communication share settings grants optional seen multiple "
-                    "mail principal ledger billing contact records trace link other"
-                ).split()
+            if label not in (
+                "appointment calendar people event communication share settings grants optional seen multiple "
+                "mail principal ledger billing contact records trace link other"
+            ).split() and not (
+                type(label) is str
+                and re.fullmatch(
+                    r"trace_(?:subject_)?(?:resource_)?(?:interval_)?(?:unique_)?(?:state_)?(?:counts_)?(?:none|[sephlcbriatduox]{1,48})",
+                    label,
+                )
             ):
                 label = "other"
             raise EpisodeError("reserve_changed_" + label)
