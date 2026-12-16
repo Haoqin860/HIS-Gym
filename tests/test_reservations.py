@@ -430,6 +430,27 @@ class Desk(unittest.TestCase):
                 self.assertFalse(run("picked"))
                 page.locator(".modal").evaluate("e=>e.style.display='block'")
                 self.assertFalse(run("confirmed"))
+
+                def in_dialog(mode):
+                    return page.evaluate(
+                        "([s,m])=>new Function(s)(m,null,'2031-10-25','14:30','DR111111','dialog')",
+                        [self.m._FORM, mode],
+                    )
+
+                self.assertTrue(in_dialog("unfocus"))
+                self.assertIsNone(in_dialog("date_again"))
+                page.locator(".modal").evaluate(
+                    """e=>{let b=e.appendChild(document.createElement("b"));
+                    b.textContent="Appointment date and Healthcare Practitioner are Mandatory";}"""
+                )
+                self.assertIsNone(in_dialog("date_again"))
+                page.locator(".modal button").evaluate_all(
+                    "buttons=>buttons.forEach(e=>e.style.display='none')"
+                )
+                self.assertTrue(in_dialog("date_again"))
+                page.locator(".modal b").evaluate("e=>e.style.opacity=0")
+                self.assertIsNone(in_dialog("date_again"))
+                page.locator(".modal button").evaluate_all("buttons=>buttons.forEach(e=>e.style.display='')")
                 self.assertTrue(run("slot"))
                 self.assertFalse(run("book"))
                 page.locator("#choice").evaluate("e=>e.classList.add('btn-outline-primary')")

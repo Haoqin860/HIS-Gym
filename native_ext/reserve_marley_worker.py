@@ -671,7 +671,11 @@ _ROUTE_TEST = "if(here!==path || !link.test(here)) return null;"
 _NEW_ROUTE = "if(!/^\\/app\\/patient-appointment(?:\\/[^/]+)?$/.test(here)&&!isList)return null;"
 _SLOTS = retime._RETIME.replace(_ROUTE_TEST, _NEW_ROUTE).replace(
     'title?"heading":"",clinician?',
-    'title?"heading":"",/mandatory/i.test(plain(pane))?"required":"",'
+    'title?"heading":"",/appointment date and healthcare practitioner are mandatory/i.test(plain(pane))?"incomplete":'
+    '/mandatory/i.test(plain(pane))?"required":"",'
+    'all(pane,"[data-fieldname=department] input").some(e=>shown(e)&&e.value==="Clinic-Review")?"dept":"",'
+    'all(pane,".has-error,.has-error-text").some(shown)?"attention":"",'
+    '/set.*practitioner|select.*practitioner/i.test(plain(pane))?"select":"",'
     '/not available/i.test(plain(pane))?"unavailable":"",'
     'all(pane,".has-error").some(box)?"invalid":"",'
     'all(pane,".awesomplete li").some(shown)?"options":"",'
@@ -711,8 +715,8 @@ if(mode==="unfocus" && where==="dialog"){
     return exact(pane,".modal-title",/^available slots$/i);
 }
 if(mode==="date_again" && where==="dialog"){
-    const prompt=all(pane,"[data-fieldname=available_slots] b,[data-fieldname=available_slots] strong")
-        .some(e=>visible(e)&&/appointment date and healthcare practitioner are mandatory/i.test(text(e)));
+    const prompt=all(pane,"b,strong,p,[data-fieldname=available_slots]").some(e=>shown(e)&&
+        /^(?:appointment date and healthcare practitioner|healthcare practitioner and appointment date) are mandatory\.?$/i.test(text(e)));
     if(!prompt || all(pane,"button").some(e=>shown(e)&&/^\d\d:\d\d/.test(text(e))))return null;
     return {needed:true};
 }
@@ -810,10 +814,13 @@ class Desk(booking.Desk):
         yield from entry("appointment_type", TYPE)
         yield from action("available")
         yield from entry("department", booking.DEPT, "dialog")
-        yield from entry("appointment_date", day, "dialog", date=True)
+        # New appointments start with an empty day. Validate the clinician
+        # first, then let the requested day trigger a fresh availability lookup.
         yield from entry("practitioner", q["doctor"], "dialog")
-        # In some dialogs the date event fired while the practitioner was
-        # empty. Re-enter that same requested day only on this visible prompt.
+        yield from entry("appointment_date", day, "dialog", date=True)
+        yield from see("picked", "dialog", "practitioner", q["doctor"])
+        # A native mandatory-field message can persist through an incomplete
+        # validation. Re-enter that day once, without changing the task.
         time.sleep(0.6)
         if self.browser.evaluate(_FORM, "date_again", None, day, q["start"][11:16], q["doctor"], "dialog"):
             yield from action("focus", "dialog", "appointment_date", day)
