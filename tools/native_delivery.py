@@ -11,7 +11,14 @@ import os
 import tempfile
 from pathlib import Path
 
-from hisgym import operator_kit, qualification, study, study_native, study_plan, takeover
+from hisgym import (
+    operator_kit,
+    qualification,
+    study,
+    study_native,
+    study_plan,
+    takeover,
+)
 from hisgym.bundle import digest, require
 from hisgym.protocol import validate
 from hisgym.rubric import fingerprint
