@@ -1,6 +1,6 @@
 {
-  "family": "reschedules",
+  "family": "reservations",
   "selectors": [
-    "reschedules:gnuhealth-p01-retime"
+    "reservations:gnuhealth-p01-reserve"
   ]
 }
