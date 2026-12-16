@@ -1,6 +1,10 @@
 {
   "family": "reservations",
   "selectors": [
-    "reservations:gnuhealth-p01-reserve"
+    "reservations:gnuhealth-p02-reserve",
+    "reservations:gnuhealth-p03-reserve",
+    "reservations:gnuhealth-p04-reserve",
+    "reservations:gnuhealth-p05-reserve",
+    "reservations:gnuhealth-p06-reserve"
   ]
 }
