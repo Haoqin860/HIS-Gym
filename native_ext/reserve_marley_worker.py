@@ -299,7 +299,17 @@ def _trace_sql(columns, q):
                 fields = set(columns[table])
                 same = _same(fields)
                 kept = _same(fields - {"modified", "modified_by"})
-                phase = f"CASE WHEN {same} THEN 'identical' WHEN {kept} THEN 'touch' ELSE 'update' END"
+                only_index = ""
+                if table == EVENT:
+                    check("_comments" in fields, "reserve_event_cache")
+                    # Frappe updates the comment count cache in the Event after
+                    # inserting its timeline Communication. Include actor and
+                    # timestamps in the unchanged-column comparison. The exact
+                    # reference and the position in the trace are checked below.
+                    stable_event = _same(fields - {"_comments"})
+                    only_index = f"""WHEN {stable_event} AND COALESCE(OLD._comments,'') IN ('','[]')
+                      AND NEW._comments IS NOT NULL AND BINARY NEW._comments!='[]' THEN 'cache'"""
+                phase = f"CASE WHEN {same} THEN 'identical' WHEN {kept} THEN 'touch' {only_index} ELSE 'update' END"
             result.append(f"""CREATE TRIGGER reserve_child_{index}_{op} AFTER {op} ON `{table}` FOR EACH ROW
               INSERT INTO reserve_trace(item,item_key,phase) VALUES ('{table}',{obj}.name,{phase})""")
     return result
@@ -331,6 +341,7 @@ def _trace_label(trace, added, facts, status):
         else:
             op = categories.get(item, "x") + {
                 "child": "",
+                "cache": "i",
                 "update": "u",
                 "delete": "d",
                 "identical": "r",
@@ -338,6 +349,23 @@ def _trace_label(trace, added, facts, status):
             }.get(phase, "x")
         ops.append(op if own else "o" + op)
     return "trace_" + "_".join([*reasons, "".join(ops)[:48] or "none"])
+
+
+def _timeline_index(added):
+    # Require exactly the one native communication and no extra key, message
+    # text, duplicate reference or additional recipient in the display cache.
+    if len(added[EVENT]) != 1 or len(added[HISTORY]) != 1:
+        return False
+    event, row = next(iter(added[EVENT].items()))
+    key, msg = next(iter(added[HISTORY].items()))
+    return (
+        type(key) is str
+        and bool(key)
+        and key == msg.get("name")
+        and row.get("name") == msg.get("reference_name") == event
+        and msg.get("reference_doctype") == "Event"
+        and row.get("_comments") == json.dumps([{"name": key}])
+    )
 
 
 def transitions(trace, added):
@@ -355,7 +383,9 @@ def transitions(trace, added):
     if actual[-1] != (APP, main, "linked"):
         return "unsafe"
     required = {(t, k, "child") for t in CHILDREN for k in added[t]}
-    if len(actual) != len(required) + 2 or set(actual[1:-1]) != required:
+    if len(actual) != len(required) + 3 or set(actual[1:-2]) != required:
+        return "unsafe"
+    if actual[-2] != (EVENT, next(iter(added[EVENT])), "cache") or not _timeline_index(added):
         return "unsafe"
     return "confirmed" if confirmed else "scheduled"
 
@@ -622,6 +652,8 @@ def _related(added, q):
             return label
     appt, event, history, edge = (next(iter(added[t].values())) for t in (APP, EVENT, HISTORY, EDGE))
     expected = q["patient"] + " with " + q["doctor"]
+    if not _timeline_index(added):
+        return "index"
     if not (
         {
             "owner",

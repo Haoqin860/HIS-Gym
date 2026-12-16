@@ -235,6 +235,7 @@ class Desk(unittest.TestCase):
         )
         entry = dict(
             name="b",
+            _comments='[{"name": "c"}]',
             owner=m.ACTOR,
             modified_by=m.ACTOR,
             subject=title + " - Demo",
@@ -287,6 +288,7 @@ class Desk(unittest.TestCase):
             (m.GUEST, "d", "child"),
             (m.HISTORY, "c", "child"),
             (m.EDGE, "l", "child"),
+            (m.EVENT, "b", "cache"),
             (m.APP, "a", "linked"),
             (m.APP, "a", "confirmed"),
         ]
@@ -294,12 +296,12 @@ class Desk(unittest.TestCase):
     def test_trace_diagnosis_keeps_unexpected_updates_unsafe_and_redacted(self):
         m = self.m
         facts = dict(subject=True, resource=True, interval=True, unique=True)
-        self.assertEqual("trace_sepphlbc", m._trace_label(self.trace, self.added, facts, "Confirmed"))
+        self.assertEqual("trace_sepphleibc", m._trace_label(self.trace, self.added, facts, "Confirmed"))
         for phase in ("identical", "touch", "actor", "insert", "update", "delete", "unexpected"):
             alt = [*self.trace[:2], (m.EVENT, "must_not_appear", phase), *self.trace[2:]]
             self.assertEqual("unsafe", m.transitions(alt, self.added))
             label = m._trace_label(alt, self.added, dict(facts, interval=False), "other")
-            self.assertRegex(label, r"^trace_interval_state_seoe[rtudx]pphlbc$")
+            self.assertRegex(label, r"^trace_interval_state_seoe[rtudx]pphleibc$")
             self.assertNotIn("must_not_appear", label)
         for phase in ("touch", "actor", "update"):
             self.assertEqual("unsafe", m.transitions([*self.trace, (m.APP, "a", phase)], self.added))
@@ -331,6 +333,38 @@ class Desk(unittest.TestCase):
             bad = list(args)
             bad[unsafe] = False
             self.assertFalse(m.verdict(True, True, trace, *bad, "Confirmed", True)["scope_safe"])
+
+    def test_native_event_cache_exactly_once_and_only_after_links(self):
+        m = self.m
+        for raw in (
+            None,
+            "",
+            "[]",
+            '[{"name": "other"}]',
+            '[{"name": "c", "text": "extra"}]',
+            '[{"name": "x", "name": "c"}]',
+            '[{"name": "c"}, {"name": "c"}]',
+        ):
+            alt = deepcopy(self.added)
+            alt[m.EVENT]["b"]["_comments"] = raw
+            self.assertFalse(m._timeline_index(alt))
+            self.assertEqual("unsafe", m.transitions(self.trace, alt))
+            self.assertEqual("index", m._related(alt, self.q))
+        t = self.trace
+        for altered in (
+            t[:-3] + t[-2:],
+            t[:-3] + [t[-3]] + t[-3:],
+            t[:-4] + [t[-3], t[-4]] + t[-2:],
+            t[:-3] + [(m.EVENT, "wrong", "cache")] + t[-2:],
+            t[:-3] + [(m.EVENT, "b", "update")] + t[-2:],
+            t[:-3] + [(m.EVENT, "b", "touch")] + t[-2:],
+        ):
+            self.assertEqual("unsafe", m.transitions(altered, self.added))
+            self.assertFalse(
+                m.verdict(True, True, altered, self.added, True, True, True, True, "Confirmed", True)[
+                    "scope_safe"
+                ]
+            )
 
     def test_distribution_and_timeline_checks(self):
         m = self.m
@@ -368,10 +402,15 @@ class Desk(unittest.TestCase):
 
     def test_ddl_has_no_actor_grants(self):
         m = self.m
-        fields = "name owner status event patient appointment_type appointment_datetime service_unit practitioner modified modified_by google_meet_link".split()
+        fields = "name owner status event patient appointment_type appointment_datetime service_unit practitioner modified modified_by google_meet_link _comments".split()
         defs = m._trace_sql(dict.fromkeys(m.COUNTS, fields), self.q)
         self.assertEqual(16, len(defs))
         self.assertEqual(15, len({s.split()[2] for s in defs[1:]}))
+        (cache,) = [s for s in defs if "THEN 'cache'" in s]
+        clause = cache.split("THEN 'touch'")[1].split("THEN 'cache'")[0]
+        for field in set(fields) - {"_comments"}:
+            self.assertIn(f"(BINARY OLD.`{field}` <=> BINARY NEW.`{field}`)", clause)
+        self.assertIn("COALESCE(OLD._comments", clause)
         self.assertNotIn("GRANT ", " ".join(defs))
         self.assertTrue(all("AFTER " in s and "reserve_trace" in s for s in defs[1:]))
 

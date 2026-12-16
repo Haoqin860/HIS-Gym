@@ -120,7 +120,7 @@ class Reader(ward.Reader):
             label = data.get("cause", "other")
             if label not in (
                 "appointment calendar people event communication share settings grants optional seen multiple "
-                "mail principal ledger billing contact records trace link other"
+                "mail principal ledger billing contact records trace link index other"
             ).split() and not (
                 type(label) is str
                 and re.fullmatch(
