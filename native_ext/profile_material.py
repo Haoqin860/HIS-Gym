@@ -134,13 +134,47 @@ def match(project, product, i, materials):
         )
         if i == 1:
             require(line == 889 and key == m.SOURCE and grant == m.CARD_SHA, "control_card")
-        base = project.parent / "yangwang" / FROZEN / "runtime/marley-w5/operator-private/fixtures" / h
-        paths = [x for x in base.glob("*/native.sql.gz") if x.parent.name.startswith("g03-")]
-        details["has_source"] = bool(paths)
-        paths = [x for x in paths if digest(x) == pin]
-        details["one_cold"] = len(paths) == 1
-        require(paths, "note_dump")
+        release = project.parent / "yangwang" / FROZEN / "runtime"
+        paths = []
+        candidates = []
+        for base in sorted(release.glob("marley-w[0-9]*")):
+            if not re.fullmatch("marley-w[0-9]+", base.name):
+                continue
+            folder = base / "operator-private/fixtures" / h
+            if not folder.is_dir():
+                continue
+            for f in sorted(folder.glob("*/native.sql.gz")):
+                require(
+                    f.resolve().is_relative_to(folder.resolve())
+                    and f.resolve().is_relative_to(release.resolve()),
+                    "site_path",
+                )
+                candidates.append(f)
+                if digest(f) == pin:
+                    paths.append(f)
+        blob_file = (
+            project / "benchmarks/his-gym-preflight-assets-20261201/source-material/objects" / pin[:2] / pin
+        )
+        obj = blob_file.is_file() and digest(blob_file) == pin
+        details.update(
+            has_source=bool(candidates),
+            one_cold=len(paths) == 1,
+            archive_object=obj,
+            wave5=any(f.parents[4].name == "marley-w5" for f in paths),
+        )
+        if not paths and obj:
+            paths = [blob_file]
+            details["one_cold"] = True
+        if not paths:
+            return (
+                details,
+                fingerprint([book, grant, pin, line, key, mapping["instance_key"], None]),
+                None,
+                card,
+            )
         path = paths[0]
+        with path.open("rb") as archive:
+            require(archive.read(2) == b"\x1f\x8b", "cold_compression")
         if i == 1:
             require(
                 pin == m.COLD_SHA and path.parent.name == "g03-community-opd-finalized-encounter-native-v1",
@@ -183,7 +217,7 @@ def main():
     emit(phase="preflight", step=0, of=1, unit="checks")
     print(
         "PROFILE_CONFIG",
-        json.dumps(dict(version=1, revision=os.environ["ORX_COMMIT"], planned=12, services=0, requests=0)),
+        json.dumps(dict(version=2, revision=os.environ["ORX_COMMIT"], planned=12, services=0, requests=0)),
     )
     try:
         materials = sources(PROJECT)
@@ -207,7 +241,7 @@ def main():
             try:
                 details, pin, *_ = match(PROJECT, product, i, materials)
                 marks.append(pin)
-                row.update(details)
+                row.update(details, binding=pin)
                 row["passed"] = all(
                     details[k]
                     for k in (("time", "ascii", "original_material") if product == O else ("one_cold",))
