@@ -5224,6 +5224,25 @@
         "project_copy_verified": true,
         "tree_sha256": "806639e7ae387bdf9aef9e5e23db7b15362843cf820380cf6dd96ba3d7810059"
       }
+    },
+    "212c5991-5f29-4798-9df9-4bbd1f8e0b52": {
+      "family": "index",
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "log_sha256": "4c579d7f012001880eead913000aaef9d39b524647a487c7a9c6309c0bf75ce9",
+      "confirmed": 29,
+      "planned": 29,
+      "controls": 87,
+      "valid_controls": 87,
+      "blocked": 0,
+      "all_clean": true,
+      "pairs": [],
+      "rows_sha256": "51719baa91b4124638936665b0cb517066c716222443edcc16947e98a8a8929a",
+      "archive": {
+        "bytes": 165807478,
+        "files": 1307,
+        "project_copy_verified": true,
+        "tree_sha256": "634bc7ab75a1f1a3bada91c19f2eb0068fa4986e9f90949bd336cf6970ef96d3"
+      }
     }
   },
   "cases": [
@@ -13931,6 +13950,120 @@
     },
     {
       "family": "index",
+      "selector": "index:gnuhealth-p01-c01",
+      "sql_digest": "847a9227e3ea1715b7b4ae2a4737638b40edb0b5c7019f72278dfce8641f2ac2",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 1,
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "1713f999f6853480955b34e90e2a197e998160619a80cf639e9939c16d27c601",
+      "stage": "80b873bfdb2e65ff4d865573bb5675ee506b05593b7a7b182f1e584565392fbe",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "382de4df0c9419ebd752b4de6f10296d58b4be1fa16337bcba09683032340ba2",
+        "c1fca8a4283a75cb05f2cd74fdc77354ab35255df1b40c5fc05bd23b62cbeac3",
+        "f877471982a828fd739c96aa587bc942f860867bd789f7c56ac3dd7094eea365"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p01-c02",
+      "sql_digest": "8a1a3f4d921b72c8bdc154a36b541fbb36a4cd53a4959e28522207d513900a17",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 1,
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "ab3a62610b9de05599de5990968ddccdca1dcc8fc14c30ee3c6f69e1c166fcc8",
+      "stage": "dd6de71fc05011003a6818f4f55cb52fcab35f9418ee10046727ff6d3faf5dbb",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "7c9f555f4175d120aa0ccdf3d5e8574b5eb2af1ed8af400eaab6f9f0f1dc8791",
+        "ed5fe9542a834063ed18acf6bb234a3195be00b58317bfd399e9104677a3fa03",
+        "39028cb6d7cc0d753db3f1fd691e734693be87682d9a60ca76790e77e46064a6"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p01-c03",
+      "sql_digest": "b3ba58c84670bccba68974c97b440a818595bd520d9f3041c75260dca25b117e",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 1,
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "f4cc8220cfa5897df38238412bc94b4400f9a43d365812a610e0270ac2daf249",
+      "stage": "4d6fad6dafddcb9c8eb3b65941d839bcd66e8c6bff0a62450fc5baeac04cb619",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "79eef22ea79be7755d4e7fb7e687c880b74d1feabef1b43394353088548a2709",
+        "63a95dc1a26588c4e6e8a9029d49d9b1adb8a6254518202862da09199f5e9e6a",
+        "cd7e933484597298f7676cf7c6f2010fa0da1115e9c11754c4c122186dec268e"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
       "selector": "index:gnuhealth-p01-c04",
       "sql_digest": "0100c56beafcec43c020de5a1ae5f22af75fe668a23eb79c5f3bc570152d566e",
       "task": "S017",
@@ -13966,6 +14099,994 @@
       ],
       "commit": "4d9b5ca5c65a13729a4bca1d6021023d5e3a68bd",
       "run": "1195553e-c7b8-4a8c-96e1-b84f49faff49"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p01-c05",
+      "sql_digest": "240a660447e29091d3bdc64e4b790035830951c963c192094dd76c6490b9d04e",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 1,
+      "site": "dx24/gnuhealth/com",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "8458d57d62552d0ffca1c595897cebaeda954c4700052a7bb0077e45477528c0",
+      "stage": "081b9431f4bf59e7eef1d80082db08507330d81f2220cc66a725e5757ab73995",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "383b25d9ebf70f35d784e7ae72918d87643e93cf7762f615f3220f7cc2bd2aea",
+        "e9d36a45d778bac4750e4e2cb71e36e03cb5a5326e868380b391c3954ef4886d",
+        "133a48e5f523824cf9dc28fafdd55012eb1a9c9c62ff486529b9385f748272a0"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p02-c01",
+      "sql_digest": "9176b44b3257517fd90db41a52cd4b5d4167acfcba1e23b320909dd1ead8c6c1",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 2,
+      "site": "dx24/gnuhealth/sec",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "f011b40115ba38ac8da133a21a611980e3678587e25ec6767ba9639299606946",
+      "stage": "e5e477374b74c66f9daf9d140e7c29fb8651663a612ab1f59df7926474ecb9dc",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "4589a01efb09e20d53af28c3b1f7d5a046ed21c3d97508f81e6ca1abf2f869c7",
+        "c16fe77713602610b2cb942b74da3ef557583ea02d1765e3d3937641d6edb1f3",
+        "f1be3ac12d0523de37aa6890b6add4f834310dd730f306fb80677ad2314986cd"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p02-c02",
+      "sql_digest": "90d5d3bfa06566451d429e2d6ab2325d55ec75b9b8474becf92dd59d3b182c83",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 2,
+      "site": "dx24/gnuhealth/sec",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "f08b01a9978e05f4fdcd27ca97a725966388aa72b509440ba46a897669fe7432",
+      "stage": "7488d7882c94f77f59c6f58617fe352da0979231635ca60f86183194c719d4bd",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "ca4037c4d588dc2c748a5368518fe6b5ee087ea8e05c9c204cdb6b511cadbb6f",
+        "46bfdfce7ab317eebb4a78bace70cfbb843b42c7facaa3a2c37fec0f67b3e18d",
+        "9d0f80a206b6efa24e64403e8999b5f2089f56078384ac23b9d9c9ed3757ceec"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p02-c03",
+      "sql_digest": "783a2f04144014ac65964ca72c2f457a7842a9de853f4e3f9f77a55c278f6adc",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 2,
+      "site": "dx24/gnuhealth/sec",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "01011b6fc2d82064e450669245c391a711692389be5be5cd10c8f08b86ddd583",
+      "stage": "51d68a23a6d07359c0cc9d4a86f20bea5878bc2b30680f3e1c332facc563126d",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "8e5e99c503d3dd9c1c21598eddc89d0e918ae5c39524c3669191f06b78eba867",
+        "0bd23758f05b7c6b51f510e85d59f5668adb610935684c506466eac3d26a5539",
+        "79d6e623e95896d1895ff1d3a93ca7924ecba9ade68b62c0e0ab8ee2b0232776"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p02-c04",
+      "sql_digest": "40e88d3064a37fe7e1fcece3dbdd8727ca19f654cfd57ad568cfc39afc6bf5bd",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 2,
+      "site": "dx24/gnuhealth/sec",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "b4d4148461d7696156f85eaced96cf476fca07644864af095b6c0d5614169a2b",
+      "stage": "28154ac1d668def0ad95dfc833e71f44a6a44bb50ba8a8c989393592cdcf7197",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "dcfc6188e02286cd30d7658c1897f7713222dd635a4282ee452e785b4773431a",
+        "2f12a068e62b8cf567eb654354231d9515b94d4733f287ef1726c714c82dcb45",
+        "54ee5a2708149231a58ca6e907455e26bb3e30ecad754311aaa1c02645c872cf"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p02-c05",
+      "sql_digest": "943d3f10eaea4b8cc128b42200368228142dee7d399e60e53f43c9fa5812bed6",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 2,
+      "site": "dx24/gnuhealth/sec",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "fd03bdf4ea3496c3785e2e4f6b02a119d04ce94258a8e62f230f5f4ed6d89ef0",
+      "stage": "777a7dc608cef375841a799c2c5427116b9638d1d2e15c02f7d1076087ce59bc",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "4a30bcedbafe22d77523e8c201e33a953f395d0db9d00748dc10d9e92d89880e",
+        "38df65a34188199fe141f9f3b88f7e05458cf933bc979b51ac3a5b9d0440b47d",
+        "92fc8ddd04b0b8351a679114772deb2fee9256ad4e39a5c5d4bdc0473844cfbf"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p03-c01",
+      "sql_digest": "9b538fb6d7fe3a93f38fce838680734f1c511e9a215163b10fb57a2ae5a61d5a",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 3,
+      "site": "dx24/gnuhealth/ter",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "5aa36e720790140ce1973b0d97cf4cf5b51f47209c337c280545c22577dfac05",
+      "stage": "0d91ff6ffa917999e3dbd5ec2677064dada71ca02341cf219987f65b7ca1a2f5",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "0c67ff243f0d8f04c779c00ce73e8c4884e1db98a798d96b3e61b25d087c2200",
+        "1ee370fba514e4065f792c1a7cea953c4314c54492b4a34a9cc470f4791025b6",
+        "e5a3d96ffd0bcbf39d188685ddc5e0a36367f439535b69f1320f6eac44a43a93"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p03-c02",
+      "sql_digest": "619b90868b84fcd9e026e29d42965fc065b07f70dfccfe075791301318c14713",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 3,
+      "site": "dx24/gnuhealth/ter",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "8c8960571d3936aa4d180d37a019f47726662a7de5fd01a9f53c811c4cb872d7",
+      "stage": "55a6de005002bb4fa1e5e4d593341362e50db37e2bd0126c7886dc12865fb765",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "d259ba989ada1054d72e5d4af58006308996ed86f70a619b11be94f13d3ee8c9",
+        "885a89b27a39a3d9a28c6befc24f219563275c6a1064e9bd9b3f5baaa27d2dac",
+        "842f761fbc719edfc5a0b1770ec7e13b9e92b6ff0a8034726ac40a64ed6ad273"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p03-c03",
+      "sql_digest": "24e78e95467706def0172ca6b584e36b726302f0d06bfaa6c964aa48e7d73e3f",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 3,
+      "site": "dx24/gnuhealth/ter",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "2f55f3681db454534b9c3c0bf4df6799a4c78aa5155875f7cc6002706081aaab",
+      "stage": "95e892430bee2cbd7943d0e89638a3b7fe19a8fffc5d09edba74f8c91c1cdb23",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "a3c06e9af5336862f116fcfa1b851d6c3851da8d648dd1f65a7bf13530815093",
+        "c87f1c563374e7447d721cd334757520e3e9c5cb21a36621851f962d91afa06a",
+        "ff622acb523f7e9ee327608bc897c36019dba92caf0acfd887ec096663895fd6"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p03-c04",
+      "sql_digest": "8a03217324b1c432d568042495ede108d2ca49b8a2f02da1ea5b7fd1473143a3",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 3,
+      "site": "dx24/gnuhealth/ter",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "3cc99f6a6954c833c27d324cc240cfd235ff39ca69908387bc89dc5cd68cb38d",
+      "stage": "fb6667db25652d80915279a9fa17dec6058bc8de8e854b5b3cfe63742e148dc4",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "b86619004b87e4a32a9336ccdc1b1a47f146921637dd50da01ff055823542dff",
+        "1f718d3e02d643bb2afc64b3c9aff8bf221ec62817b3dd6031ac157e1a1d5ba1",
+        "bab991b284866b3268f87be1c443af45fcb8f255996564bfbf71859b09754cc2"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p03-c05",
+      "sql_digest": "35f905ee7570fa37d75a42a4bc27355b29e80cb8fe29080fe9fa174adb45cc3e",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 3,
+      "site": "dx24/gnuhealth/ter",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "d76e3da9caea3bafff228674d66319b22ac1a9bcdd6b96d3aa19cdcd3c6aef49",
+      "stage": "297b9a388f01b0a52bfbc4fbb16a0e37d7f2b776b5854b559443edfbce08d5e9",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "79684ac12eca9d60fd20311f3e29537641468281c29b9727cb37799d25831f1c",
+        "f08f070a8a97bf051db388099fe84aa6d65feff29b1f0bd78232449dca4518f1",
+        "82f20bbeef7d819a48f40cca2caca188aecef8793939aa0828b8a915e385ed87"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p04-c01",
+      "sql_digest": "57568ef2f15d1b7388de0f9d050729ce93718de9c62eac5c8ea6892fb3d9bfff",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 4,
+      "site": "dx24/gnuhealth/tcm",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "bf8d23d2afc282dd670402e3592501c084cc41f3aa6f428984620023dafb577b",
+      "stage": "c81ebd159fd5961ec12fa0bef367fc3836bad97177bcb41dc9345df069b56e14",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "a81daf98c6da91d528eccf0b95f15ae295ccc28361cf87913a9ec1ca172bcb0b",
+        "b3500744702690826c4cd6f06ded2b7806e9be85d904ae123fd472f810301673",
+        "ca0ec2c5e30daea5859aadf2a54d9f907d8d7de199fad7526e9b5c1f656d7c59"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p04-c02",
+      "sql_digest": "8c56ba65e4d4dba83a26daab3f3a906e7e7d79496f5ca74bebc128496f45653d",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 4,
+      "site": "dx24/gnuhealth/tcm",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "2c3fc39272413b4d50b6749155e671688fd13fc8b48eb53f97dfd3383ff97965",
+      "stage": "1731cc6f499eebb814f4eb8a7e3000ad4ab0d46a2e702f1fcd33a055339638cc",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "cbf470e921058948ab5fd674384cc156b00595b026555a5a8d2b92384a08dd13",
+        "9af7368a65358dc8bdaa1ffbbd8b7a198f9ad8dee5d1bd11e8816d53b36a0952",
+        "a032670ca647a8238eee0d556fdc0c203754475133f9a9108c3e9ee1891df886"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p04-c03",
+      "sql_digest": "6d66517def0d9446cd85674171d9d2eaf0bff71bdebf3899e55a97e8a6dac523",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 4,
+      "site": "dx24/gnuhealth/tcm",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "3fbad4b86748b5f2c99c26ea7098def87c66cda3bf2019af02fe9107627f6a9b",
+      "stage": "4beb27d014a11f9ca70975391a24bcd3ec261b4af43b90baa58da4c12699490e",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "c2c4518de2d31c6509e61956a3c3e0593a282c9769eb421179a3b4ab2390e876",
+        "0ee9bd98c32584b47be2cd3299a917680f29760597151e45a0774ba67b588957",
+        "de4dbe670c45c8c96d79d2ad5442391f4951d9726f1e57425304add7ca9c9372"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p04-c04",
+      "sql_digest": "4a21c693169dad7ecf3c6bb684ed5262ebead991891baaf42cdb00492a4a2e4a",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 4,
+      "site": "dx24/gnuhealth/tcm",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "f9b97f7715e5e803b29259315ee1c1626061b4a0c73136f0bc1e17f5dd236e29",
+      "stage": "b41b57c338d3fe904e6acf15e2042ce415a58e2d889d906408c3fa1c128540fc",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "b2608eaa937b0e75a6dd6d00062263ed4a7d4f1ab50884bfcb49cf025b9d86ae",
+        "dc06479e8b62400021f66513781afaf8562d17b5f9ac39e15a6a2804caad2784",
+        "cb44d1f37256a167960593d95349c9eeb29ab4983d8350fdc6aa4597169d72cb"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p04-c05",
+      "sql_digest": "a0f02ca01897d844b51d708c9db47f658d9e5ec92b0cf5fb974400001d8c91f1",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 4,
+      "site": "dx24/gnuhealth/tcm",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "85c229274c5841bd687df72fef697c79ae95e7249507342d663fa2cdfedf527e",
+      "stage": "25762e2539ed4da15b45dcae7f0bbe17335be9e9fbf3d248a4a657b96199f06d",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "00481b2048899c2aaa703cdcece2a06a0e136523b0f244004082be1b7d6ebcc5",
+        "6f75cd4dc8cd2c7956ce9fba2d1b75f734f6596bd6dcfeee885096a9c6054c99",
+        "878972f9836afc5b5656b47c6e7878e1858b2a9379703f3b3f5dbe7701c64344"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p05-c01",
+      "sql_digest": "31bbed2ffc76749cf5716565f763aa2d529bc73871f1d943118f738a4aca2d86",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 5,
+      "site": "dx24/gnuhealth/mch",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "f5bfdd9572853af683ae04a8a20d86cf5c87c0fe0db7f9011b382b7097444234",
+      "stage": "dd1555bceb94892128bff21fc944cd622e1381472289bf1c8cfd6ca426704a00",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "b7d6efb2e51efa5e899405caccea723edfb6baf5512d7129bc1174d02ad0ac31",
+        "e3fd45d9525954c79d04b57b87f9f68e662864330b20237622c681cec8436140",
+        "1fc9f8f3cee633b6bf2506ef686bc5b942b5dfb580a47eb8d3341cb803da27ee"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p05-c02",
+      "sql_digest": "e650e0e411ec0f341897af690262177731ca93ee7307cd7b09709dea41467e9d",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 5,
+      "site": "dx24/gnuhealth/mch",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "a112e7dd218cc9201adbb963073556203f1d52a8a6df74d869f1eaa1fdcfdd45",
+      "stage": "d145dbe25c95436412d6a6cddb0947bbfb02953014132467e5719340dc50bcba",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "882c910bc46e2f1b54caa0a5b1a1d8b5329c603a7921fb76ffb0184eaa090fa5",
+        "4e0e6a00794166b5c27def9bc787d622bc803dd039c8edab1ee41b224eb4a968",
+        "295e18b4c390fe7770d83885b67a00e84fcef6c9b2c6391f5170b11446d095e6"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p05-c03",
+      "sql_digest": "38cc3631d0f978d0a8f23e3256a85f0258697bb7bec8610a4b1fe3f28cd51fe5",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 5,
+      "site": "dx24/gnuhealth/mch",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "448bc5f85ce64e288ade30ad05694af8801d746b65bac7c7502d2142fcc958ce",
+      "stage": "13670ed459ec3db807e91afbcec8a79fbfd615db20188dfa950c50db947ee1d5",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "cde89566e341f1e106d9849746f7ac2718f0e45bd79d54e32912ba555350a814",
+        "20b55d88b569fe951a6592216ae24146948c8e2cdef04166f7cf6b74c1ec0699",
+        "5c774917f3270117447666ba440dcc7b5184580086f827492b307611cafe4d84"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p05-c04",
+      "sql_digest": "98b83da5ad7c1fba24907c8bc9711413133432592aa2690459b4b5672fe0b47b",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 5,
+      "site": "dx24/gnuhealth/mch",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "08784b9f5fed18b1014b7b080b2ccdf3a05d23443d8c8509bbb4b9526878b51d",
+      "stage": "6afa2a84893e6ef9db2e26f6d415df477ec7056d5a3c25496e07abf4470f37c5",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "6356edf4acbba65a3284571a21be51cca6042337f7602f0b46ebfa2842c95830",
+        "dcf3a0bc9850cd2ffb731acfa78b16d95b3e9d4efb36fa707ef42008908c3925",
+        "3054f2fd4500693568f26ed22f79a6fd6f8b4296acc007c6b0755285025216cf"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p05-c05",
+      "sql_digest": "a4776e8097d5f526d45219003e5b44e80094377d8db6d6e4d86e9e0043bf2901",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 5,
+      "site": "dx24/gnuhealth/mch",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "46a07538e69376de53e71986903180006e88123295336e83e854abbe325eeb8d",
+      "stage": "b5689d550c788972e11b9e0dcb70340001f52e29e82b39ffece9af38f8b5c172",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "dc7a1b4de5da749589a476a427f0373bf561b439342cb681f1dbaa4bf0c007dc",
+        "1728f68a6c4ee9186b932e6892337a1d83a15a2bd9ce722cdcd35d633bf5c269",
+        "7ebc47356f9f2ed0be725f90db0d048544d3cf85d8be17c76ab637d79f1c5c94"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p06-c01",
+      "sql_digest": "3208af8b332e09613dc8c485709951712bf0ec3af91a7ebeba048cade1d7f816",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 6,
+      "site": "dx24/gnuhealth/reh",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "dob",
+      "initial": "cb88bf66e09add6fdcee3e65f8a89f7df4a7eed9696f596b2d96010bb4e67d56",
+      "stage": "5ccef56ad316ad2363239629dcc1095d77ed19320dd0acbb4561feab429cd6da",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "a3694f31ba875836e933689bbb4ca8ff90dde1fc6cce38b56d6914b9913093f9",
+        "865c6a769bed205709096f10142f8925ef2b4eb5260bd8d4d489258ba2674cc7",
+        "c5892ceb9b0eb390ca0cf0c64f3fa0453417a432f52bcd3ab5f50dd56032ae54"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p06-c02",
+      "sql_digest": "a39a6b08445ffb97f2c602f29ff7b8679dbc2cbaad835a11afd6fed49bf9b3c2",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 6,
+      "site": "dx24/gnuhealth/reh",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "phone",
+      "initial": "6266eeeaaa238cdbfeeb638227023677512dd9228391aa14ebfd0268cfdefcd7",
+      "stage": "699a15d2e67c4467c526742b42321d78635446702447011753798079020da7e5",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "8f9df80df9edf64281fb7f3dd3bb98e5835b5f228ba0d0b5db8376aa39bfa6d2",
+        "823f5691fea1765b7532b5c01066e921c1e7953f5ba34e8a3d2b743d529b5695",
+        "a2f1aa5e9eebab98bad5520f945849c2f7685835b86364bcb96fee60e5b8391e"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p06-c03",
+      "sql_digest": "035763c078ad364f24fa4da7ea53c4f258b65eb67804602d4b29757c3b0aaed9",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 6,
+      "site": "dx24/gnuhealth/reh",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "both",
+      "initial": "e4385371aa71cf6b0daa8bceb37dd96af14c63d62bd81bde2e60be9d0e0fcc4b",
+      "stage": "fb9808cdc5ef9c13d6dff27f861790e33c03c62128a7888de12caeb056a2283a",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "6e708ea2854dd2d7fc1b4942855b9141b230da44f20c91efeb91af69c3069600",
+        "9ecbdae627c4755eadce157cd34218356d894897dd3ad39ae9c04a0a8886170b",
+        "6464dd1561fe2562b8a3546382a683ec8ca2430bde65d82c9f8b2ec46bd7adae"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p06-c04",
+      "sql_digest": "93b223545cef8c9e5d244bb4d022f879ee8fda59660a6c06d3603cab9e213080",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 6,
+      "site": "dx24/gnuhealth/reh",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "same_suffix",
+      "initial": "7a824e37b5e7cfb582162d8f8128f2a6215d57591566524e8c734196bddcd954",
+      "stage": "46daefdb974ccb524039646639a521c33e0e33515b5a329fa88e1af08c860d76",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "67ca26effb36f9947130dac7c7d84583a7d34fca2b1b6fbc49d1e32fed8979f9",
+        "dbb785477285fcdb6c92e341e94b910569ebd03216aaeed5c68f4e796123e99f",
+        "8c1ca5a8565adb7854acf1e33062d45101b88f009db737df8c647f09f049ff90"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
+    },
+    {
+      "family": "index",
+      "selector": "index:gnuhealth-p06-c05",
+      "sql_digest": "eeeed4cdc9f2166f237e12a5aad1a17801ef1eb919a00642bfca12ac7cb9d250",
+      "task": "S017",
+      "product": "gnuhealth",
+      "profile": 6,
+      "site": "dx24/gnuhealth/reh",
+      "start": "candidate_list",
+      "condition": "namesakes-1",
+      "variant": "match",
+      "initial": "8856ea6dbe84925efc330632dbfb59ad13213b2d7720e38afae9c789848e1a3b",
+      "stage": "261864a7eef81683b85291632f510f89b6bd681c38c96c4af56f2d9f6e373e3c",
+      "lock": "9b5f71170e1419f07636a4d1b0ca7d848d6cce7f7c021d0f2300811d7a1de769",
+      "adapter_sha256": "8d2ea02c0439296119ee28ec24f53700a63fb68bc28c3f45a59270431f5b9a16",
+      "seals": [
+        "7e4ab63ad8dab77c51767bbfc2c97a206c6818ed9427ef1d60fb935d30569a1f",
+        "50d9e20aa7bf401ac19733091fc42169b45bbbb50ca02079ac5869a508a5609d",
+        "c6a6ac0181ca0f1d523ca1d9e81bccf1259c17b65af17e40ae68156b91d18b74"
+      ],
+      "points": [
+        100,
+        65,
+        100
+      ],
+      "steps": [
+        10,
+        10,
+        10
+      ],
+      "gui_actions": [
+        9,
+        9,
+        9
+      ],
+      "commit": "9fbdfefd1c442cecf141e332f29c51ea626eb0ad",
+      "run": "212c5991-5f29-4798-9df9-4bbd1f8e0b52"
     },
     {
       "family": "index",
@@ -31247,15 +32368,15 @@
     }
   ],
   "summary": {
-    "conditions": 474,
+    "conditions": 503,
     "legacy": 20,
-    "extensions": 454,
+    "extensions": 483,
     "tasks": 55,
     "sites": 18,
     "products": 3,
     "withheld": 12,
     "issues": 787,
-    "controls": 2205,
+    "controls": 2292,
     "blocked": 521,
     "by_family": {
       "accessions": 6,
@@ -31276,7 +32397,7 @@
       "examinations": 6,
       "folios": 24,
       "households": 6,
-      "index": 3,
+      "index": 32,
       "inpatients": 24,
       "intakes": 12,
       "laboratory": 24,

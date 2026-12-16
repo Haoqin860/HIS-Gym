@@ -9,7 +9,7 @@ from .native import REVISION
 from .protocol import decode
 from .rubric import fingerprint
 
-PIN = "c3dbcbc0ac955dcbb65d22b99c570b1db3ad12965eb5548dd24f1a60c3962974"
+PIN = "f5e0f86e27f389cad722839edf59b1411707ebadbebd2394d812774888902356"
 RECORD = Path(__file__).with_name("qualified.json")
 EVENTS = {"inpatients", "encounters", "drafts", "movements", "bookings", "directory", "completions", "observations", "bedchecks", "registrations", "cancellations", "stocks", "reschedules", "intakes", "postings", "queues", "locations", "masters", "plans", "shortfalls", "accessions", "pending", "reports", "confirmations", "occupancies", "admissionchecks", "overlaps", "folios", "prescriptions", "chartlinks", "requisitions", "households", "examinations", "radiology"}
 TRANSITIONS = {"examinations", "occupancies", "cancellations", "reschedules", "postings", "confirmations"}
