@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -668,7 +669,14 @@ def _related(added, q):
 # screenshot and one input action. Do not navigate through the JS router.
 _ROUTE_TEST = "if(here!==path || !link.test(here)) return null;"
 _NEW_ROUTE = "if(!/^\\/app\\/patient-appointment(?:\\/[^/]+)?$/.test(here)&&!isList)return null;"
-_SLOTS = retime._RETIME.replace(_ROUTE_TEST, _NEW_ROUTE)
+_SLOTS = retime._RETIME.replace(_ROUTE_TEST, _NEW_ROUTE).replace(
+    'title?"heading":"",clinician?',
+    'title?"heading":"",/mandatory/i.test(plain(pane))?"required":"",'
+    '/not available/i.test(plain(pane))?"unavailable":"",'
+    'all(pane,".has-error").some(box)?"invalid":"",'
+    'all(pane,".awesomplete li").some(shown)?"options":"",'
+    'all(document,".datepicker").some(box)?"picker":"",clinician?',
+)
 check(_SLOTS != retime._RETIME, "reserve_path")
 _FORM = (
     _SLOTS.split('if(mode==="finish"){')[0]
@@ -699,6 +707,15 @@ if(mode==="diagnose"){
     ].filter(Boolean).join("_")||"none";
 }
 if(!allowed) return null;
+if(mode==="unfocus" && where==="dialog"){
+    return exact(pane,".modal-title",/^available slots$/i);
+}
+if(mode==="date_again" && where==="dialog"){
+    const prompt=all(pane,"[data-fieldname=available_slots] b,[data-fieldname=available_slots] strong")
+        .some(e=>visible(e)&&/appointment date and healthcare practitioner are mandatory/i.test(text(e)));
+    if(!prompt || all(pane,"button").some(e=>shown(e)&&/^\d\d:\d\d/.test(text(e))))return null;
+    return {needed:true};
+}
 if(mode==="new" && isList){
     return exact(document,".page-head button",/^(?:add (?:patient appointment|appointment)|new(?: patient appointment)?)$/i);
 }
@@ -780,7 +797,12 @@ class Desk(booking.Desk):
             if date:
                 yield {"action": dict(type="press", key="Tab")}
             else:
+                # Desk debounces link suggestions for 500 ms. Let the visible
+                # list settle before selecting the only exact match.
+                time.sleep(0.8)
                 yield from action("select", where, field, value)
+            if where == "dialog":
+                yield from action("unfocus", "dialog")
             yield from see("picked", where, field, value)
 
         yield from action("new")
@@ -790,6 +812,16 @@ class Desk(booking.Desk):
         yield from entry("department", booking.DEPT, "dialog")
         yield from entry("appointment_date", day, "dialog", date=True)
         yield from entry("practitioner", q["doctor"], "dialog")
+        # In some dialogs the date event fired while the practitioner was
+        # empty. Re-enter that same requested day only on this visible prompt.
+        time.sleep(0.6)
+        if self.browser.evaluate(_FORM, "date_again", None, day, q["start"][11:16], q["doctor"], "dialog"):
+            yield from action("focus", "dialog", "appointment_date", day)
+            yield {"action": dict(type="press", key="Ctrl+a")}
+            yield {"action": dict(type="press", key="Backspace")}
+            yield from action("unfocus", "dialog")
+            yield from entry("appointment_date", day, "dialog", date=True)
+            yield from see("picked", "dialog", "practitioner", q["doctor"])
         yield from action("slot", "dialog")
         yield from action("book", "dialog")
         yield from see("scheduled")
