@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hisgym import catalog, explorer, suite
-from hisgym.fixtures import DOCTOR, TARGET, TASKS, Station, verify
-from hisgym.native import adapters
-from hisgym.protocol import AgentError, BadAction, Policy, validate
+from hishub import catalog, explorer, suite
+from hishub.fixtures import DOCTOR, TARGET, TASKS, Station, verify
+from hishub.native import adapters
+from hishub.protocol import AgentError, BadAction, Policy, validate
 
 
 class Catalog(unittest.TestCase):

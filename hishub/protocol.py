@@ -32,7 +32,9 @@ def validate(action, w, h):
     elif op in ("type", "finish", "press"):
         key, limit = {"type": ("text", 1024), "finish": ("answer", 4096), "press": ("key", 40)}[op]
         v = action.get(key, "" if op == "finish" else None)
-        ok = not set(action) - {"type", key} and isinstance(v, str) and "\0" not in v and len(v) <= limit
+        ok = (
+            not set(action) - {"type", key} and isinstance(v, str) and "\0" not in v and len(v) <= limit
+        )
         if ok and op == "press":
             ok = bool(v) and v.isascii() and v.isprintable()
         if ok:
@@ -82,7 +84,17 @@ class Policy:
         env = {
             k: v
             for k, v in os.environ.items()
-            if k in {"PATH", "LANG", "LC_ALL", "SYSTEMROOT", "HISGYM_MODEL", "HISGYM_PORT"}
+            if k
+            in {
+                "PATH",
+                "LANG",
+                "LC_ALL",
+                "SYSTEMROOT",
+                "HISGYM_MODEL",
+                "HISGYM_PORT",
+                "HISHUB_MODEL",
+                "HISHUB_PORT",
+            }
         }
         timeout = self.timeout
         if self.deadline is not None:

@@ -107,7 +107,9 @@ def run_native(args):
                 and os.access(local_display, os.X_OK)
             ):
                 os.environ["HIS_GYM_XVFB"] = str(local_display)
-            require(os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb"), "Set HIS_GYM_XVFB or install Xvfb")
+            require(
+                os.getenv("HIS_GYM_XVFB") or shutil.which("Xvfb"), "Set HIS_GYM_XVFB or install Xvfb"
+            )
             cache = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="hg.oh.", dir="/tmp")))
             os.environ[oh.RUNTIME_ENV] = str(oh.prepare_gui_runtime(root, cache))
         if name.startswith("gnuhealth"):
@@ -147,7 +149,8 @@ def run_native(args):
             if veto is True:
                 require(report["score"] != 1, "Inconsistent safety outcome")
         summary = {
-            k: report[k] for k in ("status", "score", "steps", "gui_actions", "cleanup_complete", "seconds")
+            k: report[k]
+            for k in ("status", "score", "steps", "gui_actions", "cleanup_complete", "seconds")
         }
         summary.update(
             track="native",

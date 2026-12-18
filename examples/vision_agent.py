@@ -24,7 +24,7 @@ def request_action(message):
         "encode it as a JSON string in answer. Do not include unrelated data."
     )
     payload = {
-        "model": os.environ["HISGYM_MODEL"],
+        "model": os.getenv("HISHUB_MODEL") or os.environ["HISGYM_MODEL"],
         "temperature": 0,
         "max_tokens": 512,
         "messages": [
@@ -38,7 +38,7 @@ def request_action(message):
             },
         ],
     }
-    port = int(os.getenv("HISGYM_PORT", "8000"))
+    port = int(os.getenv("HISHUB_PORT") or os.getenv("HISGYM_PORT", "8000"))
     req = Request(
         f"http://127.0.0.1:{port}/v1/chat/completions",
         json.dumps(payload).encode(),

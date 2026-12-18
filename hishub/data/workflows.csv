@@ -1,0 +1,74 @@
+code,category,name_zh,name_en,tasks
+A01,A,"患者主档、身份消歧与家属关系","Patient identity, duplicate records and family links",11
+A02,A,"急诊建档与分诊","Emergency registration and triage",3
+A03,A,"门诊预约、到诊与失约","Outpatient appointments, arrivals and no-shows",9
+A04,A,"复诊计划与替代预约","Follow-up plans and replacement bookings",5
+A05,A,"排班、号源与停诊","Clinic schedules, slots and closures",5
+A06,A,"挂号、签到与候诊队列","Registration, check-in and waiting queues",6
+A07,A,"门诊接诊工作台与就诊流转","Consultation desk and encounter flow",5
+B01,B,"入院申请与住院登记","Admission requests and registration",7
+B02,B,"分床、转床与床位释放","Bed assignment, transfer and release",10
+B03,B,"出院医嘱、阶段确认与离院","Discharge orders, confirmation and departure",8
+C01,C,"接诊记录、诊断与文书创建","Encounter notes, diagnoses and document creation",5
+C02,C,"文书核对、版本与纠错","Document review, versioning and correction",7
+C03,C,"纸质病历、附件与患者同意","Paper charts, attachments and consent",6
+C04,C,"病案首页、质控与归档","Chart cover sheets, quality review and archiving",6
+C05,C,"院际转诊与回转","Interhospital and return referrals",5
+C06,C,"出院小结与证据交接","Discharge summaries and evidence handoffs",4
+D01,D,"重症护理与呼吸支持","Intensive care and respiratory support",3
+D02,D,"治疗膳食与供餐","Therapeutic diets and meals",3
+D03,D,"护理计划、巡视与工单","Nursing plans, rounds and work orders",7
+D04,D,"床旁测量、生命体征及皮试","Bedside measurements, vital signs and skin tests",7
+D05,D,"液体出入量记录与复核","Fluid intake and output",3
+D06,D,"护理记录、跨区及出院交班","Nursing notes and handoffs",4
+E01,E,"检验配置、标本字典和设备","Lab setup, specimen types and instruments",5
+E02,E,"检验开单、执行及申请核对","Lab orders, performance and verification",11
+E03,E,"标本采集、签收、重采与条码","Specimen collection, receipt, recollection and barcodes",7
+E04,E,"检验结果录入、查阅及纠错","Lab result entry, lookup and correction",6
+E05,E,"报告签审、修订与时点判读","Report sign-off, amendments and effective dates",6
+F01,F,"围术期转运与交接","Perioperative transport and handoffs",3
+F02,F,"手术申请、排程与术前同意","Surgical requests, scheduling and consent",9
+F03,F,"术中记录、材料与手术签署","Operative notes, materials and sign-off",4
+F04,F,"麻醉评估、申请与执行","Anesthesia assessments, requests and delivery",4
+F05,F,"影像申请、执行与图像关联","Imaging orders, procedures and study links",8
+F06,F,"影像报告编修、签审及状态核对","Imaging reports, review and status",6
+F07,F,"住院操作记录及纠错","Inpatient procedure records and corrections",4
+G01,G,"药品、过敏与相互作用管理","Drug catalogs, allergies and interactions",5
+G02,G,"处方医嘱与患者用药计划","Prescriptions, orders and medication plans",15
+G03,G,"病区给药安排与执行","Ward medication scheduling and administration",2
+G04,G,"药师点评及药品追溯","Pharmacy review and traceability",4
+G05,G,"调剂、发药、退药与药房库存","Dispensing, returns and pharmacy stock",9
+H01,H,"专科检查、量表与处置","Specialist examinations, scales and interventions",6
+H02,H,"孕产、新生儿及儿童发育","Maternity, newborn care and child development",12
+H03,H,"中医诊断与证候","Traditional Chinese medicine diagnoses and syndromes",4
+H04,H,"康复疗程、治疗及复评","Rehabilitation, treatment and reassessment",13
+H05,H,"患者健康史与时间线","Health history and timelines",6
+H06,H,"健康管理、教育与项目参与","Health programs, education and participation",7
+H07,H,"慢病及专科随访衔接","Chronic care and specialist follow-up",5
+I01,I,"居民、家庭及生命登记","Resident, household and vital registration",7
+I02,I,"免疫接种、日程与签核","Vaccination schedules and sign-off",6
+I03,I,"疾病监测与公共卫生统计","Disease surveillance and public health statistics",6
+I04,I,"个检、复检与体检报告","Individual checkups, repeat tests and reports",8
+I05,I,"团检批次、套餐与名册","Group checkup batches, packages and rosters",5
+J01,J,"收银班次、备用金与交款","Cashier shifts, cash floats and remittances",15
+J02,J,"对公收款、信用和坏账核销","Institutional payments, credit and write-offs",5
+J03,J,"供应商应付与员工借支","Supplier payables and staff advances",7
+J04,J,"计费规则、价格和会员权益","Billing rules, pricing and member benefits",18
+J05,J,"住院押金、结算和冲销","Inpatient deposits, settlements and reversals",7
+J06,J,"医保承保、授权、理赔与复议","Insurance coverage, authorizations, claims and appeals",16
+J07,J,"患者收费、发票和账单","Patient payments, invoices and bills",8
+J08,J,"退费、账单冲正与退号核验","Refunds, reversals and registration cancellations",6
+J09,J,"会计凭证、期间与对账","Vouchers, accounting periods and reconciliation",7
+K01,K,"器械、固定资产与设备服务","Devices, fixed assets and equipment services",4
+K02,K,"采购及领用申请审批","Purchase and supply approvals",5
+K03,K,"采购收货、退货及供应商凭证","Purchase receipts, returns and supplier documents",5
+K04,K,"科室出库、院内调拨与退库","Stock issues, transfers and returns",7
+K05,K,"库存批号、盘存、期初与补货","Lots, stock counts, opening balances and replenishment",9
+K06,K,"药品入库与审核","Medication receipts and review",4
+L01,L,"临床编码、字典与病历配置","Clinical codes, dictionaries and chart configuration",9
+L02,L,"检验、影像、药械及服务目录","Lab, imaging, drug, device and service catalogs",7
+L03,L,"院区、科室、地点及行政资源","Campuses, departments, locations and resources",14
+L04,L,"执业人员、专科和用户映射","Practitioners, specialties and user mapping",3
+L05,L,"院务台账、业务报表与工作量","Hospital registers, reports and workload",14
+L06,L,"供应商主数据与启用状态","Supplier records and activation",4
+L07,L,"患者行政问题、投诉与体验","Administrative issues, complaints and patient experience",4

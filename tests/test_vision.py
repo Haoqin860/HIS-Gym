@@ -5,11 +5,10 @@ import json
 import sys
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 
-from hisgym.protocol import Policy
+from hishub.protocol import Policy
 
 
 class VisionClient(unittest.TestCase):
@@ -37,12 +36,20 @@ class VisionClient(unittest.TestCase):
             worker.start()
             try:
                 with patch.dict(
-                    "os.environ", {"HISGYM_MODEL": "loopback-test", "HISGYM_PORT": str(server.server_port)}
+                    "os.environ",
+                    {
+                        "HISHUB_MODEL": "loopback-test",
+                        "HISHUB_PORT": str(server.server_port),
+                        "HISGYM_MODEL": "unused-legacy",
+                        "HISGYM_PORT": "1",
+                    },
                 ):
                     agent = Policy([sys.executable, "examples/vision_agent.py"], timeout=10)
                     agent.start_role("records")
-                    png = Path("docs/assets/practice.png").read_bytes()
-                    action = agent.choose("records", "Review", png, (1200, 768))
+                    png = base64.b64decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                    )
+                    action = agent.choose("records", "Review", png, (1, 1))
             finally:
                 server.shutdown()
                 worker.join()

@@ -1,0 +1,13 @@
+code,name,short,name_zh,tasks,workflows,conditions
+A,"Identity, registration & outpatient flow",Identity & registration,患者身份、挂号与门诊流转,44,7,569
+B,Admissions & bed management,Inpatient care,住院与床位流转,25,3,88
+C,"Clinical notes, referrals & handoffs",Records & referrals,病历文书、转诊与交接,33,6,129
+D,Nursing & bedside monitoring,Nursing,护理与床旁监护,27,6,127
+E,"Laboratory, specimens & pathology",Lab & pathology,检验、标本与病理,35,5,150
+F,"Imaging, surgery & procedures",Imaging & surgery,影像、手术与医技,38,7,95
+G,"Orders, pharmacy & dispensing",Orders & pharmacy,医嘱、临床药学与发药,35,5,113
+H,"Specialty care, rehabilitation & follow-up",Specialty care,专科、康复与慢病随访,53,7,68
+I,Prevention & public health,Public health,预防保健与公共卫生,32,5,63
+J,"Billing, settlement & insurance",Billing & insurance,收费、结算与医保,89,9,132
+K,"Procurement, inventory & equipment",Inventory & equipment,采购、库存与设备资产,34,6,106
+L,"Operations, reporting & master data",Hospital operations,院务运营、统计与主数据,55,7,216

@@ -85,7 +85,9 @@ def audit(bundle, full=False, expected=None):
         for k in ("ok", "missing", "unreadable", "size_mismatch", "hash_mismatch")
     }
     sites = sum(
-        all(results[Path(o["path"])][0] == "ok" for o in r["verified_components"] + r["frozen_initials"])
+        all(
+            results[Path(o["path"])][0] == "ok" for o in r["verified_components"] + r["frozen_initials"]
+        )
         for r in versions.values()
     )
     return dict(

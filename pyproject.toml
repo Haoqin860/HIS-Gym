@@ -3,28 +3,35 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "his-gym"
-version = "0.1.0"
-description = "Hospital information system benchmark catalog and screenshot agent harness"
+name = "his-hub"
+version = "0.2.0"
+description = "A GUI benchmark for agents operating hospital information systems across 54 virtual hospitals"
 requires-python = ">=3.11"
 readme = "README.md"
+keywords = ["benchmark", "gui-agents", "health-informatics", "agent-evaluation"]
 
 [project.optional-dependencies]
-browser = ["playwright>=1.49,<2"]
+browser = ["playwright==1.58.0"]
 
 [project.scripts]
-hisgym = "hisgym.__main__:main"
+hishub = "hishub.__main__:main"
+his-hub = "hishub.__main__:main"
+hisgym = "hishub.__main__:main"
 
 [project.urls]
-Repository = "https://github.com/Haoqin860/HIS-Gym"
+Repository = "https://github.com/Haoqin860/HIS-Hub"
+Documentation = "https://github.com/Haoqin860/HIS-Hub/tree/main/docs"
+Issues = "https://github.com/Haoqin860/HIS-Hub/issues"
 
 [tool.setuptools]
-packages = ["hisgym", "hisgym.data"]
+packages = ["hishub", "hishub.data", "hisgym"]
 
 [tool.setuptools.package-data]
-hisgym = ["data/*"]
+hishub = ["data/*"]
 
 [tool.setuptools.data-files]
-"share/his-gym/licenses" = ["licenses/*.txt", "NOTICE.md"]
+"share/his-hub/licenses" = ["licenses/*.txt", "NOTICE.md"]
+"share/his-hub/examples" = ["examples/*.py"]
 
-"share/his-gym/examples" = ["examples/*.py"]
+[tool.ruff]
+line-length = 104

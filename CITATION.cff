@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Please cite this software release if you use HIS-Hub in your research."
+title: "HIS-Hub: A GUI Benchmark for Agents Operating Hospital Information Systems"
+type: software
+authors:
+  - name: "HIS-Hub contributors"
+version: "0.2.0"
+date-released: "2026-12-18"
+repository-code: "https://github.com/Haoqin860/HIS-Hub"
+url: "https://github.com/Haoqin860/HIS-Hub/releases/tag/v0.2.0"
+keywords:
+  - hospital information systems
+  - GUI agents
+  - computer use
+  - agent evaluation
+  - benchmark

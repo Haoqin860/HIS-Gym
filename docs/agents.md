@@ -1,30 +1,37 @@
-# Connecting an agent
+# Connect a local GUI agent to HIS-Hub
 
 [Home](../README.md) · [中文首页](../README.zh-CN.md) · [Scoring](scoring.md) · [Native setup](native.md)
+
+This guide uses the **seven public synthetic exercises** to test a policy client. These exercises are separate from the formal 500-task study. A full study run requires the provisioned hospital environment and the controlled runner. The [historical bridge](native.md) covers 20 earlier selectors.
 
 The benchmark operator selects a task and a site. The harness restores an isolated starting state and enters a scoped role. At each decision the policy receives the visible screen and a task. A valid action goes to the active GUI. The next screenshot reflects what the application actually did. After the last role, a separate verifier reads the resulting state.
 
 ## 1. Check the transport
 
-Run these examples from a source checkout with the browser dependencies installed. Output directories must be new.
+Use the repository root in an activated virtual environment. Each attempt needs a fresh output directory. The following commands install the optional practice dependency and Chromium. If Chrome is already installed, omit the browser download and pass `--channel chrome` when running practice.
 
 ```bash
-python -m hisgym run --case contact --agent "python examples/finish.py" --out runs/link
+python -m pip install ".[browser]"
+python -m playwright install chromium
 ```
 
-Expect `status=scored`, `score=0` and `gui_actions=0`. The [connectivity client](../examples/finish.py) verifies that it received a PNG and finishes without saving. This is a useful test of the failure path. For a positive control, run `python -m hisgym demo --case contact --out runs/positive`.
+```bash
+python -m hishub run --case contact --agent "python examples/finish.py" --out runs/link
+```
+
+Expect `status=scored`, `score=0` and `gui_actions=0`. The [connectivity client](../examples/finish.py) verifies that it received a PNG and finishes without saving. This is a useful test of the failure path. For a positive control, run `python -m hishub demo --case contact --out runs/positive`.
 
 ## 2. Connect a local vision model
 
-The [example client](../examples/vision_agent.py) targets a local, unauthenticated Chat Completions server that accepts image data URLs. Start your own model separately. Replace the served name and port below. The example disables proxying and HTTP redirects, and only uses loopback. Test with practice data first.
+The [example client](../examples/vision_agent.py) targets a local, unauthenticated Chat Completions server that accepts image data URLs. Start your own model separately. Replace the served name and port below. The example disables proxying and HTTP redirects, and only uses loopback. Test with practice data first. The client also accepts the older `HISGYM_MODEL` and `HISGYM_PORT` variables. New names take precedence.
 
 ```bash
-export HISGYM_MODEL="my-local-vision-model"
-export HISGYM_PORT=8000
-python -m hisgym run --case arrival --steps 32 --seconds 420 \
+export HISHUB_MODEL="my-local-vision-model"
+export HISHUB_PORT=8000
+python -m hishub run --case arrival --steps 32 --seconds 420 \
   --agent "python examples/vision_agent.py" --out runs/arrival
-python -m hisgym suite --track practice --steps 32 --seconds 420 \
-  --agent "python examples/vision_agent.py" --model-label "$HISGYM_MODEL" \
+python -m hishub suite --track practice --steps 32 --seconds 420 \
+  --agent "python examples/vision_agent.py" --model-label "$HISHUB_MODEL" \
   --out runs/practice-model
 ```
 
@@ -43,7 +50,7 @@ Pass `--agent` a trusted **local command**. The harness splits it using shell qu
 | `step` | Zero-based action index within the role |
 | `history` | Up to eight prior actions from this role |
 
-The practice viewport is 1200 × 768. Native viewports can differ. Convert coordinates from any resized model image back to the original pixels. The origin is the top left. The runner sends no selectors, DOM, accessibility tree, score, database rows, earlier-role actions or image paths to the adapter.
+The unchanged protocol identifier keeps v0.1 clients compatible. The practice viewport is 1200 × 768. Native viewports can differ. Convert coordinates from any resized model image back to the original pixels. The origin is the top left. The runner sends no selectors, DOM, accessibility tree, score, database rows, earlier-role actions or image paths to the adapter.
 
 | Action | JSON reply |
 | --- | --- |
@@ -75,6 +82,6 @@ These exercises simplify the native workflows. The scripted demo client knows th
 
 ## Operator boundary
 
-The JSON protocol minimizes what goes into the model request. A local child process still runs as the operating user. Use only operator-reviewed clients and isolate untrusted model services outside the evaluator filesystem. The child inherits a short allowlist of system variables plus `HISGYM_MODEL` and `HISGYM_PORT`. Never put credentials in the agent command or model label.
+The JSON protocol minimizes what goes into the model request. A local child process still runs as the operating user. Use only operator-reviewed clients and isolate untrusted model services outside the evaluator filesystem. The child inherits a short allowlist of system variables plus `HISHUB_MODEL`, `HISHUB_PORT` and their two legacy aliases. Never put credentials in the agent command or model label.
 
-Keep native screenshots, prompts, results and traces in the approved environment. Use a model endpoint approved for those records. Do not point this harness at a production hospital.
+Keep native screenshots, prompts, results and traces in the approved environment. The controlled runner uses a local loopback endpoint. It allows at most 100 model decisions and 420 seconds of interaction per condition. Disable outbound forwarding and cross-task memory. Keep inference separate from the hospital backend APIs. Do not point this harness at a production hospital.

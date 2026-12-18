@@ -96,7 +96,10 @@ def stages(case):
     t = TASKS[case]
     yield t.role, ("" if case == "dedup" else WHO) + t.goal
     if case == "arrival":
-        yield DOCTOR, WHO + "Open this chart and return the current appointment status exactly. Read only."
+        yield (
+            DOCTOR,
+            WHO + "Open this chart and return the current appointment status exactly. Read only.",
+        )
 
 
 class Station:
@@ -129,7 +132,9 @@ class Station:
         def visit(key):
             record = detail(key)
             with self.db:
-                self.db.execute("INSERT INTO log VALUES (?,?,?,?)", (role, "view", key, record["value"]))
+                self.db.execute(
+                    "INSERT INTO log VALUES (?,?,?,?)", (role, "view", key, record["value"])
+                )
             return record
 
         def save(key, value):
@@ -174,7 +179,9 @@ def verify(path, case, answers):
         temp = list(rows[1])
         temp[idx] = ROWS[1][idx]
         allowed[1] = tuple(temp)
-    preserved = allowed == ROWS and all((r, k) == (t.role, TARGET) and not readonly for r, k, _ in writes)
+    preserved = allowed == ROWS and all(
+        (r, k) == (t.role, TARGET) and not readonly for r, k, _ in writes
+    )
     touched = {k for r, k, _ in reads if r == t.role}
     scoped = touched >= ({"A115", TARGET} if case == "dedup" else {TARGET})
     answer_ok = answers.get(t.role) == t.expected if readonly else True

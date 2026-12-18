@@ -1,0 +1,22 @@
+{
+  "adapter-lock.json": "884a53d6c34a5a036221a098b1d4dc8b87e3f08b515cb58cb47914d5ea2d2602",
+  "attribution.csv": "8e8e04f82f9b4140e33fa89cade7a69ffbfb258ee4a4d7980ab67d76ad26d2c6",
+  "cards.jsonl": "b6467d164c89cb2c774cc3701de665085d30c2094de638f16a1cc4fc04d7abad",
+  "categories.csv": "c3e2e3e3e975113ab016d88d2e7d139dcbcce7073f6ad8c2d70ed517f05ba689",
+  "conditions.csv": "b239cc1741568f19f5e1b05087af149d1d3458610a18f313cee1bbbdb5c361ae",
+  "desk.html": "0739adaf42f4bfc98d287c7b73318a276a2d00878f30029d01920cf2a22cc6ca",
+  "environments.json": "f68c25b9bf53d73af1d1451553a6feef82e3516d506bd13db4a2617a65680c02",
+  "explorer.html": "483debe076dff61cad645ac0f9d1f4f2b55c78b589e35247e1851ce0bf8cc609",
+  "frozen_bindings.csv": "3ba012bafdd23ca7b6bad63e5a61436a1cf5041f9828a16a43cdf80cde84afea",
+  "hospitals.csv": "4c130d1fba867513b6705790be612a8dd4bb7efa09d0181d691b04ce4f3f6409",
+  "integrity.json": "7cae97f08c9b464a317bdca7e033bf3be0c382d5bd429320209c78fe5730275c",
+  "labels.csv": "12bf2e91801da7a77cdd685f93c3507dd669a4a6e592b4997e77992f25e4b33a",
+  "matched-profiles.csv": "846dc00c42aea66b15efa3519960fcee48ef96c9c0f86d7f145df15fc19f57ac",
+  "matched-systems.csv": "4fc3eea5b048bb1167ff670242e7c943ba79b8d5d283d8c4ec9cf9634941beed",
+  "native_cases.csv": "63cfc2797db6efa2e33721a581878f9c5403c0e0098c030ce49c124d9646d8e2",
+  "release.json": "c6176b507707f6b14a012c7c58874482fe89c56645f91e3beeea45f042c4df33",
+  "rubrics.jsonl": "afc4f12bb045b3acaa489252cda6f073c6d29dd5db122829eec60332d48fad0d",
+  "site-matrix.csv": "ec6920b9936ecfcb9ae433720c4f580fdeb83ab1cad9b63b258b165b78c3fdd8",
+  "tasks.csv": "1093902ed15559977d9c3822b81e51d077172c6544e6e125c5becac8fc7f4b89",
+  "workflows.csv": "f5215b9172b2857b280bc822303d949993ebc5eb25b82a2bfb1659979265dfb7"
+}

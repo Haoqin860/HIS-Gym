@@ -1,0 +1,44 @@
+{
+  "name": "HIS-Hub",
+  "edition": "HIS-Hub 500",
+  "public_version": "0.2.0",
+  "release": "b6d959cbd37a1062ce8379ad033bb69179751fc7ce450c0df130a98c1f73c16c",
+  "protocol": "hisgym/1",
+  "condition_budget": {
+    "actions": 100,
+    "seconds": 420
+  },
+  "score_order": [
+    "task",
+    "deployment",
+    "site",
+    "unit"
+  ],
+  "controls": {
+    "positive_pass": 1856,
+    "negative_fail": 1856,
+    "reset_positive_pass": 1856,
+    "empty_fail": 1856,
+    "api_scope": {
+      "task_and_site": 852,
+      "condition": 1004
+    },
+    "historical_binary_only": 20,
+    "nonzero_blank_credit": 27,
+    "unknown_blank_credit": 1,
+    "unknown_blank_safety": 11,
+    "partial_negative": 1386,
+    "negative_at_or_above_75": 452
+  },
+  "perturbations": {
+    "counts": {
+      "lookup_omission": 96,
+      "output_flag": 40,
+      "read_omission_surrogate": 1131,
+      "write_commitment": 19045
+    },
+    "conditions": 965,
+    "strict_pass": 0
+  },
+  "interpretation": "Backend checks and scoring controls. No model or human performance results."
+}

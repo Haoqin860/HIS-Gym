@@ -42,9 +42,13 @@ def suite(args):
     catalog = by_id("native_cases.csv", "selector") if native else TASKS
     names = args.cases or list(catalog)
     require(len(names) == len(set(names)) and set(names) <= set(catalog), "Invalid suite selection")
-    require(bool(args.model_label.strip()) and bool(args.agent.strip()), "Supply a model label and command")
+    require(
+        bool(args.model_label.strip()) and bool(args.agent.strip()), "Supply a model label and command"
+    )
     if native:
-        require(args.root and args.source and not args.channel, "Native suites need --root and --source")
+        require(
+            args.root and args.source and not args.channel, "Native suites need --root and --source"
+        )
     else:
         require(not args.root and not args.source, "Use --track native with a native deployment")
     out = private_dir(args.out)
@@ -65,7 +69,7 @@ def suite(args):
             cmd = [
                 sys.executable,
                 "-m",
-                "hisgym",
+                "hishub",
                 "native" if native else "run",
                 "--case",
                 name,
@@ -95,7 +99,9 @@ def suite(args):
             row.update(selector=name, exit_code=code)
             rows.append(row)
             print(json.dumps(row), file=stream, flush=True)
-            print(f"[{index + 1}/{len(names)}] {name}  {row['status']}  {row['score']}", file=sys.stderr)
+            print(
+                f"[{index + 1}/{len(names)}] {name}  {row['status']}  {row['score']}", file=sys.stderr
+            )
             if native and not row.get("cleanup_complete"):
                 # A possible cleanup failure must not lead to more native processes.
                 for remaining in names[index + 1 :]:

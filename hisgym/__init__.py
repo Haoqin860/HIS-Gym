@@ -1,3 +1,3 @@
-"""HIS Gym benchmark kit."""
+"""Import compatibility for the former package name. New code should use hishub."""
 
-__version__ = "0.1.0"
+from hishub import __path__ as __path__, __version__ as __version__

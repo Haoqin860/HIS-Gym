@@ -22,3 +22,21 @@ runs/
 **/attempts.jsonl
 **/plan.json
 **/rollouts.jsonl
+
+# Controlled settings and generated public previews
+private/
+credentials/
+operator/
+*.pem
+*.key
+*.p12
+fixture.json
+facts.json
+report.json
+equality-check.json
+atlas.html
+outcomes*.json
+*.sqlite*
+*.har
+.ruff_cache/
+.pytest_cache/
