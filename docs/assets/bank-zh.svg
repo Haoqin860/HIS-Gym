@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="86" viewBox="0 0 390 86" role="img" aria-labelledby="label">
+  <title id="label">500 原始任务 · 12 业务分类 · 73 工作流</title>
+  <rect width="390" height="86" rx="8" fill="#def5ef"/>
+  <path stroke="#aadbcf" d="M130 18v50M260 18v50"/>
+  <g font-family="Arial, Helvetica, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="65" y="42" font-size="34" font-weight="700" fill="#006d61">500</text>
+    <text x="65" y="66" font-size="15" font-weight="500" fill="#123e4c">原始任务</text>
+    <text x="195" y="42" font-size="34" font-weight="700" fill="#006d61">12</text>
+    <text x="195" y="66" font-size="15" font-weight="500" fill="#123e4c">业务分类</text>
+    <text x="325" y="42" font-size="34" font-weight="700" fill="#006d61">73</text>
+    <text x="325" y="66" font-size="15" font-weight="500" fill="#123e4c">工作流</text>
+  </g>
+</svg>

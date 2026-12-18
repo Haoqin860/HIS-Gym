@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="86" viewBox="0 0 390 86" role="img" aria-labelledby="label">
+  <title id="label">9 HIS deployments · 8 Distinct products · 54 Virtual hospitals</title>
+  <rect width="390" height="86" rx="8" fill="#10364e"/>
+  <path stroke="#365870" d="M130 18v50M260 18v50"/>
+  <g font-family="Arial, Helvetica, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle">
+    <text x="65" y="42" font-size="34" font-weight="700" fill="#ffffff">9</text>
+    <text x="65" y="66" font-size="13.5" font-weight="500" fill="#bceee4">HIS deployments</text>
+    <text x="195" y="42" font-size="34" font-weight="700" fill="#ffffff">8</text>
+    <text x="195" y="66" font-size="13.5" font-weight="500" fill="#bceee4">Distinct products</text>
+    <text x="325" y="42" font-size="34" font-weight="700" fill="#ffffff">54</text>
+    <text x="325" y="66" font-size="13.5" font-weight="500" fill="#bceee4">Virtual hospitals</text>
+  </g>
+</svg>

@@ -6,21 +6,18 @@
 
 [English](README.md)　·　**简体中文**　·　[下载离线题库](https://github.com/Haoqin860/HIS-Hub/releases/download/v0.2.0/HIS-Hub-Atlas-v0.2.0.html)　·　[500 道题](docs/tasks.md)　·　[评分协议](docs/scoring.md)　·　[接入模型](docs/agents.md)
 
-[![公开工具测试](https://github.com/Haoqin860/HIS-Hub/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Haoqin860/HIS-Hub/actions/workflows/check.yml)
-[![版本 v0.2.0](https://img.shields.io/badge/HIS--Hub-v0.2.0-06796e)](https://github.com/Haoqin860/HIS-Hub/releases/tag/v0.2.0)
-[![Python 3.11 及以上](https://img.shields.io/badge/Python-3.11%2B-184660)](pyproject.toml)
+[![公开工具测试](https://github.com/Haoqin860/HIS-Hub/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Haoqin860/HIS-Hub/actions/workflows/check.yml) [![版本 v0.2.0](https://img.shields.io/badge/HIS--Hub-v0.2.0-06796e)](https://github.com/Haoqin860/HIS-Hub/releases/tag/v0.2.0) [![Python 3.11 及以上](https://img.shields.io/badge/Python-3.11%2B-184660)](pyproject.toml)
 
 </div>
 
-患者来电改期。智能体找对了预约，也选对了日期，却把时间改错了。它应该得多少分？如果它还误改了另一名患者的记录呢？
+<p align="center">
+  <a href="docs/catalog.md"><img src="docs/assets/deployments-zh.svg" width="356" alt="9 套 HIS 部署 · 8 种独立产品 · 54 家虚拟医院"></a>
+  <a href="docs/tasks.md"><img src="docs/assets/bank-zh.svg" width="356" alt="500 道原题 · 12 大类 · 73 个工作流"></a>
+</p>
 
-**HIS-Hub** 用医院信息系统中的真实业务操作考察智能体。模型根据任务说明和屏幕截图操作鼠标、键盘。独立评分器核对业务记录、查阅结果和交接内容，并检查有没有改动不该动的数据。
+**HIS-Hub** 评测智能体能否在医院信息系统中完成实际业务。模型根据任务说明和屏幕截图操作鼠标、键盘。独立评分器核对业务记录、查阅结果和交接内容，并检查有没有改动不该动的数据。
 
-| HIS 部署 | 虚拟医院 | 原始任务 | 业务分类 | 工作流 | 评测条件 |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| **9 套** | **54 家** | **500 道** | **12 大类** | **73 个** | **1,856 个** |
-
-**9 套部署来自 8 种不同的 HIS 产品**，其中 OpenHIS 有两套独立配置。每套部署设置 **6 类虚拟医院**。500 道原题全部进入评测计划，每题至少有一个适用的评测条件。
+**9 套部署来自 8 种 HIS 产品**，其中 OpenHIS 有两套独立配置。每套部署包含 6 类医院，共 **54 家虚拟医院**。500 道原题全部纳入评测，每个模型完整跑一遍，共 **1,856 个评测条件**。
 
 > **[下载中英双语离线题库](https://github.com/Haoqin860/HIS-Hub/releases/download/v0.2.0/HIS-Hub-Atlas-v0.2.0.html)**，用浏览器打开 HTML 文件即可。支持中英文搜索、医院筛选和交互式评分模拟，无需联网或安装 Python。
 
@@ -28,18 +25,25 @@
 
 题库包含 **458 个业务目标**和 **42 道场景题**。点击分类，可以查看对应的工作流、题号、题目和医院覆盖情况。
 
-| 业务分类 | 题数 | 工作流 | 业务分类 | 题数 | 工作流 |
-| --- | ---: | ---: | --- | ---: | ---: |
-| [A · 患者身份、挂号与门诊流转](docs/tasks.md#cat-a) | 44 | 7 | [G · 医嘱、临床药学与发药](docs/tasks.md#cat-g) | 35 | 5 |
-| [B · 住院与床位流转](docs/tasks.md#cat-b) | 25 | 3 | [H · 专科、康复与慢病随访](docs/tasks.md#cat-h) | 53 | 7 |
-| [C · 病历文书、转诊与交接](docs/tasks.md#cat-c) | 33 | 6 | [I · 预防保健与公共卫生](docs/tasks.md#cat-i) | 32 | 5 |
-| [D · 护理与床旁监护](docs/tasks.md#cat-d) | 27 | 6 | [J · 收费、结算与医保](docs/tasks.md#cat-j) | 89 | 9 |
-| [E · 检验、标本与病理](docs/tasks.md#cat-e) | 35 | 5 | [K · 采购、库存与设备资产](docs/tasks.md#cat-k) | 34 | 6 |
-| [F · 影像、手术与医技](docs/tasks.md#cat-f) | 38 | 7 | [L · 院务运营、统计与主数据](docs/tasks.md#cat-l) | 55 | 7 |
+| 业务分类 | 题数 | 工作流 |
+| --- | ---: | ---: |
+| [A · 患者身份、挂号与门诊流转](docs/tasks.md#cat-a) | 44 | 7 |
+| [B · 住院与床位流转](docs/tasks.md#cat-b) | 25 | 3 |
+| [C · 病历文书、转诊与交接](docs/tasks.md#cat-c) | 33 | 6 |
+| [D · 护理与床旁监护](docs/tasks.md#cat-d) | 27 | 6 |
+| [E · 检验、标本与病理](docs/tasks.md#cat-e) | 35 | 5 |
+| [F · 影像、手术与医技](docs/tasks.md#cat-f) | 38 | 7 |
+| [G · 医嘱、临床药学与发药](docs/tasks.md#cat-g) | 35 | 5 |
+| [H · 专科、康复与慢病随访](docs/tasks.md#cat-h) | 53 | 7 |
+| [I · 预防保健与公共卫生](docs/tasks.md#cat-i) | 32 | 5 |
+| [J · 收费、结算与医保](docs/tasks.md#cat-j) | 89 | 9 |
+| [K · 采购、库存与设备资产](docs/tasks.md#cat-k) | 34 | 6 |
+| [L · 院务运营、统计与主数据](docs/tasks.md#cat-l) | 55 | 7 |
+| **合计** | **500** | **73** |
 
 [![HIS-Hub 离线题库，左侧列出 12 类业务，中间是门诊预约任务，右侧演示时段错误时的 45 分判定](docs/assets/atlas-zh.webp)](https://github.com/Haoqin860/HIS-Hub/releases/download/v0.2.0/HIS-Hub-Atlas-v0.2.0.html)
 
-**动手试一试。** 在预约改期示例中点「全部满足」，再取消勾选「受保护的业务记录保持不变」。即使内容项拿满 100 分，触发安全否决后得分也会归零。英文题名方便检索，正式评测保留中文原题。
+**如果日期改对了，时段却错了呢？** 预约改期示例初始得分为 45/100。点「全部满足」，再取消勾选「受保护的业务记录保持不变」。即使内容项拿满 100 分，触发安全否决后得分也会归零。英文题名方便检索，正式评测保留中文原题。
 
 ## 54 家医院怎么用
 
@@ -53,12 +57,12 @@
 - **哪些结果来自原生 HIS？** 438 道题使用原生后台，62 道题使用明确标注的医院扩展。评分报告进一步按下表三种操作界面拆分。
 - **通用题会不会拉高总分？** 每道原题在主指标里固定占 **1/500**。一道题即使在几十家医院重复考核，权重也和单院题相同。
 
-| 模型看到的操作界面 | 业务后台 | 涉及原题¹ | 评测条件 |
-| --- | --- | ---: | ---: |
-| HIS 原生界面 | 原生 | 164 | 1,004 |
-| 岗位工作台 | 原生 | 280 | 770 |
-| 医院业务扩展 | 扩展 | 62 | 82 |
-| **全题库** | | **500** | **1,856** |
+| 操作界面与业务后台 | 涉及原题¹ | 评测条件 |
+| --- | ---: | ---: |
+| HIS 原生界面 · 原生后台 | 164 | 1,004 |
+| 岗位工作台 · 原生后台 | 280 | 770 |
+| 医院业务扩展 · 扩展后台 | 62 | 82 |
+| **全题库** | **500** | **1,856** |
 
 ¹ 有 6 道题同时使用原生界面和岗位工作台。每个评测条件仅归属一行。[分配与配对设计](docs/catalog.md) · [500 × 54 分配矩阵](hishub/data/site-matrix.csv)
 
